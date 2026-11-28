@@ -4,8 +4,8 @@
 
 <h1 align="center">Talqava Office</h1>
 
-<p align="center"><strong>Run your organization with AI agents.</strong><br>
-An open-source operating layer for businesses, startups and operations, that sits on top of any AI model.</p>
+<p align="center"><strong>Your AI team, in one office.</strong><br>
+You ask, a team of AI agents does the work, and anything that sends, changes or deletes waits for your yes. Open source, on your own Mac, with any AI model.</p>
 
 <p align="center">
   <a href="https://talqava.com">Website</a> ·

@@ -510,3 +510,6 @@ h2.simplelabel.needs, .simplelabel.needs { color: var(--warn); }
 .projectspage > h2.simplelabel { margin: 18px 0 6px; }
 .projectspage .label.needs { color: var(--warn); }
 .projectend { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* Labs: where a set-aside part will live. */
+.labhome { display: block; font-style: normal; }

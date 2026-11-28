@@ -377,15 +377,15 @@ const AREAS = {
  * Nothing is deleted when one is off; what was made with it is kept.
  */
 const LABS = [
-  ["office", "Sheets and Slides", "Spreadsheets that calculate and presentation decks, under Files."],
-  ["org", "Organization designer", "Example structures to copy, how you run the organization, and each position's goals and decisions."],
-  ["company", "Company features", "People with their own sign-in and roles, single sign-on, and rules for sensitive information, under Security."],
+  ["office", "Sheets and Slides", "Spreadsheets that calculate and presentation decks, under Files.", "Talqava Sheets and Talqava Slides"],
+  ["org", "Organization designer", "Example structures to copy, how you run the organization, and each position's goals and decisions.", "Talqava Company"],
+  ["company", "Company features", "People with their own sign-in and roles, single sign-on, and rules for sensitive information, under Security.", "Talqava Company"],
   ["templates", "The full marketplace", "Ready-made teams, company templates, playbooks and every agent by category, where Add someone shows a short list."],
-  ["git", "Git repositories", "Let agents work on code in repositories on this computer, under Connections."],
-  ["goals", "Goals", "Measurable goals for the organization and each group, and which projects serve them, under Tasks."],
-  ["projects", "Projects", "A card for each piece of work, with its tasks, files and chats kept together, as a tab of Tasks."],
+  ["git", "Git repositories", "Let agents work on code in repositories on this computer, under Connections.", "Talqava Code"],
+  ["goals", "Goals", "Measurable goals for the organization and each group, and which projects serve them, under Tasks.", "Talqava Projects"],
+  ["projects", "Projects", "A card for each piece of work, with its tasks, files and chats kept together, as a tab of Tasks.", "Talqava Projects"],
   ["desk", "Work in progress page", "The older control-room page under Team: every running task, the week's figures by department, and ready-made tasks."],
-  ["chart", "Organization chart views", "The extra views of who reports to whom: the chart, the list, access and the organization's memory."],
+  ["chart", "Organization chart views", "The extra views of who reports to whom: the chart, the list, access and the organization's memory.", "Talqava Company"],
 ];
 const lab = (id) => (state.config?.labs ?? []).includes(id);
 /** Pages that belong to a set-aside part. */
@@ -670,13 +670,16 @@ function renderSpent() {
 }
 
 // ---------- the command box ----------
+/** Pages that are set aside are left out of the box too, unless their part is switched on (or, for projects, in use). */
+const COMMAND_LABS = { Sheets: "office", Slides: "office", Projects: "projects", Organization: "org", "Security: people and sign-in": "company", "Security: sensitive information": "company" };
+const commandShown = (name) => !COMMAND_LABS[name] || lab(COMMAND_LABS[name]) || (name === "Projects" && Boolean(state.projectsInUse)) || (name === "Organization" && lab("chart"));
 const COMMANDS: [string, () => void][] = [
   ["Home", () => go("start")],
   ["New session", () => go("chat")],
   ["Inbox", () => go("inbox")],
   ["Tasks", () => go("tasks")],
   ["Projects", () => go("projects")],
-  ["Automations", () => go("jobs")],
+  ["Repeating work", () => go("jobs")],
   ["Usage", () => go("usage")],
   ["Team", () => go("people")],
   ["Create an agent", () => go("bot", "new")],
@@ -771,7 +774,7 @@ function paletteItems() {
   }
   const needle = text.toLowerCase();
   const commands = [
-    ...COMMANDS.filter(([name]) => lab("office") || !["Sheets", "Slides"].includes(name)),
+    ...COMMANDS.filter(([name]) => commandShown(name)),
     ...(state.templates ?? []).map((t) => [`Standard task: ${t.name}`, () => (go("home"), openCoreQuest(t.id))]),
     ...bots.map((b) => [`Edit ${b.name}`, () => go("bot", b.id)]),
   ];
@@ -8405,11 +8408,11 @@ function settingsView() {
     h("h3", {}, "What you use"),
     usesCard(),
     h("h3", {}, "Labs"),
-    h("p", { class: "note" }, "Parts of Talqava that are set aside to keep it simple. Switch one on to show it. Nothing is deleted when one is off: whatever you made with it is kept, and agents can still use it."),
+    h("p", { class: "note" }, "Talqava Office is your AI team: asking, tasks, approvals and connections. These parts are outside that, and are set aside until each has an app of its own. Switch one on to show it here meanwhile. Nothing is deleted when one is off: whatever you made with it is kept, and agents can still use it."),
     h(
       "div",
       { class: "labslist" },
-      LABS.map(([id, name, about]) =>
+      LABS.map(([id, name, about, home]) =>
         h(
           "label",
           { class: "power lab" },
@@ -8418,7 +8421,7 @@ function settingsView() {
             checked: lab(id),
             onchange: (e) => attempt(async () => ((state.config = await api("PUT", "settings", { labs: LABS.map(([x]) => x).filter((x) => (x === id ? e.target.checked : lab(x))) })), renderTop(), renderAreaTabs(), toast(`${name}: ${e.target.checked ? "shown" : "set aside"}.`)), col),
           }),
-          h("span", {}, h("b", {}, name), h("span", { class: "note small" }, about)),
+          h("span", {}, h("b", {}, name), h("span", { class: "note small" }, about), h("span", { class: "note small labhome" }, home ? `Will move to ${home}.` : "An older page of Talqava Office.")),
         ),
       ),
     ),
