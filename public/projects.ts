@@ -22,7 +22,7 @@ export async function projectsView() {
   try {
     data = await api("GET", "projects");
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "projects") return;
   ui.goals = data.goals;
@@ -76,7 +76,7 @@ export async function projectView() {
   try {
     [data] = await Promise.all([api("GET", `projects/${id}`), ui.goals ? null : api("GET", "goals").then((g) => ((ui.goals = g.goals), (ui.projects = g.projects)))]);
   } catch (err) {
-    return fill(col, h("button", { class: "plain back", onclick: () => go("projects") }, "← All projects"), h("div", { class: "banner error" }, err.message));
+    return fill(col, h("button", { class: "plain back", onclick: () => go("projects") }, "← All projects"), h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "project" || state.projectId !== id) return;
   const p = data.project;

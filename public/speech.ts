@@ -131,7 +131,7 @@ export function micButton(box, cls = "") {
         box.dispatchEvent(new Event("input", { bubbles: true }));
         box.focus();
       } catch (err) {
-        toast(err.message);
+        toast((err as Error).message);
       } finally {
         idle();
       }
@@ -206,7 +206,7 @@ export async function libraryView() {
   try {
     [lib] = await Promise.all([api("GET", "library"), loadCrew()]);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "library") return;
   const bots = new Map<any, any>((state.crew?.bots ?? []).map((b) => [b.id, b]));
@@ -504,7 +504,7 @@ export async function libraryView() {
       const { hits } = await api("POST", "library/search", { query: query.value, as: as.value });
       fill(results, hits.length ? hits.map((x) => h("div", { class: "hit" }, h("div", { class: "label" }, `${x.path}, part ${x.part}`), h("p", {}, x.text.slice(0, 420)))) : h("p", { class: "note" }, as.value ? "Nothing this agent may use matches that." : "Nothing in the library matches that."));
     } catch (err) {
-      fill(results, h("div", { class: "banner error" }, err.message));
+      fill(results, h("div", { class: "banner error" }, (err as Error).message));
     }
   };
 

@@ -504,7 +504,7 @@ function renderOrg() {
       o.suggest = await api("POST", `orgs/${org.id}/suggest`, { mission: mission ?? org.mission });
       o.suggestFor = org.id;
     } catch (err) {
-      o.suggest = { error: err.message, positions: [] };
+      o.suggest = { error: (err as Error).message, positions: [] };
     }
     o.suggesting = false;
     renderOrg();

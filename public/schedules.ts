@@ -251,7 +251,7 @@ export async function briefingEdit(b) {
     toast(`${b.name} is changed.`);
     return true;
   } catch (err) {
-    toast(err.message);
+    toast((err as Error).message);
     return false;
   }
 }
@@ -290,7 +290,7 @@ async function briefingOn(b) {
     toast(r.problem ? `${b.name} is on, but the first one could not start: ${r.problem}` : `${b.name} is on. The first one is on its way to your Inbox.`);
     return true;
   } catch (err) {
-    toast(err.message);
+    toast((err as Error).message);
     return false;
   }
 }

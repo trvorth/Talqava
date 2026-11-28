@@ -186,7 +186,7 @@ export function aiModelsSection(col) {
             const c = g?.connected.find((x) => x.id === r.provider);
             if (c) modelsDialog(c);
           } catch (err) {
-            status.textContent = err.message;
+            status.textContent = (err as Error).message;
             status.className = "note bad";
             go.disabled = false;
           }

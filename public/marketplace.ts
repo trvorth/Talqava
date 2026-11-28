@@ -133,7 +133,7 @@ async function kitPreview(k) {
   try {
     p = await api("GET", `marketplace/kits/${k.id}/preview`);
   } catch (err) {
-    return toast(err.message);
+    return toast((err as Error).message);
   }
   const dialog = h("dialog", { class: "aidialog" });
   const close = () => (dialog.close(), dialog.remove());
@@ -150,7 +150,7 @@ async function kitPreview(k) {
       toast(`${k.name} is installed.`, { label: "Undo", run: async () => (await api("POST", `marketplace/kits/${k.id}/undo`), (state.market = null), await Promise.all([loadCrew(), loadOrgs()]), go("market")) });
       go(k.kind === "company" ? "team" : "market");
     } catch (err) {
-      status.textContent = err.message;
+      status.textContent = (err as Error).message;
       status.className = "note bad";
       add.disabled = false;
     }
@@ -193,7 +193,7 @@ export function packPreview(k) {
       toast(`${k.name} was added to your Workspace.`, { label: "Undo", run: async () => (await api("DELETE", `workspace/pages/${top.id}`), (state.market = null), state.view === "workspace" ? workspaceView() : state.view === "market" ? marketView() : null) });
       openPage(top.id);
     } catch (err) {
-      status.textContent = err.message;
+      status.textContent = (err as Error).message;
       status.className = "note bad";
       add.disabled = false;
     }

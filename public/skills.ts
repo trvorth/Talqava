@@ -27,7 +27,7 @@ function skillDialog(existing = null) {
             toast(existing ? "Skill saved." : "Skill added. Agents can follow it from now on.");
             skillsView();
           } catch (err) {
-            status.textContent = err.message;
+            status.textContent = (err as Error).message;
             status.className = "note bad";
           }
         },

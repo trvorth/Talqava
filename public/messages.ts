@@ -124,7 +124,6 @@ function renderConversation(conv, live) {
 function showUsage(usage) {
   const total = (usage?.input || 0) + (usage?.output || 0);
   const dollars = (n) => `$${n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`;
-  const cost = usage?.cost ? `, about ${dollars(usage.cost)}` : "";
   const cached = usage?.cached && usage.input ? `, ${Math.round((usage.cached / usage.input) * 100)}% from cache` : "";
   const saved = usage?.saved >= 0.001 ? `, about ${dollars(usage.saved)} saved` : "";
   ui.meta.textContent = total ? (usage?.cost ? `About ${dollars(usage.cost)}` : "Free") : "";

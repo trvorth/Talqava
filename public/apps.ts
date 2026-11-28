@@ -51,7 +51,7 @@ export async function contactsView() {
   try {
     data = await api("GET", "contacts");
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "contacts") return;
   const again = () => contactsView();

@@ -89,7 +89,7 @@ export async function refreshTasks(full = false) {
   try {
     [data, planned] = await Promise.all([api("GET", "work"), api("GET", "goals")]);
   } catch (err) {
-    return ui.tasksCol && fill(ui.tasksCol, h("div", { class: "banner error" }, err.message));
+    return ui.tasksCol && fill(ui.tasksCol, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "tasks" || !ui.tasksCol) return;
   const signature = JSON.stringify([data.items.map((t) => [t.id, t.status, t.detail, t.queue, t.priority, t.title, t.comments, t.owner, t.subtasks.open, t.goal, t.projectId, t.pausedAt, t.attention?.words]), planned, data.pausedAgents]);

@@ -177,7 +177,7 @@ async function servicePage(col, again, id) {
     svc = d.services.find((x) => x.id === id);
     if (!svc) throw new Error("There is no such service.");
   } catch (err) {
-    return fill(col, back, h("div", { class: "banner error" }, err.message));
+    return fill(col, back, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "integrations" || ui.integration !== `service:${id}`) return;
   const act = (fn, done) => attempt(async () => ((r) => (done && toast(typeof done === "function" ? done(r) : done), again()))(await fn()), col);
@@ -347,7 +347,7 @@ async function wordpressPage(col, again) {
   try {
     d = await api("GET", "integrations/wordpress");
   } catch (err) {
-    return fill(col, back, h("div", { class: "banner error" }, err.message));
+    return fill(col, back, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "integrations" || ui.integration !== "wordpress") return;
   const org = activeOrg();
@@ -448,7 +448,7 @@ export async function integrationsView() {
     // What has stopped working, for the line at the top of the list.
     state.serviceProblems = await api("GET", "gateway/problems").catch(() => state.serviceProblems ?? []);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "integrations") return;
   const act = (fn) => attempt(async () => (await fn(), (state.config = await api("GET", "state")), renderTop(), again()), col);
@@ -570,7 +570,7 @@ function openrouterIntegrationPage(or, act, col, again) {
       again();
     } catch (err) {
       connect.disabled = false;
-      alert(err.message);
+      alert((err as Error).message);
     }
   });
   const keyInput = h("input", { type: "password", placeholder: "sk-or-…", autocomplete: "off", "aria-label": "OpenRouter key" });
@@ -775,17 +775,12 @@ function gitIntegrationPage(git, act, col, again) {
     try {
       ui.gitAuto = await api("POST", "integrations/git/auto", { scan: true });
     } catch (err) {
-      ui.gitAuto = { steps: [], local: [], error: err.message };
+      ui.gitAuto = { steps: [], local: [], error: (err as Error).message };
     }
     again();
   });
   const auto = ui.gitAuto;
   const connectLocal = (r) => act(async () => (await api("PUT", "settings", { project: { path: r.path } }), (ui.gitAuto = await api("POST", "integrations/git/auto", { scan: true }))));
-  const copyBtn = (r) => {
-    const btn = h("button", {}, "Copy here and connect");
-    btn.addEventListener("click", () => ((btn.disabled = true), (btn.textContent = "Copying…"), act(async () => (await api("POST", "integrations/git/clone", { url: r.url }), (ui.gitAuto = await api("POST", "integrations/git/auto")))).finally(() => ((btn.disabled = false), (btn.textContent = "Copy here and connect")))));
-    return btn;
-  };
   // Repositories on GitHub that are not on this computer yet: tick the ones wanted, and they are copied here and connected.
   const remotePicker = (found) => {
     ui.gitPick ??= new Set<any>();
@@ -890,7 +885,7 @@ function gitIntegrationPage(git, act, col, again) {
       again();
       ui.githubPick.repos = (await api("POST", "integrations/git/github-repos", { account: chosen })).repos;
     } catch (err) {
-      ui.githubPick = { ...(ui.githubPick ?? { accounts: [] }), repos: [], error: err.message };
+      ui.githubPick = { ...(ui.githubPick ?? { accounts: [] }), repos: [], error: (err as Error).message };
     }
     again();
   };
@@ -909,7 +904,7 @@ function gitIntegrationPage(git, act, col, again) {
       openWeb(ui.githubSignIn.url);
       again();
     } catch (err) {
-      ui.githubSignIn = { error: err.message };
+      ui.githubSignIn = { error: (err as Error).message };
       again();
     }
   };
@@ -923,7 +918,7 @@ function gitIntegrationPage(git, act, col, again) {
         if (r.done) return afterGithub();
         setTimeout(tick, (r.wait ?? started.interval ?? 5) * 1000);
       } catch (err) {
-        ui.githubSignIn = { error: err.message };
+        ui.githubSignIn = { error: (err as Error).message };
         again();
       }
     };
@@ -1028,7 +1023,7 @@ function gitIntegrationPage(git, act, col, again) {
     try {
       tested.textContent = `✓ GitHub accepted it: signed in as ${(await api("POST", "integrations/git/test-github")).login}.`;
     } catch (err) {
-      tested.textContent = `✕ ${err.message}`;
+      tested.textContent = `✕ ${(err as Error).message}`;
     }
   } }, "Test");
 

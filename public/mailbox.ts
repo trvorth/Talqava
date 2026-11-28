@@ -158,7 +158,7 @@ async function mailMark(ids, set) {
   try {
     state.mail = await api("PATCH", "inbox", { ids, ...set });
   } catch (err) {
-    ui.mailNote = err.message;
+    ui.mailNote = (err as Error).message;
   }
   renderInbox();
   syncInboxCount();
@@ -423,7 +423,7 @@ function readMail(m) {
                 try {
                   state.mail = await api("PUT", `inbox/names/${encodeURIComponent(m.bot.id)}`, { name: value });
                 } catch (err) {
-                  ui.mailNote = err.message;
+                  ui.mailNote = (err as Error).message;
                 }
                 (document.activeElement as HTMLElement | null)?.blur();
                 renderInbox();

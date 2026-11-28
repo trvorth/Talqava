@@ -10,7 +10,6 @@ import { chatView, connect, conversationPane, renderChatList, sessionsView, subm
 import { docsView, guideFor, notesView, officeView, openPage, securityView, setupView, setupWanted, sheetsView, showGuide, showWelcome, slidesView, workspaceView } from "/workspace.js";
 import { integrationsView } from "/connections.js";
 import { settingsView } from "/settings.js";
-import { drawGoals, goalDialog, projectDialog } from "/goals.js";
 import { teamView } from "/organization.js";
 import { LABEL_WORDS, inboxView, loadPageSuggestions, mailMessages, renderInbox, syncInboxCount } from "/mailbox.js";
 import { libraryView } from "/speech.js";
@@ -160,7 +159,7 @@ export async function attempt(fn, where?) {
   try {
     return await fn();
   } catch (err) {
-    const box = h("div", { class: "banner error" }, err.message);
+    const box = h("div", { class: "banner error" }, (err as Error).message);
     (where || ui.log || ui.body || app).append(box);
     setTimeout(() => box.remove(), 8000);
   }
@@ -1270,7 +1269,7 @@ async function auditView() {
   try {
     data = await api("GET", `audit?limit=1000&kind=${encodeURIComponent(f.kind)}&actor=${encodeURIComponent(f.actor)}&q=${encodeURIComponent(f.q)}&since=${encodeURIComponent(since)}`);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "audit") return;
   const again = () => auditView();
@@ -1728,7 +1727,6 @@ async function fileAsPage(q, where) {
 
 function renderQuestRight(q) {
   const spend = q.budget?.spend;
-  const share = spend ? Math.min(1, (q.cost || 0) / spend) : q.budget?.steps ? Math.min(1, q.steps / q.budget.steps) : 0;
   const bot = state.crew?.bots.find((b) => b.id === q.bot.id);
   // The files and pages this task read, changed or made, so the link runs both ways.
   const filesBlock = h("section", { class: "panel-block" }, h("h2", { class: "label" }, "Files and pages"), h("p", { class: "note small" }, "Looking…"));
@@ -1794,7 +1792,7 @@ async function renderReceipt(q) {
   try {
     r = await api("GET", `quests/${q.id}/receipt`);
   } catch (err) {
-    return fill(panel, h("p", { class: "note" }, `The receipt could not be loaded: ${err.message}`));
+    return fill(panel, h("p", { class: "note" }, `The receipt could not be loaded: ${(err as Error).message}`));
   }
   if (!r || state.convId !== q.id) return;
   const open = new Set<any>([...panel.querySelectorAll("details[open]")].map((d) => d.dataset.id));
