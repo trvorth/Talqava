@@ -29,6 +29,30 @@
       ],
       "/app.js": [
         "./public/app.ts"
+      ],
+      "/schedules.js": [
+        "./public/schedules.ts"
+      ],
+      "/memory.js": [
+        "./public/memory.ts"
+      ],
+      "/skills.js": [
+        "./public/skills.ts"
+      ],
+      "/marketplace.js": [
+        "./public/marketplace.ts"
+      ],
+      "/speech.js": [
+        "./public/speech.ts"
+      ],
+      "/mailbox.js": [
+        "./public/mailbox.ts"
+      ],
+      "/organization.js": [
+        "./public/organization.ts"
+      ],
+      "/goals.js": [
+        "./public/goals.ts"
       ]
     }
   },

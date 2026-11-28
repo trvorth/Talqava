@@ -1,11 +1,19 @@
 // The Talqava window. No framework: small helpers that build DOM nodes.
 // Layout: a top bar (repository, command box, spending, settings) over a body
 // that each view fills: home base, a quest, a bot, chats, and the other pages.
+import { drawGoals, goalDialog, projectDialog } from "/goals.js";
+import { teamView } from "/organization.js";
+import { LABEL_WORDS, agentName, answerProposal, inboxView, loadMail, loadPageSuggestions, mailMessages, markOf, renderInbox, syncInboxCount } from "/mailbox.js";
+import { libraryView, micButton, speechReady, toPlainSound, writeOut } from "/speech.js";
+import { loadMarket, marketBotView, marketView, packPreview } from "/marketplace.js";
+import { skillsView } from "/skills.js";
+import { memoryView } from "/memory.js";
+import { briefingEdit, jobsView, usageView } from "/schedules.js";
 import { renderMarkdown } from "/markdown.js";
 import { appOf, appsView, contactsView, hasApp } from "/apps.js";
 import { NAMES, ago, basename, costWords, dueWords, money, officeDay, ordinal, plainStep, shortWhen, when } from "/words.js";
 
-const app = document.getElementById("app");
+export const app = document.getElementById("app");
 export const state: any = {
   config: null,
   convs: [],
@@ -31,7 +39,7 @@ try {
   state.selectedBot = localStorage.getItem("talqava.bot");
   state.space = localStorage.getItem("talqava.space") || "";
 } catch {}
-const remember = (key, value) => {
+export const remember = (key, value) => {
   try {
     localStorage.setItem(key, value ?? "");
   } catch {}
@@ -228,7 +236,7 @@ async function boot() {
   flags.bootTimer = setInterval(tick, 2000);
 }
 
-async function loadCrew() {
+export async function loadCrew() {
   try {
     state.crew = await api("GET", `crew${state.project ? `?project=${encodeURIComponent(state.project)}` : ""}`);
   } catch {
@@ -238,20 +246,20 @@ async function loadCrew() {
 }
 
 /** Spaces keep one client's or project's memory and chats apart; "" is General. */
-async function loadSpaces() {
+export async function loadSpaces() {
   try {
     state.spaces = await api("GET", "spaces");
   } catch {}
   if (!state.spaces.some((s) => s.id === state.space)) state.space = "";
 }
-const spaceName = (id) => state.spaces.find((s) => s.id === id)?.name || "General";
+export const spaceName = (id) => state.spaces.find((s) => s.id === id)?.name || "General";
 function setSpace(id) {
   state.space = id || "";
   remember("talqava.space", state.space);
 }
 
 /** Organizations: the bots in roles, with titles, departments and managers. */
-async function loadOrgs() {
+export async function loadOrgs() {
   try {
     state.orgs = await api("GET", "orgs");
   } catch {
@@ -259,7 +267,7 @@ async function loadOrgs() {
   }
 }
 export const activeOrg = () => state.orgs?.orgs.find((o) => o.id === state.orgs.active) ?? state.orgs?.orgs[0] ?? { id: "", name: "", mission: "", members: [] };
-const roleOf = (botId) => activeOrg().members.find((m) => m.bot === botId);
+export const roleOf = (botId) => activeOrg().members.find((m) => m.bot === botId);
 
 async function loadTemplates() {
   try {
@@ -269,13 +277,13 @@ async function loadTemplates() {
   }
 }
 
-async function loadQuests() {
+export async function loadQuests() {
   try {
     state.quests = await api("GET", "quests");
   } catch {}
 }
 
-async function refreshList() {
+export async function refreshList() {
   // Chats, and chats and tasks together for the one list of sessions: asked for side by side, not one after the other.
   await Promise.all([
     api("GET", "conversations").then((convs) => (state.convs = convs)).catch(() => {}),
@@ -295,7 +303,7 @@ async function tick() {
     ticking = false;
   }
 }
-async function look() {
+export async function look() {
   ticks++;
   const before = questSignature();
   await loadQuests();
@@ -323,7 +331,7 @@ function renderSide() {
 // One layout for every page: a navigation rail on the left, and beside it a
 // top bar (search and page tools) over the page itself.
 /** The brand video (soft green light over a fine grid) behind a welcome or empty screen. Returns the elements to put first in a `.hero`. */
-function heroVideo() {
+export function heroVideo() {
   const theme = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const poster = h("img", { class: "heroposter", src: `/media/brand-loop-${theme()}.jpg`, alt: "", "aria-hidden": "true" });
@@ -553,7 +561,7 @@ function accountMenu(anchor) {
 }
 
 /** Under the menu: the few things in motion right now, so the owner can step back into them. */
-function renderRecent() {
+export function renderRecent() {
   if (!ui.recent) return;
   let live: any[] = [];
   try {
@@ -606,7 +614,7 @@ function enterPage() {
 }
 
 
-function renderBody() {
+export function renderBody() {
   state.source?.close();
   state.source = null;
   ui.log = null;
@@ -1020,7 +1028,7 @@ function setRunning(running) {
 }
 
 // New content goes above the "Working…" line so that line stays last.
-function add(node) {
+export function add(node) {
   if (ui.working?.isConnected) ui.working.before(node);
   else ui.log.append(node);
   return node;
@@ -1240,7 +1248,7 @@ function clearStream() {
 }
 
 /** A step an agent asks about, in plain words: the question to put to the owner, and one line on what exactly. */
-function stepWords(approval) {
+export function stepWords(approval) {
   const name = approval.name;
   const input = approval.input ?? {};
   const cut = (v, n = 160) => ((t) => (t.length > n ? `${t.slice(0, n)}…` : t))(String(v ?? "").replace(/\s+/g, " ").trim());
@@ -1270,7 +1278,7 @@ function stepWords(approval) {
  * The card an agent's question is shown as, wherever it appears: who asks, the question in plain words, one line on
  * what exactly, the full details folded away, and one clear button. Nothing happens until the owner presses it.
  */
-function approvalAsk(approval, { who, bot = null, decide, always = "", extra = null, id = "" }) {
+export function approvalAsk(approval, { who, bot = null, decide, always = "", extra = null, id = "" }) {
   const words = stepWords(approval);
   const full = approval.name === "bash" ? String(approval.input?.command ?? "") : JSON.stringify(approval.input ?? {}, null, 2);
   return h(
@@ -1314,7 +1322,7 @@ const NEON = {
   mint: ["Mint", "#3dffc0"],
 };
 /** Inline style that hands a bot's colour to its row or card (used as var(--bot) in style.css). */
-const botStyle = (bot) => {
+export const botStyle = (bot) => {
   const [, onDark, onLight] = tintOf(bot);
   return `--bot: ${onDark}; --bot-l: ${onLight}`;
 };
@@ -1460,7 +1468,7 @@ const tintOf = (subject) => TINTS[tileOf(subject).tint];
  * frame), done (a green tick), stuck (red cursor and a cross), asleep (dimmed). The name `keycap` is kept
  * because the whole app calls it; pass the agent itself, so its role and department pick the tile.
  */
-function keycap(subject, size = 40, mood = "", _extra3?) {
+export function keycap(subject, size = 40, mood = "", _extra3?) {
   const t = tileOf(subject);
   const [, tileColour] = TINTS[t.tint];
   const cursor = mood === "working" ? "#00D26A" : mood === "waiting" ? "#FFB020" : mood === "stuck" ? "#FF6B6B" : tileColour;
@@ -1487,9 +1495,9 @@ function keycap(subject, size = 40, mood = "", _extra3?) {
   return node;
 }
 
-const isLive = (q) => q.status === "running" || q.status === "waiting";
+export const isLive = (q) => q.status === "running" || q.status === "waiting";
 // "done" (the tick) only for a result that passed its check.
-const mood = (q) =>
+export const mood = (q) =>
   q?.status === "waiting" ? "waiting" : q?.status === "running" || q?.checking ? "working" : q?.status === "failed" || (q?.check && !q.check.passed) ? "stuck" : q?.check?.passed ? "done" : "";
 
 /** How a quest stands: a glyph and a word or two, and whether it needs attention. */
@@ -1515,7 +1523,7 @@ function modelChip(info) {
   return h("span", { class: "chip", title: info.label }, info.free ? "Local" : "Your key");
 }
 
-const POWER_NAMES = {
+export const POWER_NAMES = {
   web: "Search the web and read pages",
   memory: "Remember things between tasks",
   skills: "Follow saved procedures",
@@ -1689,7 +1697,7 @@ const TASK_IDEAS = {
 };
 const WEEK = 7 * 24 * 3600 * 1000;
 const within = (iso, ms) => Date.now() - new Date(iso).getTime() < ms;
-const departmentOf = (botId) => roleOf(botId)?.department ?? state.crew?.bots.find((b) => b.id === botId)?.group ?? "Other";
+export const departmentOf = (botId) => roleOf(botId)?.department ?? state.crew?.bots.find((b) => b.id === botId)?.group ?? "Other";
 /** How long ago something started, in a word or two. */
 const elapsed = (iso) => {
   const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -2011,7 +2019,7 @@ function renderLog() {
 // One place for what needs the person, what is being worked on and what got
 // done, across chats and bots.
 const RECENT = 3 * 24 * 3600 * 1000;
-function inboxItems() {
+export function inboxItems() {
   const quests = state.quests ?? [];
   const needs: any[] = [];
   for (const q of quests) {
@@ -2043,9 +2051,9 @@ function inboxItems() {
 }
 
 /** Tasks the person assigned themselves (not the parts handed on from them), newest first. */
-const ownTasks = () => (state.quests ?? []).filter((q) => q.chain).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+export const ownTasks = () => (state.quests ?? []).filter((q) => q.chain).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 /** When the person last looked at their updates; an update newer than this is unread. */
-const seenUpdates = () => {
+export const seenUpdates = () => {
   try {
     return localStorage.getItem("talqava.updatesSeen") || "";
   } catch {
@@ -2080,1360 +2088,11 @@ function updateCard(q, { compact = false } = {}) {
   );
 }
 
-// ---------- the inbox: a mailbox of messages from the team ----------
-// Every task the person assigned is a message thread from the agent doing it; approvals, failures and budget
-// stops arrive as messages too. The person reads, saves (stars), archives and deletes them like email. Only
-// those marks are stored (on this computer); the messages are built from the tasks each time.
-
-// In the inbox an agent goes by its job title, as everywhere else in the app. The owner can give it a person's name
-// instead (Rename); the suggested names are picked from the agent's id, so a suggestion stays the same every time.
-const FIRST_NAMES = ["Maya", "Noah", "Ava", "Liam", "Zara", "Ethan", "Priya", "Lucas", "Sofia", "Omar", "Chloe", "Mateo", "Amara", "Daniel", "Leila", "Kenji", "Grace", "Ravi", "Nora", "Diego", "Hana", "Samuel", "Isla", "Arjun", "Elena", "Theo", "Yara", "Marcus", "Ines", "Jonah", "Mei", "Felix", "Aisha", "Leo", "Camila", "Owen", "Nadia", "Hugo", "Ruby", "Tariq", "Freya", "Kofi", "Lina", "Rafael", "June", "Idris", "Sana", "Elias"];
-const LAST_NAMES = ["Brooks", "Chen", "Patel", "Rivera", "Okafor", "Novak", "Kim", "Hughes", "Silva", "Moreau", "Haddad", "Larsen", "Ito", "Mensah", "Costa", "Fischer", "Reyes", "Sato", "Walsh", "Kaur", "Bennett", "Duarte", "Lindqvist", "Nakamura", "Adeyemi", "Byrne", "Castillo", "Dubois"];
-const nameHash = (text, seed) => [...text].reduce((h, c) => (Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0), seed);
-const defaultAgentName = (id) => `${FIRST_NAMES[nameHash(id, 2166136261) % FIRST_NAMES.length]} ${LAST_NAMES[nameHash(id, 374761393) % LAST_NAMES.length]}`;
-/** The name an agent goes by in the inbox: the one the owner gave it, or its job title, as everywhere else. */
-const agentRole = (bot) => (bot ? activeOrg()?.members?.find((m) => m.bot === bot.id)?.title || bot.title || bot.name : "Your workspace");
-const agentName = (bot) => (bot ? state.mail?.names?.[bot.id] || agentRole(bot) : "Talqava");
-
-/** Changes agents suggested to workspace pages, waiting for the owner. */
-async function loadPageSuggestions() {
-  const before = JSON.stringify((state.pageSuggestions ?? []).map((s) => s.id));
-  const rowsBefore = JSON.stringify((state.rowChanges ?? []).map((c) => c.id));
-  const remindersBefore = JSON.stringify((state.reminders ?? []).map((r) => r.id));
-  [state.pageSuggestions, state.rowChanges, state.reminders] = await Promise.all([api("GET", "workspace/suggestions").catch(() => state.pageSuggestions ?? []), api("GET", "workspace/tables/waiting").catch(() => state.rowChanges ?? []), api("GET", "workspace/reminders").catch(() => state.reminders ?? [])]);
-  if (state.view === "inbox" && (JSON.stringify(state.reminders.map((r) => r.id)) !== remindersBefore || JSON.stringify(state.pageSuggestions.map((s) => s.id)) !== before || JSON.stringify(state.rowChanges.map((c) => c.id)) !== rowsBefore)) renderInbox();
-}
-
-async function loadMail() {
-  loadPageSuggestions();
-  try {
-    [state.mail, state.workItems, state.serviceProblems, state.checkIn, state.briefings] = await Promise.all([api("GET", "inbox"), api("GET", "work").then((w) => w.items).catch(() => state.workItems ?? []), api("GET", "gateway/problems").catch(() => state.serviceProblems ?? []), api("GET", "work/checkin").catch(() => state.checkIn ?? null), api("GET", "jobs/briefings").catch(() => state.briefings ?? null)]);
-    state.autoJobs = await api("GET", "jobs").catch(() => state.autoJobs ?? []);
-  } catch {
-    state.mail ??= { messages: {}, names: {} };
-  }
-}
-
-const MONTH_START = () => `${new Date().toISOString().slice(0, 7)}-01T00:00:00.000Z`;
-
-/** Every message: one per task the person assigned, plus whatever else needs them. Newest activity first. */
-function mailMessages() {
-  const out: any[] = [];
-  const own = ownTasks();
-  const needs = inboxItems().needs;
-  // A plan to approve, a question before starting, or finished work to review is shown as that, with its buttons, instead of as the task's ordinary message.
-  const ACTION = new Set<any>(["plan", "asking", "taskreview"]);
-  const actionFor = new Set<any>(needs.filter((n) => n.q && ACTION.has(n.kind)).map((n) => n.q));
-  for (const q of own) {
-    if (actionFor.has(q)) continue;
-    // A watching briefing that found nothing new answers with two words, and the owner is not disturbed.
-    if (!isLive(q) && /^\W*NOTHING NEW\W*$/i.test(String(q.said ?? ""))) continue;
-    const live = isLive(q);
-    const failed = q.status === "failed" || q.status === "budget" || (q.check && !q.check.passed) || (!live && q.chain?.stopped > 0);
-    const label = q.approvals?.length || q.status === "asking" ? "needs" : failed ? "failed" : live ? "working" : "done";
-    const snippet = q.status === "failed" && q.note ? q.note : q.said || (live ? "Working on it now." : "Finished without a written report.");
-    out.push({ id: `task:${q.id}`, kind: "task", q, bot: q.bot, subject: q.title, snippet, at: q.updatedAt, activityAt: live && !q.approvals?.length ? q.createdAt : q.updatedAt, label });
-  }
-  for (const n of needs) {
-    if (n.q && own.includes(n.q) && !ACTION.has(n.kind)) continue;
-    // A part of a task the person assigned reports inside that task's message; only a part waiting for approval (or for a review of its changes) writes on its own.
-    if (n.q?.parent && n.kind !== "approval" && n.kind !== "review") continue;
-    const q = n.q;
-    if (n.kind === "approval") out.push({ id: `need:approval:${q.id}:${n.approval.id}`, kind: "need", need: n, q, bot: q.bot, subject: `Approval needed: ${NAMES[n.approval.name] || n.approval.name} for “${q.title}”`, snippet: n.approval.name === "bash" ? n.approval.input.command : JSON.stringify(n.approval.input), at: q.updatedAt, activityAt: q.updatedAt, label: "needs" });
-    else if (n.kind === "plan") out.push({ id: `need:plan:${q.id}:${q.plan.version}`, kind: "need", need: n, q, bot: q.bot, subject: `Plan to approve: ${q.title}`, snippet: q.plan.summary ?? "", at: q.plan.at ?? q.updatedAt, activityAt: q.updatedAt, label: "needs" });
-    else if (n.kind === "asking") out.push({ id: `need:asking:${q.id}`, kind: "need", need: n, q, bot: q.bot, subject: `Needs your answer before starting: ${q.title}`, snippet: q.note || "I need something from you before I start.", at: q.updatedAt, activityAt: q.updatedAt, label: "needs" });
-    else if (n.kind === "taskreview") out.push({ id: `need:taskreview:${n.t.id}:${q.updatedAt}`, kind: "need", need: n, q, bot: q.bot, subject: `To review: #${n.t.number} ${n.t.title}`, snippet: q.said ? q.said.replace(/\s+/g, " ").slice(0, 160) : "Finished. Accept it, or send it back with a comment.", at: q.updatedAt, activityAt: q.updatedAt, label: "needs" });
-    else if (n.kind === "review") out.push({ id: `need:review:${q.id}`, kind: "need", need: n, q, bot: q.bot, subject: `Ready for your review: ${q.title}`, snippet: `${q.changedFiles ?? "Some"} file${q.changedFiles === 1 ? "" : "s"} changed on ${q.branch}.`, at: q.updatedAt, activityAt: q.updatedAt, label: "needs" });
-    else if (n.kind === "check") out.push({ id: `need:check:${q.id}`, kind: "need", need: n, q, bot: q.bot, subject: `Did not pass its check: ${q.title}`, snippet: "The result did not pass its check. Open the task to see why.", at: q.updatedAt, activityAt: q.updatedAt, label: "failed" });
-    else if (n.kind === "failed") out.push({ id: `need:failed:${q.id}`, kind: "need", need: n, q, bot: q.bot, subject: `Could not finish: ${q.title}`, snippet: q.note || "The task failed.", at: q.updatedAt, activityAt: q.updatedAt, label: "failed" });
-    else if (n.kind === "budget") out.push({ id: `need:budget:${q.id}`, kind: "need", need: n, q, bot: q.bot, subject: `Stopped at its budget: ${q.title}`, snippet: "Reply “continue” to keep going.", at: q.updatedAt, activityAt: q.updatedAt, label: "failed" });
-    else if (n.kind === "chat") out.push({ id: `need:chat:${n.c.id}`, kind: "need", need: n, bot: null, subject: "A chat is waiting for you to allow a step", snippet: n.c.title, at: n.c.updatedAt ?? MONTH_START(), activityAt: n.c.updatedAt ?? MONTH_START(), label: "needs" });
-    else if (n.kind === "monthly") out.push({ id: `need:monthly:${n.bot.id}:${MONTH_START().slice(0, 7)}`, kind: "need", need: n, bot: n.bot, subject: "I have reached my monthly budget", snippet: `${money(n.bot.month.spent)} of ${money(n.bot.month.limit)}. I start no new work until you raise it.`, at: MONTH_START(), activityAt: MONTH_START(), label: "needs" });
-    else if (n.kind === "auto") out.push({ id: `need:auto:${n.j.id}:${n.j.last.at}`, kind: "need", need: n, bot: null, subject: n.j.last.outcome === "skipped" ? `${n.j.name} was left out this time` : `${n.j.name} did not work`, snippet: n.j.last.words, at: n.j.last.at, activityAt: n.j.last.at, label: "failed" });
-    else if (n.kind === "service") out.push({ id: `need:service:${n.p.id}:${n.p.problem.slice(0, 40)}`, kind: "need", need: n, bot: null, subject: `${n.p.name} is not working`, snippet: n.p.problem, at: new Date().toISOString(), activityAt: new Date().toISOString(), label: "needs" });
-    else if (n.kind === "total") out.push({ id: `need:total:${MONTH_START().slice(0, 7)}`, kind: "need", need: n, bot: null, subject: "Your agents have reached this month's budget", snippet: "No agent starts new work until you raise it or the month turns.", at: MONTH_START(), activityAt: MONTH_START(), label: "needs" });
-  }
-  // The leads' daily check-in: one message a day, built from the tasks.
-  if (state.checkIn?.groups?.length) {
-    const day = new Date();
-    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 8).toISOString();
-    const g = state.checkIn.groups;
-    const n = (k) => g.reduce((sum, x) => sum + x[k].length, 0);
-    out.push({ id: `checkin:${at.slice(0, 10)}`, kind: "checkin", bot: null, subject: "Daily check-in from your leads", snippet: `${n("moved")} moved, ${n("stuck")} stuck or waiting, ${n("next")} up next, across ${g.length} group${g.length === 1 ? "" : "s"}.`, at, activityAt: at, label: n("stuck") ? "needs" : "done" });
-  }
-  // A briefing built from your own tasks (the Monday plan, the Friday wrap-up): the latest of each kind.
-  for (const d of state.briefings?.digests ?? []) {
-    const def = (state.briefings.briefings ?? []).find((b) => b.id === d.id);
-    const bot = state.crew?.bots.find((b) => b.id === def?.sender?.bot) ?? null;
-    out.push({ id: `digest:${d.id}:${d.at.slice(0, 10)}`, kind: "digest", digest: d, briefing: def ?? null, bot, subject: `${d.name}, ${new Date(d.at).toLocaleDateString(undefined, { weekday: "long" })}`, snippet: d.text.split("\n")[0], at: d.at, activityAt: d.at, label: "done" });
-  }
-  // A change an agent suggested to a workspace page waits in the inbox too.
-  for (const sg of state.pageSuggestions ?? []) {
-    const bot = state.crew?.bots.find((b) => b.id === sg.author) ?? null;
-    out.push({ id: `page:${sg.id}`, kind: "pagechange", suggestion: sg, bot, subject: `Suggested change: “${sg.pageTitle}”`, snippet: sg.note || "A change to a workspace page, for you to accept or decline.", at: sg.createdAt, activityAt: sg.createdAt, label: "needs" });
-  }
-  // A reminder you set on a note or document, once its time has come.
-  for (const r of state.reminders ?? []) out.push({ id: `remind:${r.id}:${r.remindAt}`, kind: "reminder", reminder: r, bot: null, subject: `Reminder: “${r.title}”`, snippet: "You asked to be reminded of this.", at: r.remindAt, activityAt: r.remindAt, label: "needs" });
-  // So does a change an agent asked for in a workspace table.
-  for (const ch of state.rowChanges ?? []) {
-    const bot = state.crew?.bots.find((b) => b.id === ch.author) ?? null;
-    out.push({ id: `row:${ch.id}`, kind: "rowchange", change: ch, bot, subject: `Table change: “${ch.tableName}”`, snippet: ch.words, at: ch.createdAt, activityAt: ch.createdAt, label: "needs" });
-  }
-  // A position an agent proposed waits in the inbox for the owner's answer.
-  for (const org of state.orgs?.orgs ?? [])
-    for (const p of org.proposals ?? []) {
-      const bot = state.crew?.bots.find((b) => b.id === p.by) ?? null;
-      out.push({ id: `proposal:${p.id}`, kind: "proposal", proposal: p, org, bot, subject: `Proposal: add a ${p.title}`, snippet: p.why, at: p.createdAt, activityAt: p.createdAt, label: "needs" });
-    }
-  return out;
-}
-
-/** The owner's answer to a position an agent proposed. Declining asks, optionally, why: the agent is told and does not ask again. */
-async function answerProposal(org, p, decision, where) {
-  let answer = "";
-  if (decision === "decline") {
-    const why = h("input", { maxlength: 300, placeholder: "e.g. Not this quarter; the Head of Sales covers it.", "aria-label": "Why not" });
-    const got = await libDialog(`Decline the ${p.title}?`, h("div", { class: "composeform" }, h("p", { class: "note" }, `The ${p.byName} won't propose it again. You can say why, so they know.`), h("label", {}, "Why not (optional)", why)), [["Decline", () => ({ answer: why.value.trim() }), true]]);
-    if (!got) return;
-    answer = got.answer;
-  }
-  return attempt(async () => {
-    await api("POST", `orgs/${org.id}/proposals/${p.id}`, { decision, answer });
-    await Promise.all([loadOrgs(), loadCrew()]);
-  }, where);
-}
-
-const markOf = (m) => state.mail?.messages?.[m.id] ?? {};
-/** Unread: never opened, or something new happened since it was opened. Before the inbox kept marks, the last visit counts. */
-const isUnread = (m) => {
-  const mark = markOf(m);
-  const seen = mark.readAt || (state.mail && Object.keys(state.mail.messages ?? {}).length ? "" : seenUpdates());
-  return !seen || String(m.activityAt) > seen;
-};
-const LABEL_WORDS = { needs: "Needs you", failed: "Problem", working: "In progress", done: "Done" };
-
-function syncInboxCount() {
-  if (!ui.inboxCount) return;
-  if (!state.mail && !ui.mailLoading) ui.mailLoading = loadMail().then(() => syncInboxCount());
-  const n = mailMessages().filter((m) => waitsOnYou(m) && !markOf(m).archived && !markOf(m).deletedAt).length;
-  ui.inboxCount.hidden = !n;
-  ui.inboxCount.textContent = String(n);
-  renderRecent();
-  renderOverview();
-}
-
-async function mailMark(ids, set) {
-  if (!ids.length) return;
-  try {
-    state.mail = await api("PATCH", "inbox", { ids, ...set });
-  } catch (err) {
-    ui.mailNote = err.message;
-  }
-  renderInbox();
-  syncInboxCount();
-}
-
-/** The briefing a message came from, if any: one built from the tasks, or the task a briefing's last run made. */
-function briefingFor(m) {
-  if (m.kind === "digest") return m.briefing;
-  if (m.kind !== "task" || !m.q) return null;
-  return (state.briefings?.briefings ?? []).find((b) => b.on?.lastTaskId && (state.workItems ?? []).some((w) => w.id === b.on.lastTaskId && w.quest === m.q.id)) ?? null;
-}
-
-/** The Inbox's three lists. A message is in exactly one: it waits on the owner, it is news, or it is put away. */
-const waitsOnYou = (m) => m.label === "needs" || m.label === "failed";
-const INBOX_TABS: [string, string, (m: any, mark: any) => boolean][] = [
-  ["waiting", "Waiting on you", (m, k) => waitsOnYou(m) && !k.archived && !k.deletedAt],
-  ["updates", "Updates", (m, k) => !waitsOnYou(m) && !k.archived && !k.deletedAt],
-  ["done", "Archive", (m, k) => k.archived && !k.deletedAt],
-];
-/** What kind of decision a waiting message is, in a few words. */
-function waitingKind(m) {
-  const need = { approval: "Needs your yes", plan: "Plan to approve", asking: "A question before starting", taskreview: "Finished work to review", review: "Changes to review", check: "Did not pass its check", failed: "Could not finish", budget: "Stopped at its budget", chat: "A chat is waiting", monthly: "Monthly budget reached", total: "Monthly budget reached", service: "A service is not working" };
-  const own = { pagechange: "Suggested change", rowchange: "Table change", proposal: "Proposed position", reminder: "Reminder" };
-  return m.kind === "need" ? (need[m.need.kind] ?? "Needs you") : (own[m.kind] ?? (m.label === "failed" ? "Needs a look" : "Needs you"));
-}
-
-function inboxView() {
-  ui.body.className = "body";
-  ui.log = null;
-  ui.mailTab ??= "waiting";
-  ui.mailBody ??= {};
-  ui.mailDraft ??= {};
-  ui.mailListKey = ui.mailReadKey = null;
-  // The search box is made once, so typing is never interrupted when new messages arrive.
-  const find = h("input", { type: "search", class: "inboxfind", placeholder: "Search…", value: ui.mailFind ?? "", "aria-label": "Search the Inbox" });
-  find.addEventListener("input", () => ((ui.mailFind = find.value), (ui.mailOpen = null), renderInbox()));
-  ui.mailTabs = h("div", { class: "inboxtabs", role: "tablist", "aria-label": "Inbox" });
-  ui.mailList = h("div", { class: "inboxlist" });
-  ui.mailRead = h("article", { class: "inboxread mailread" });
-  ui.inbox = h("div", { class: "inbox2" }, h("div", { class: "inboxhead" }, h("h1", {}, "Inbox"), h("div", { class: "inboxbar" }, ui.mailTabs, find)), h("div", { class: "inboxpanes" }, ui.mailList, ui.mailRead));
-  fill(ui.body, h("main", { class: "center" }, ui.inbox));
-  // Opened from elsewhere on one message: show the list it is in.
-  ui.mailJump = Boolean(ui.mailOpen);
-  renderInbox();
-  Promise.all([loadCrew(), loadMail()]).then(() => state.view === "inbox" && (renderInbox(), syncInboxCount()));
-}
-
-function renderInbox() {
-  if (state.view !== "inbox" || !ui.mailList) return;
-  const all = mailMessages().filter((m) => !markOf(m).purged && !markOf(m).deletedAt);
-  const words = (ui.mailFind ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  const haystack = (m) => `${agentName(m.bot)} ${agentRole(m.bot)} ${m.subject} ${m.snippet}`.toLowerCase();
-  const inTab = (id) => all.filter((m) => INBOX_TABS.find(([x]) => x === id)[2](m, markOf(m)));
-  if (ui.mailJump && ui.mailOpen) {
-    const target = all.find((m) => m.id === ui.mailOpen);
-    if (target) ui.mailTab = INBOX_TABS.find(([, , test]) => test(target, markOf(target)))?.[0] ?? ui.mailTab;
-  }
-  const tab = INBOX_TABS.some(([id]) => id === ui.mailTab) ? ui.mailTab : "waiting";
-  const newest = (x, y) => String(y.at).localeCompare(String(x.at));
-  const shown = (words.length ? all.filter((m) => words.every((w) => haystack(m).includes(w))) : inTab(tab)).sort(newest);
-  const who = (m) => (m.bot ? agentName(m.bot) : "Talqava");
-  const refresh = async () => (await Promise.all([loadQuests(), refreshList(), loadCrew(), loadMail()]), renderInbox(), syncInboxCount());
-
-  // ----- the three tabs -----
-  const waiting = inTab("waiting").length;
-  const unread = inTab("updates").filter(isUnread).length;
-  fill(
-    ui.mailTabs,
-    INBOX_TABS.map(([id, label]) =>
-      h(
-        "button",
-        { class: `inboxtab ${id === tab && !words.length ? "on" : ""}`, role: "tab", "aria-selected": String(id === tab && !words.length), onclick: () => ((ui.mailTab = id), (ui.mailOpen = null), (ui.mailJump = false), (ui.mailFind = ""), ui.inbox.querySelector(".inboxfind") && (ui.inbox.querySelector(".inboxfind").value = ""), renderInbox()) },
-        label,
-        id === "waiting" && waiting ? h("span", { class: "inboxcount" }, String(waiting)) : id === "updates" && unread ? h("span", { class: "inboxcount quiet", title: "Not read yet" }, String(unread)) : null,
-      ),
-    ),
-  );
-
-  // Typing an answer is never interrupted by a refresh.
-  const typing = ui.inbox.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName) && !document.activeElement.classList.contains("inboxfind");
-  const cardsMode = tab === "waiting" && !words.length;
-  ui.inbox.classList.toggle("deciding", cardsMode);
-
-  if (cardsMode) {
-    // ----- waiting on you: every decision is a card, answered in place -----
-    const key = JSON.stringify([ui.mailNote, shown.map((m) => [m.id, m.subject, m.snippet, m.at, m.label, m.q?.approvals?.length, m.q?.plan?.version, agentName(m.bot)])]);
-    if (key === ui.mailListKey || (typing && ui.mailListKey)) return;
-    ui.mailListKey = key;
-    ui.mailReadKey = null;
-    const card = (m) => {
-      const node = h("section", { class: `inboxcard ${ui.mailOpen === m.id ? "open" : ""}`, id: `inbox-${m.id.replace(/[^\w-]/g, "_")}`, style: m.bot ? botStyle(m.bot) : "" });
-      const act = (fn) => attempt(async () => (await fn(), await refresh()), node);
-      const put = () => mailMark([m.id], { archived: true, read: true });
-      const approvalOf = m.kind === "need" && m.need.kind === "approval" ? m.need.approval : null;
-      // Deleting a step that waits for a yes answers "Don't allow" first, so the agent is not left waiting on a card nobody can see.
-      const remove = () =>
-        attempt(async () => {
-          if (approvalOf) await api("POST", `conversations/${m.q.id}/approvals/${approvalOf.id}`, { decision: "deny" }).catch(() => {});
-          await mailMark([m.id], { deleted: true });
-          toast(approvalOf ? "Deleted, and the step was not allowed. The task is kept." : m.q ? "Deleted. The task is kept, and still shows under Tasks." : "Deleted from the Inbox.", { label: "Undo", run: () => mailMark([m.id], { deleted: false }) });
-          if (approvalOf) await refresh();
-        }, node);
-      const meta = [who(m), m.q && m.kind === "need" ? `for “${m.q.title}”` : ""].filter(Boolean).join(", ");
-      let title = m.subject.replace(/^(Approval needed|Plan to approve|Needs your answer before starting|To review|Ready for your review|Did not pass its check|Could not finish|Stopped at its budget|Suggested change|Table change|Proposal|Reminder): /, "");
-      let body;
-      let reply = null;
-      if (m.kind === "need" && m.need.kind === "approval") {
-        const ap = m.need.approval;
-        title = stepWords(ap).ask;
-        body = approvalAsk(ap, { who: who(m), decide: (decision) => act(() => api("POST", `conversations/${m.q.id}/approvals/${ap.id}`, { decision })), extra: h("button", { class: "plain link small", onclick: () => go("quest", m.q.id) }, "Open the task") });
-        body.querySelector(".askcardhead")?.remove();
-      } else {
-        const parts = readMail(m);
-        body = parts[3];
-        reply = parts[4] ?? null;
-      }
-      fill(
-        node,
-        h("div", { class: "inboxcardtop" }, m.bot ? keycap(m.bot, 28, "", m.bot.type) : h("span", { class: "sysavatar", "aria-hidden": "true" }, "T"), h("div", { class: "grow" }, h("span", { class: `inboxkind ${m.label}` }, waitingKind(m)), h("b", {}, title), h("span", { class: "note small" }, meta)), h("span", { class: "note small inboxwhen" }, shortWhen(m.at))),
-        h("div", { class: "inboxcardbody" }, body, reply),
-        h(
-          "div",
-          { class: "inboxcardfoot" },
-          h("span", { class: "grow" }),
-          // A problem with nothing left to decide can be archived.
-          m.label === "failed" || m.kind === "task" ? h("button", { class: "plain link small", title: "Move it to Archive. The task and its work are kept.", onclick: put }, "Archive") : null,
-          h("button", { class: "plain link small", title: approvalOf ? "Answers Don't allow, then removes this card. The task is kept." : m.q ? "Removes this card from the Inbox. The task is kept, and still shows under Tasks." : "Removes this card from the Inbox.", onclick: remove }, "Delete"),
-        ),
-      );
-      return node;
-    };
-    const working = all.filter((m) => m.label === "working").sort(newest).slice(0, 5);
-    fill(
-      ui.mailList,
-      ui.mailNote ? h("div", { class: "banner error" }, ui.mailNote) : null,
-      shown.length
-        ? shown.map(card)
-        : [
-            h("div", { class: "inboxcalm" }, h("span", { class: "inboxcalmmark", "aria-hidden": "true" }, "✓"), h("b", {}, "Nothing is waiting on you."), h("span", { class: "note" }, working.length ? `Your team is working on ${working.length === 1 ? "1 thing" : `${working.length} things`}. A number appears on Inbox when one needs your yes.` : "When an agent needs your yes, it shows here.")),
-            working.length ? h("div", { class: "inboxrows calmrows" }, working.map((m) => h("button", { class: "plain inboxrow", onclick: () => ((ui.mailTab = "updates"), (ui.mailOpen = m.id), renderInbox()) }, m.bot ? keycap(m.bot, 22, "working", m.bot.type) : null, h("span", { class: "grow" }, h("b", {}, m.subject), h("span", { class: "note small" }, `${who(m)}, working`))))) : null,
-          ],
-    );
-    ui.mailNote = null;
-    fill(ui.mailRead);
-    if (ui.mailJump && ui.mailOpen) ui.mailList.querySelector(".inboxcard.open")?.scrollIntoView({ block: "nearest" });
-    ui.mailJump = false;
-    return;
-  }
-
-  // ----- updates, done and search: a list on the left, the message on the right -----
-  ui.mailJump = false;
-  const wide = window.matchMedia("(min-width: 900px)").matches;
-  // Nothing opens by itself: a message is read when the owner clicks it.
-  const open = shown.find((m) => m.id === ui.mailOpen) ?? null;
-  const row = (m) =>
-    h(
-      "button",
-      { class: `plain inboxrow ${isUnread(m) ? "unread" : ""} ${open?.id === m.id ? "open" : ""}`, style: m.bot ? botStyle(m.bot) : "", onclick: () => openMail(m) },
-      m.bot ? keycap(m.bot, 22, m.label === "working" ? "working" : "", m.bot.type) : h("span", { class: "sysavatar", "aria-hidden": "true" }, "T"),
-      h("span", { class: "grow" }, h("b", {}, m.subject), h("span", { class: "note small" }, [who(m), waitsOnYou(m) ? "waiting on you" : m.label === "working" ? "working" : "", shortWhen(m.at)].filter(Boolean).join(", "))),
-    );
-  const listKey = JSON.stringify([ui.mailNote, tab, words, open?.id, shown.map((m) => [m.id, m.subject, m.at, m.label, isUnread(m), agentName(m.bot)])]);
-  if (listKey !== ui.mailListKey) {
-    ui.mailListKey = listKey;
-    const empty = words.length ? "Nothing matches that search." : tab === "updates" ? "No updates yet. When your team finishes or reports on work, it shows here." : "Nothing is archived yet. Press Archive on an update to move it here.";
-    fill(ui.mailList, ui.mailNote ? h("div", { class: "banner error" }, ui.mailNote) : null, words.length ? h("p", { class: "note small" }, `${shown.length} result${shown.length === 1 ? "" : "s"} across the Inbox`) : null, shown.length ? h("div", { class: "inboxrows" }, shown.map(row)) : h("div", { class: "inboxcalm" }, h("span", { class: "note" }, empty)));
-  }
-  ui.mailNote = null;
-  ui.inbox.classList.toggle("reading", Boolean(open && ui.mailOpen));
-
-  // The open message is kept as it is while a reply is being typed.
-  if (open && typing && ui.mailRead.dataset.id === open.id) return;
-  const readKey = JSON.stringify([open?.id, open?.at, open?.label, open?.snippet, open && markOf(open), open?.q?.approvals?.length, open?.q?.activity?.name, open?.q?.chain, open && agentName(open.bot)]);
-  if (readKey === ui.mailReadKey && ui.mailRead.dataset.id === (open?.id ?? "")) return;
-  ui.mailReadKey = readKey;
-  ui.mailRead.dataset.id = open?.id ?? "";
-  if (!open) return fill(ui.mailRead, shown.length && wide ? h("div", { class: "inboxpick" }, h("b", {}, "Click a message to read it."), h("span", { class: "note small" }, ((n) => (n ? `${n} not read yet.` : "You have read them all."))(shown.filter(isUnread).length))) : null);
-  const parts = readMail(open);
-  const put = markOf(open).archived;
-  const brief = briefingFor(open);
-  fill(
-    ui.mailRead,
-    h(
-      "div",
-      { class: "inboxreadtools" },
-      h("button", { class: "plain small inboxback", onclick: () => ((ui.mailOpen = null), renderInbox()) }, "← Back"),
-      brief ? h("span", { class: "briefmark", title: `${brief.name}: ${brief.when}` }, "Briefing") : null,
-      brief?.on?.enabled ? h("button", { class: "plain link small", title: "Stop sending it until you switch it back on, under Tasks › Automations", onclick: () => attempt(async () => (await api("PATCH", `jobs/${brief.on.job}`, { enabled: false }), toast(`${brief.name} is paused. Switch it back on under Tasks › Automations.`), await loadMail(), renderInbox())) }, "Pause") : null,
-      brief?.on ? h("button", { class: "plain link small", title: "Change its answer or when it arrives", onclick: () => briefingEdit(brief).then(async (ok) => ok && (await loadMail(), renderInbox())) }, "Edit") : null,
-      h("span", { class: "grow" }),
-      h("button", { class: "plain link small", title: "Show it as not read yet", onclick: () => ((ui.mailOpen = null), (ui.mailReadKey = null), mailMark([open.id], { read: false })) }, "Mark unread"),
-      h("button", {
-        class: "small",
-        title: "Delete this message. The task and its work are kept.",
-        onclick: () => {
-          const id = open.id;
-          ui.mailOpen = null;
-          mailMark([id], { deleted: true }).then(() => toast("Deleted. The task and its work are kept.", { label: "Undo", run: () => mailMark([id], { deleted: false }) }));
-        },
-      }, "Delete"),
-      put
-        ? h("button", { class: "small", title: "Move it back to Updates", onclick: () => mailMark([open.id], { archived: false }) }, "Move back")
-        : h("button", { class: "small primary", title: "Move it to Archive. The task and its work are kept.", onclick: () => ((ui.mailOpen = null), mailMark([open.id], { archived: true, read: true })) }, "Archive"),
-    ),
-    parts.slice(1),
-  );
-}
-
-function openMail(m) {
-  ui.mailOpen = m.id;
-  if (isUnread(m)) mailMark([m.id], { read: true });
-  else renderInbox();
-}
-
-/** The full text of the agent's last message in a task, fetched once per change. */
-async function mailFullText(q) {
-  const cached = ui.mailBody[q.id];
-  if (cached && cached.at === q.updatedAt) return cached.text;
-  const conv = await api("GET", `conversations/${q.id}`).catch(() => null);
-  let text = "";
-  for (const message of [...(conv?.messages ?? [])].reverse()) {
-    if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
-    text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("\n\n").trim();
-    if (text) break;
-  }
-  ui.mailBody[q.id] = { at: q.updatedAt, text };
-  return text;
-}
-
-function readMail(m) {
-  const mark = markOf(m);
-  const q = m.q;
-  const back = h("button", { class: "plain small", onclick: () => ((ui.mailOpen = null), renderInbox()) }, "← Back");
-  const tools = h(
-    "div",
-    { class: "readtools" },
-    back,
-    h("span", { class: "grow" }),
-    mark.deletedAt
-      ? h("button", { class: "small", onclick: () => mailMark([m.id], { deleted: false }) }, "Restore")
-      : [
-          h("button", { class: "small", onclick: () => ((ui.mailOpen = mark.archived ? m.id : null), mailMark([m.id], { archived: !mark.archived })) }, mark.archived ? "Move to Inbox" : "Archive"),
-          h("button", { class: "small", onclick: () => ((ui.mailOpen = null), mailMark([m.id], { deleted: true })) }, "Delete"),
-          h("button", { class: "small", onclick: () => ((ui.mailOpen = null), mailMark([m.id], { read: false })) }, "Mark unread"),
-          h("button", { class: `small ${mark.starred ? "on" : ""}`, "aria-pressed": String(Boolean(mark.starred)), onclick: () => mailMark([m.id], { starred: !mark.starred }) }, mark.starred ? "★ Saved" : "☆ Save"),
-        ],
-  );
-
-  // The sender, whose name can be changed right here.
-  const nameBox = h("span", { class: "fromname" });
-  const showName = () =>
-    fill(
-      nameBox,
-      h("b", {}, agentName(m.bot)),
-      m.bot
-        ? h("button", {
-            class: "plain small rename",
-            title: "Give this agent another name",
-            onclick: () => {
-              const input = h("input", { class: "renamebox", value: state.mail?.names?.[m.bot.id] ?? "", placeholder: `A name, e.g. ${defaultAgentName(m.bot.id)}`, "aria-label": "Agent's name", maxlength: "40" });
-              const save = async (value) => {
-                try {
-                  state.mail = await api("PUT", `inbox/names/${encodeURIComponent(m.bot.id)}`, { name: value });
-                } catch (err) {
-                  ui.mailNote = err.message;
-                }
-                (document.activeElement as HTMLElement | null)?.blur();
-                renderInbox();
-              };
-              input.addEventListener("keydown", (e) => (e.key === "Enter" ? save(input.value.trim()) : e.key === "Escape" ? showName() : null));
-              fill(nameBox, input, h("button", { class: "small primary", onclick: () => save(input.value.trim()) }, "Save"), state.mail?.names?.[m.bot.id] ? h("button", { class: "plain small", title: `Back to its job title, ${agentRole(m.bot)}`, onclick: () => save("") }, "Use job title") : null);
-              setTimeout(() => (input.focus(), input.select()), 0);
-            },
-          }, "Rename")
-        : null,
-    );
-  showName();
-  const from = h("div", { class: "readfrom", style: m.bot ? botStyle(m.bot) : "" }, m.bot ? keycap(m.bot, 44, isLive(q ?? {}) ? "working" : "", m.bot.type) : h("span", { class: "sysavatar big", "aria-hidden": "true" }, "T"), h("div", { class: "grow" }, nameBox, h("div", { class: "note small" }, `${m.bot && state.mail?.names?.[m.bot.id] ? `${agentRole(m.bot)}, ` : ""}${m.bot ? `${departmentOf(m.bot.id)}, ` : ""}to me`)), h("span", { class: "mtime" }, new Date(m.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })));
-
-  const body = h("div", { class: "readbody" });
-  // `done`: a line to say once it worked (it was being passed and never shown).
-  const act = (fn, done?) => attempt(async () => (await fn(), await Promise.all([loadQuests(), refreshList(), loadCrew(), loadMail()]), renderInbox(), syncInboxCount(), done && toast(done)), body);
-  if (m.kind === "reminder") {
-    const r = m.reminder;
-    const clear = (open) =>
-      attempt(async () => {
-        await api("PATCH", `workspace/pages/${r.id}`, { remindAt: null });
-        await loadPageSuggestions();
-        ui.mailOpen = null;
-        syncInboxCount();
-        open ? openPage(r.id) : renderInbox();
-      }, body);
-    fill(body, h("p", {}, `You asked to be reminded of “${r.title}” at ${when(r.remindAt)}.`), h("div", { class: "row" }, h("button", { class: "primary", onclick: () => clear(true) }, "Open it"), h("button", { onclick: () => clear(false) }, "Done")), h("p", { class: "note small" }, "Either button clears the reminder."));
-    return [tools, h("h2", { class: "readsubject" }, m.subject, h("span", { class: `mlabel ${m.label}` }, LABEL_WORDS[m.label])), from, body];
-  }
-  if (m.kind === "rowchange") {
-    const ch = m.change;
-    const decide = (decision) =>
-      attempt(async () => {
-        await api("POST", `workspace/tables/${ch.table}/changes/${ch.id}`, { decision });
-        await loadPageSuggestions();
-        ui.mailOpen = null;
-        renderInbox();
-        syncInboxCount();
-      }, body);
-    fill(
-      body,
-      h("p", {}, `I'd like to change the table “${ch.tableName}” on the workspace page “${ch.pageTitle}”.${ch.note ? ` ${ch.note}` : ""}`),
-      h("p", { class: "card" }, ch.words),
-      h("p", { class: "note small" }, "The table stays as it is until you accept. To let agents change this table without asking, set its page to take agents' changes straight away."),
-      h("div", { class: "row" }, h("button", { class: "primary", onclick: () => decide("accept") }, "Accept"), h("button", { onclick: () => decide("decline") }, "Decline"), h("button", { class: "plain", onclick: () => openPage(ch.page) }, "Open the page")),
-    );
-    return [tools, h("h2", { class: "readsubject" }, m.subject, h("span", { class: `mlabel ${m.label}` }, LABEL_WORDS[m.label])), from, body];
-  }
-  if (m.kind === "pagechange") {
-    const sg = m.suggestion;
-    const decide = (decision) =>
-      attempt(async () => {
-        await api("POST", `workspace/suggestions/${sg.id}`, { decision });
-        await loadPageSuggestions();
-        ui.mailOpen = null;
-        renderInbox();
-        syncInboxCount();
-      }, body);
-    fill(
-      body,
-      h("p", {}, `I'd like to change the workspace page “${sg.pageTitle}”.${sg.note ? ` ${sg.note}` : ""}`),
-      sg.stale ? h("p", { class: "note small" }, "The page changed after I read it. Accepting keeps your newer changes where they don't overlap with mine.") : null,
-      h("div", { class: "wsdiff" }, sg.diff.map((d) => (d.op === "same" ? null : h("div", { class: `wsdiffline ${d.op}` }, h("span", { class: "wsdiffmark", "aria-hidden": "true" }, d.op === "add" ? "+" : "−"), h("span", {}, diffText(d.text)))))),
-      h("p", { class: "note small" }, "Nothing changes on the page until you accept."),
-      h("div", { class: "row" }, h("button", { class: "primary", onclick: () => decide("accept") }, "Accept"), h("button", { onclick: () => decide("decline") }, "Decline"), h("button", { class: "plain", onclick: () => openPage(sg.page) }, "Open the page")),
-    );
-    return [tools, h("h2", { class: "readsubject" }, m.subject, h("span", { class: `mlabel ${m.label}` }, LABEL_WORDS[m.label])), from, body];
-  }
-  if (m.kind === "proposal") {
-    const p = m.proposal;
-    const after = () => ((ui.mailOpen = null), renderInbox(), syncInboxCount());
-    fill(
-      body,
-      h("p", {}, `I'd like to add a ${p.title} to ${p.group}, reporting to ${p.reportsTo === p.by ? "me" : (m.org.members.find((x) => x.bot === p.reportsTo)?.title ?? "you")}.`),
-      h("blockquote", { class: "proposalwhy" }, p.why),
-      h("p", { class: "note small" }, "Nothing changes until you approve. You can move or remove the position afterwards, like any other."),
-      h("div", { class: "row" }, h("button", { class: "primary", onclick: () => answerProposal(m.org, p, "approve", body).then(after) }, "Approve"), h("button", { onclick: () => answerProposal(m.org, p, "decline", body).then(after) }, "Decline"), h("button", { class: "plain", onclick: () => go("team") }, "See the chart")),
-    );
-    return [tools, h("h2", { class: "readsubject" }, m.subject, h("span", { class: `mlabel ${m.label}` }, LABEL_WORDS[m.label])), from, body];
-  }
-  if (m.kind === "digest") {
-    fill(body, h("div", { class: "md" }, renderMarkdown(m.digest.text)), h("p", { class: "note small" }, "Built from your tasks as they stood when it was sent. It uses no AI model, so it costs nothing."));
-    return [tools, h("h2", { class: "readsubject" }, m.subject), from, body];
-  }
-  if (m.kind === "checkin") {
-    const row = (t) => h("li", {}, h("button", { class: "plain link", onclick: () => openTask(t.id) }, `#${t.number} ${t.title}`), h("span", { class: "note small" }, `, ${t.owner}${t.why ? `, ${t.why}` : ""}`));
-    const part = (label, list, empty) => [h("div", { class: "label" }, label), list.length ? h("ul", { class: "checkinlist" }, list.map(row)) : h("p", { class: "note small" }, empty)];
-    fill(
-      body,
-      h("p", {}, "What each group moved since yesterday morning, what is stuck or waiting on you, and what is next. It is built from your tasks, so it costs nothing."),
-      (state.checkIn?.groups ?? []).map((g) => h("section", { class: "checkin" }, h("h3", {}, g.leadName ? `${g.leadName}, ${g.group}` : g.group), part("Moved", g.moved, "Nothing finished since yesterday."), part("Stuck or waiting on you", g.stuck, "Nothing is stuck."), part("Next", g.next, "Nothing is queued."))),
-      h("p", { class: "note small" }, "Switch the daily check-in off under Settings."),
-    );
-    return [tools, h("h2", { class: "readsubject" }, m.subject, h("span", { class: `mlabel ${m.label}` }, LABEL_WORDS[m.label])), from, body];
-  }
-  if (m.kind === "need") {
-    const n = m.need;
-    if (n.kind === "approval") {
-      const a = n.approval;
-      const decide = (decision) => act(() => api("POST", `conversations/${q.id}/approvals/${a.id}`, { decision }), decision === "deny" ? "Not allowed. The agent has been told." : decision === "always" ? "Allowed, and for the rest of this task." : "Allowed. The agent carries on.");
-      fill(body, h("p", {}, `For “${q.title}”:`), approvalAsk(a, { who: roleOf(q.bot.id)?.title || q.bot.name, bot: q.bot, decide, extra: h("button", { class: "plain link small", onclick: () => go("quest", q.id) }, "Open the task") }));
-    } else if (n.kind === "plan") fill(body, planCard(q, () => act(async () => {})), h("button", { class: "plain small", onclick: () => go("quest", q.id) }, "Open the task"));
-    else if (n.kind === "asking") {
-      const answer = h("textarea", { rows: 4, placeholder: "Your answer. The task starts once you send it.", "aria-label": "Answer" });
-      fill(
-        body,
-        h("div", { class: "md readreport" }, q.said ? renderMarkdown(q.said) : h("p", {}, q.note || "I need something from you before I start.")),
-        answer,
-        q.grant?.length ? h("div", { class: "banner" }, h("b", {}, "One press fixes this. "), `Let the ${q.bot.title || q.bot.name} ${q.grant.map((g) => g.words).join(", and ")}. `, h("button", { class: "small primary", onclick: () => act(() => api("POST", `conversations/${q.id}/grant`), "Switched on. The task has started.") }, "Allow and start")) : null,
-        h("div", { class: "row" }, h("button", { class: "primary", onclick: () => (answer.value.trim() ? act(() => api("POST", `conversations/${q.id}/messages`, { text: answer.value.trim() }), "Sent. The task has started.") : (toast("Type your answer first."), answer.focus())) }, "Send and start"), h("button", { class: "plain", onclick: () => go("quest", q.id) }, "Open the task")),
-      );
-    } else if (n.kind === "taskreview") {
-      const why = h("textarea", { rows: 3, placeholder: "What should change? Sending it back wakes the agent.", "aria-label": "What should change" });
-      fill(
-        body,
-        h("div", { class: "md readreport" }, q.said ? renderMarkdown(q.said) : h("p", {}, "Finished without a written report.")),
-        why,
-        h(
-          "div",
-          { class: "row" },
-          h("button", { class: "primary", onclick: () => act(() => api("POST", `work/${n.t.id}/accept`), "Accepted. The task is done.") }, "Accept"),
-          h("button", { onclick: () => (why.value.trim() ? act(() => api("POST", `work/${n.t.id}/comment`, { text: why.value.trim() }), "Sent back with your comment.") : (toast("Say what should change, then send it back."), why.focus())) }, "Send back with this comment"),
-          h("button", { class: "plain", onclick: () => go("quest", q.id) }, "Open the task"),
-        ),
-      );
-    } else if (n.kind === "chat") fill(body, h("p", {}, `The chat “${n.c.title}” is waiting for you to allow a step.`), h("button", { class: "primary", onclick: () => go("chat", n.c.id) }, "Open the chat"));
-    else if (n.kind === "monthly") fill(body, h("p", {}, `I have spent ${money(n.bot.month.spent)} of my ${money(n.bot.month.limit)} monthly budget, so I won't start new work until you raise it or the month turns.`), h("button", { class: "primary", onclick: () => go("bot", n.bot.id) }, "Raise my budget"));
-    else if (n.kind === "auto") fill(body, h("p", {}, n.j.last.outcome === "skipped" ? `The automation “${n.j.name}” did not run at its time. ${n.j.last.words}` : `The automation “${n.j.name}” ran but did not work: ${n.j.last.words}`), h("p", { class: "note small" }, "The next one runs at its usual time. You can also run it now from Automations."), h("button", { class: "primary", onclick: () => ((ui.autoTab = "runs"), go("jobs")) }, "Open the run history"));
-    else if (n.kind === "service") fill(body, h("p", {}, `${n.p.name} stopped working: ${n.p.problem}`), h("p", { class: "note small" }, n.p.integration ? "Agents cannot use it until it is fixed. Make a new key in the service and connect again; the account keeps its settings." : "Tasks on its models will fail, or go to a backup model if you set one, until it is fixed. A new key usually fixes it."), h("button", { class: "primary", onclick: () => ((ui.integration = n.p.integration ?? "ai-models"), go("integrations")) }, n.p.integration ? "Open the connection" : "Open AI models"));
-    else if (n.kind === "total") fill(body, h("p", {}, "All your agents together have reached this month's budget. No agent starts new work until you raise it or the month turns."), h("button", { class: "primary", onclick: () => go("team") }, "Change the budget"));
-    else fill(body, h("p", {}, m.snippet), h("button", { class: "primary", onclick: () => go("quest", q.id) }, n.kind === "review" ? "Review the changes" : "Open the task"));
-    return [tools, h("h2", { class: "readsubject" }, m.subject, h("span", { class: `mlabel ${m.label}` }, LABEL_WORDS[m.label])), from, body];
-  }
-
-  // A task: what the agent wrote, what it is doing, what it cost.
-  const live = isLive(q);
-  const report = h("div", { class: "md readreport" }, q.said ? renderMarkdown(q.said) : null);
-  mailFullText(q).then((text) => text && report.isConnected && fill(report, renderMarkdown(text)));
-  const approvals = (q.approvals ?? []).map((a) =>
-    approvalAsk(a, { who: roleOf(q.bot.id)?.title || q.bot.name, bot: q.bot, decide: (decision) => act(() => api("POST", `conversations/${q.id}/approvals/${a.id}`, { decision })) }),
-  );
-  const parts = q.chain?.tasks > 1 ? `${q.chain.finished} of ${q.chain.tasks - 1} parts done${q.chain.working ? `, ${q.chain.working} under way` : ""}${q.chain.stopped ? `, ${q.chain.stopped} stopped` : ""}` : "";
-  fill(
-    body,
-    approvals,
-    live && !q.approvals?.length ? h("div", { class: "readnow" }, h("i", { class: "dot", "aria-hidden": "true" }), q.activity ? `Working on it: ${NAMES[q.activity.name] || q.activity.name}` : "Working on it now.") : null,
-    q.status === "failed" && q.note ? h("div", { class: "banner error" }, q.note) : null,
-    handoverCard(q),
-    !live && q.chain?.stopped ? h("div", { class: "banner" }, `${q.chain.stopped} part${q.chain.stopped === 1 ? "" : "s"} of this task stopped before finishing${q.chain.cost >= q.chain.budget ? `, because the task reached its ${money(q.chain.budget)} budget` : ""}. The receipt shows which, and what each cost. Reply “continue” to carry on, or raise the budget per task under Settings.`) : null,
-    whyChain(q),
-    q.said || !live ? report : null,
-    !q.said && !live && q.status !== "failed" ? h("p", { class: "note" }, "I finished without writing a report.") : null,
-    h("div", { class: "readfacts" }, [parts, q.chain ? `${money(q.chain.cost)} for the whole task` : q.cost ? money(q.cost) : "", LABEL_WORDS[m.label]].filter(Boolean).map((x) => h("span", {}, x)), h("span", { class: "grow" }), h("button", { class: "plain small", onclick: () => ((state.openReceipt = q.id), go("quest", q.id)) }, "See the receipt"), h("button", { class: "plain small", onclick: () => go("quest", q.id) }, "Open the task")),
-  );
-  // Replying continues the task: the agent reads the reply and carries on.
-  const reply = h("textarea", { rows: 3, placeholder: `Reply to ${state.mail?.names?.[m.bot?.id] ? agentName(m.bot).split(" ")[0] : `the ${agentName(m.bot)}`}… (they will continue the task)`, "aria-label": "Reply" }, ui.mailDraft[q.id] ?? "");
-  reply.addEventListener("input", () => (ui.mailDraft[q.id] = reply.value));
-  const sendBtn = h("button", { class: "primary small" }, "Send");
-  sendBtn.addEventListener("click", () => {
-    const text = reply.value.trim();
-    if (!text) return reply.focus();
-    sendBtn.disabled = true;
-    attempt(async () => {
-      await api("POST", `conversations/${q.id}/messages`, { text });
-      ui.mailDraft[q.id] = "";
-      reply.value = "";
-      ui.mailNote = null;
-      await loadQuests();
-      reply.blur();
-      renderInbox();
-    }, body).finally(() => (sendBtn.disabled = false));
-  });
-  reply.addEventListener("keydown", (e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && sendBtn.click());
-  const replyBox = live ? h("p", { class: "note small" }, "You can reply once they have finished, or open the task to follow along.") : h("div", { class: "readreply" }, reply, h("div", { class: "row" }, sendBtn, h("span", { class: "note small" }, "Replying asks them to carry on, which uses their budget.")));
-  return [tools, h("h2", { class: "readsubject" }, m.subject, m.label !== "done" ? h("span", { class: `mlabel ${m.label}` }, LABEL_WORDS[m.label]) : null), from, body, replyBox];
-}
-
-
-// ---------- the organization ----------
-// The bots in roles: an org chart with the person at the top, departments, and
-// what each bot may spend this month. Work follows the chart: a bot with
-// reports hands tasks to them and gets their reports back.
-/** What a role answers for: its targets, what it decides itself, and what it must take to its lead. Nothing when its file says none. */
-function governanceBox(bot) {
-  const g = bot?.governance;
-  if (!lab("org")) return null;
-  if (!g || !(g.kpis?.length || g.decides?.length || g.escalates?.length)) return null;
-  const col = (label, items) => (items?.length ? h("div", { class: "gcol" }, h("div", { class: "label" }, label), h("ul", {}, items.map((x) => h("li", {}, x)))) : null);
-  return h("div", { class: "govern" }, col("Measured on", g.kpis), col("Decides itself", g.decides), col("Must escalate", g.escalates));
-}
-
-
-/**
- * The access graph: for each agent, and the assistant, what it may read, change, hand work to and ask, drawn from
- * the rules that decide it (powers, the chart, library and workspace access, connectors, keys, approvals, budgets).
- * Anything not shown here, the agent is refused.
- */
-function orgAccessPanel(org) {
-  const box = h("div", { class: "accesspanel" }, h("p", { class: "note" }, "Working out what each agent can reach…"));
-  const find = h("input", { type: "search", placeholder: "Find an agent", "aria-label": "Find an agent" });
-  const list = (items, none) => (items.length ? items.join(", ") : none);
-  const row = (label, value, tone = "") => h("div", { class: `arow ${tone}` }, h("span", { class: "alabel" }, label), h("span", { class: "grow" }, value));
-  let graphs: any[] = [];
-  const draw = () => {
-    const q = find.value.trim().toLowerCase();
-    const shown = graphs.filter((g) => !q || `${g.agent.title} ${g.agent.department ?? ""}`.toLowerCase().includes(q));
-    fill(
-      cards,
-      shown.map((g, i) => {
-        const bot = state.crew?.bots.find((b) => b.id === g.agent.id);
-        const general = g.agent.id === "@general";
-        const changing = g.powers.filter((p) => p.changes).length;
-        return h(
-          "details",
-          { class: "card acard", open: graphs.length <= 4 || (i === 0 && !q) },
-          h(
-            "summary",
-            {},
-            bot ? keycap(bot, 32, "") : h("span", { class: "sysavatar", "aria-hidden": "true" }, "T"),
-            h("span", { class: "grow" }, h("b", {}, g.agent.title), g.agent.department ? h("span", { class: "note small" }, `, ${g.agent.department}`) : null),
-            h("span", { class: `tag ${g.approvals === "ask" ? "ok" : "warnline"}` }, g.approvals === "ask" ? "Asks before changes" : "Runs without asking"),
-          ),
-          row("Can", list(g.powers.map((p) => p.words), "Only talk"), changing && g.approvals !== "ask" ? "warnline" : ""),
-          row("Hands work to", list(g.tasks, "Nobody: it does its work itself")),
-          g.requests.length ? row("Requests work from", list(g.requests, "")) : null,
-          row("Takes decisions to", g.escalatesTo === "you" ? "You" : `The ${g.escalatesTo}`),
-          row("Asks questions", g.asks ? "Anyone in the organization, up to 3 per task, never back up its own chain" : "Nobody"),
-          row("Library", `${g.library.documents} document${g.library.documents === 1 ? "" : "s"}${g.library.folders.length ? ` in ${list(g.library.folders.slice(0, 6), "")}${g.library.folders.length > 6 ? ` and ${g.library.folders.length - 6} more folders` : ""}` : ""}${g.library.hidden ? `, ${g.library.hidden} hidden from it` : ""}`),
-          row("Workspace pages", `Reads ${g.workspace.read}${g.workspace.changeDirectly.length ? `, changes directly: ${list(g.workspace.changeDirectly.slice(0, 5), "")}${g.workspace.changeDirectly.length > 5 ? "…" : ""}` : ", changes none directly, only suggests"}${g.workspace.hidden ? `, ${g.workspace.hidden} hidden from it` : ""}`),
-          g.connectors.length ? row("Connected services", list(g.connectors, "")) : null,
-          g.keys.length ? row("Keys it may use", g.keys.map((k) => `${k.name} (only sent to ${k.host})`).join(", ")) : null,
-          row("Limits", [g.budget.perTask != null ? `${money(g.budget.perTask)} a task` : null, g.budget.steps != null ? `${g.budget.steps} steps` : null, g.budget.monthly != null ? `${money(g.budget.monthly)} a month` : "no monthly limit", "30 minutes a run"].filter(Boolean).join(", ")),
-          general
-            ? h(
-                "label",
-                { class: "arow pickrow" },
-                h("input", {
-                  type: "checkbox",
-                  checked: state.config.assistantSeesGroups !== false,
-                  onchange: (e) => attempt(async () => ((state.config = await api("PUT", "settings", { assistantSeesGroups: e.target.checked })), load()), box),
-                }),
-                h("span", {}, "The assistant may read documents and pages limited to some groups. It works for you; Private items stay hidden from it either way."),
-              )
-            : null,
-          bot ? h("div", { class: "row" }, h("button", { class: "small", onclick: () => go("bot", bot.id) }, "Change its powers and limits")) : null,
-        );
-      }),
-    );
-  };
-  const cards = h("div", { class: "acards" });
-  const load = () =>
-    api("GET", `orgs/${org.id}/access`)
-      .then((g) => {
-        graphs = g;
-        fill(
-          box,
-          h("p", { class: "note" }, "What each agent can reach, all in one place: what it can do, who it can hand work to and ask, which documents and pages it can read or change, and its limits. Anything not listed here, the agent is refused. Change it on the agent's page, or with library and page access."),
-          find,
-          cards,
-        );
-        draw();
-      })
-      .catch((err) => fill(box, h("div", { class: "banner error" }, err.message)));
-  find.addEventListener("input", draw);
-  load();
-  return box;
-}
-
-async function teamView() {
-  ui.body.className = "body";
-  ui.log = null;
-  ui.orgx ??= { view: "groups", sel: null, undo: [], note: "" };
-  const col = h("div", { class: "orgx" });
-  fill(ui.body, h("main", { class: "center wide" }, col));
-  await Promise.all([loadCrew(), loadOrgs()]);
-  if (state.view !== "team") return;
-  ui.orgxCol = col;
-  if (!state.market) loadMarket().then(() => state.view === "team" && renderOrg()).catch(() => {});
-  renderOrg();
-}
-
-/** Takes a copy of the chart as it is, so the change about to be made can be undone. */
-const chartSnapshot = (org) => ({ orgId: org.id, members: structuredClone(org.members), groups: structuredClone(org.groups ?? []) });
-
-/** Makes one change to the chart: remembers how it was first (for undo), saves, and redraws. */
-/** Makes a change to the chart that Undo can take back. `onUndo` restores anything else the change affected. */
-async function orgChange(label, fn, onUndo?) {
-  const org = activeOrg();
-  const before = chartSnapshot(org);
-  await attempt(async () => {
-    await fn();
-    ui.orgx.undo.push({ ...before, label, onUndo });
-    ui.orgx.undo = ui.orgx.undo.slice(-40);
-    ui.orgx.note = label;
-    ui.orgx.noteUndoes = true; // a note about a change offers Undo; any other note is information only
-    await loadOrgs();
-    renderOrg();
-  }, ui.orgxCol);
-}
-
-async function orgUndo() {
-  const last = ui.orgx.undo.pop();
-  if (!last) return;
-  await attempt(async () => {
-    await api("PUT", `orgs/${last.orgId}/chart`, { members: last.members, groups: last.groups });
-    last.onUndo?.();
-    ui.orgx.note = `Undone: ${last.label}`;
-    await loadOrgs();
-    renderOrg();
-  }, ui.orgxCol);
-}
-
-// Cmd-Z (Ctrl-Z) undoes the last change on the Organization page, unless the cursor is in a text box.
-document.addEventListener("keydown", (e) => {
-  if (state.view !== "team" || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || e.shiftKey) return;
-  if (/^(input|textarea|select)$/i.test(document.activeElement?.tagName ?? "")) return;
-  e.preventDefault();
-  orgUndo();
-});
-
-function renderOrg() {
-  const col = ui.orgxCol;
-  if (!col || state.view !== "team") return;
-  const o = ui.orgx;
-  const org = activeOrg();
-  const bots = state.crew?.bots ?? [];
-  const byId = new Map<any, any>(bots.map((b) => [b.id, b]));
-  const members = org.members.filter((m) => byId.has(m.bot));
-  const groups = org.groups ?? [];
-  const memberOf_ = (id) => members.find((m) => m.bot === id);
-  const groupOfMember = (m) => groups.find((g) => g.name === m.department);
-  const live = new Map<any, any>((state.quests ?? []).filter(isLive).map((q) => [q.bot.id, q]));
-  const outside = bots.filter((b) => !members.some((m) => m.bot === b.id));
-  const below = (id) => {
-    const out: any[] = [];
-    for (let wave = members.filter((m) => m.manager === id); wave.length; wave = members.filter((m) => m.manager && wave.some((w) => w.bot === m.manager))) out.push(...wave);
-    return out;
-  };
-  const nameOf = (id) => (id ? (memberOf_(id)?.title ?? byId.get(id)?.name ?? id) : "you");
-  const set = (bot, patch, label) => orgChange(label, () => api("PUT", `orgs/${org.id}/members`, { bot, ...patch }));
-  const select = (sel, { byKey = false } = {}) => {
-    o.sel = o.sel && sel && o.sel.kind === sel.kind && o.sel.id === sel.id ? null : sel;
-    // Opened with the keyboard, its panel takes the focus, so every change can be made without a mouse.
-    o.focusPanel = byKey && Boolean(o.sel);
-    renderOrg();
-  };
-  /** Enter or Space presses a card, a group's heading or a row of the Add list, as it would a button. */
-  const press = (fn) => (e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && (e.preventDefault(), fn());
-
-  // ----- drag and drop: a position onto a position (reports to it; with Option held, a dotted line), onto a group (joins it), onto You -----
-  const drag = (payload) => ({
-    draggable: "true",
-    ondragstart: (e) => ((o.drag = payload), e.dataTransfer.setData("text/plain", payload.id ?? ""), (e.dataTransfer.effectAllowed = "move"), e.currentTarget.classList.add("dragging"), col.classList.add("dragging-on")),
-    ondragend: (e) => ((o.drag = null), e.currentTarget.classList.remove("dragging"), col.classList.remove("dragging-on")),
-  });
-  const addDropped = async (d) => {
-    // Something from the add bar becomes a position first, reporting to you.
-    if (d.kind === "agent") return d.id;
-    if (d.kind === "market") {
-      await api("POST", `marketplace/${d.id}/add`);
-      await loadCrew();
-      state.market = null;
-      return d.id;
-    }
-    if (d.kind === "team") {
-      await api("POST", `marketplace/teams/${d.id}/add`);
-      await loadCrew();
-      state.market = null;
-      return d.lead;
-    }
-    return d.id;
-  };
-  const dropOn = (target, e?) => {
-    const d = o.drag;
-    o.drag = null;
-    col.classList.remove("dragging-on");
-    if (!d) return;
-    const dotted = e?.altKey;
-    // A ready-made team is a pack: its lead goes under the position it was dropped on (or into the group, or under you),
-    // and its members come with it, in one step that Undo takes back.
-    if (d.kind === "team") {
-      if (target.kind === "position" && dotted) return ((o.note = "A team joins with reporting lines. Drop it without Option to put it under this position."), renderOrg());
-      const where = target.kind === "position" ? { under: target.id } : target.kind === "group" ? { group: target.name } : {};
-      const label = `Added the ${d.name ?? "team"} ${target.kind === "position" ? `under ${nameOf(target.id)}` : target.kind === "group" ? `into ${target.name}` : "reporting to you"}`;
-      return orgChange(label, async () => (await api("POST", `orgs/${org.id}/pack`, { team: d.id, ...where }), await loadCrew(), (state.market = null)));
-    }
-    if (target.kind === "position") {
-      if (d.kind === "position" && d.id === target.id) return;
-      if (d.kind === "position" && below(d.id).some((m) => m.bot === target.id)) return ((o.note = `${nameOf(d.id)} is above ${nameOf(target.id)}, so it cannot report to it.`), renderOrg());
-      return orgChange(dotted ? `${nameOf(d.id)} also works with ${nameOf(target.id)}` : `${d.kind === "position" ? nameOf(d.id) : "A new position"} now reports to ${nameOf(target.id)}, in ${memberOf_(target.id)?.department ?? "its group"}`, async () => {
-        const bot = await addDropped(d);
-        // Dropped on someone: it reports to them and joins their group (a dotted line changes neither).
-        await api("PUT", `orgs/${org.id}/members`, dotted ? { bot, also: target.id } : { bot, manager: target.id, department: memberOf_(target.id)?.department });
-      });
-    }
-    if (target.kind === "you") return orgChange(`${d.kind === "position" ? nameOf(d.id) : "A new position"} reports to you`, async () => api("PUT", `orgs/${org.id}/members`, { bot: await addDropped(d), manager: null }));
-    if (target.kind === "group") return orgChange(`${d.kind === "position" ? nameOf(d.id) : "A new position"} joins ${target.name}`, async () => api("PUT", `orgs/${org.id}/members`, { bot: await addDropped(d), department: target.name }));
-  };
-  const drop = (target) => ({
-    ondragover: (e) => {
-      if (!o.drag) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.currentTarget.classList.add("dropover");
-    },
-    ondragleave: (e) => e.currentTarget.classList.remove("dropover"),
-    ondrop: (e) => (e.preventDefault(), e.stopPropagation(), e.currentTarget.classList.remove("dropover"), dropOn(target, e)),
-  });
-
-  // ----- a position, as a card -----
-  const card = (m, { showGroup = false, depth = 0 } = {}) => {
-    const bot = byId.get(m.bot);
-    const q = live.get(m.bot);
-    const g = groupOfMember(m);
-    const leads = g?.lead === m.bot;
-    const outsideBoss = m.manager && memberOf_(m.manager)?.department !== m.department;
-    return h(
-      "div",
-      { class: `poscard ${o.sel?.kind === "position" && o.sel.id === m.bot ? "on" : ""} ${leads ? "lead" : ""}`, style: `${botStyle(bot)}; margin-left: ${depth * 22}px`, role: "button", tabindex: "0", title: "Click to edit: who it reports to, a dotted line, its group. Or drag onto someone to report to them (hold Option while dropping for a dotted line).", "aria-label": `${m.title}, ${m.department}, reports to ${nameOf(m.manager)}. Press Enter to change it.`, "aria-expanded": String(o.sel?.kind === "position" && o.sel.id === m.bot), onclick: () => select({ kind: "position", id: m.bot }), onkeydown: press(() => select({ kind: "position", id: m.bot }, { byKey: true })), ...drag({ kind: "position", id: m.bot }), ...drop({ kind: "position", id: m.bot }) },
-      keycap(bot, 30, mood(q), bot.type),
-      h(
-        "span",
-        { class: "posmain" },
-        h("b", {}, m.title, leads ? h("span", { class: "leadtag" }, "Lead") : null),
-        h("span", { class: "possub" }, [bot.name !== m.title ? bot.name : null, showGroup && m.department ? m.department : null, outsideBoss || (showGroup && m.manager) ? `reports to ${nameOf(m.manager)}` : !m.manager && depth === 0 ? "reports to you" : null, m.also ? `also works with ${nameOf(m.also)}` : null].filter(Boolean).join(", ")),
-      ),
-      q ? h("span", { class: "pill loud" }, q.status === "waiting" ? "Needs you" : "Working") : bot.month?.state === "stopped" ? h("span", { class: "pill loud" }, "At budget") : null,
-    );
-  };
-
-  // ----- the groups view: each group a frame, its lead on top and the lines inside it -----
-  const groupTree = (g) => {
-    const inIt = members.filter((m) => m.department === g.name);
-    const roots = inIt.filter((m) => !m.manager || !inIt.some((x) => x.bot === m.manager)).sort((a, b) => Number(b.bot === g.lead) - Number(a.bot === g.lead) || a.title.localeCompare(b.title));
-    const out: any[] = [];
-    const walk = (m, depth) => {
-      out.push(card(m, { depth }));
-      for (const r of inIt.filter((x) => x.manager === m.bot).sort((a, b) => a.title.localeCompare(b.title))) walk(r, depth + 1);
-    };
-    roots.forEach((m) => walk(m, 0));
-    return out;
-  };
-  /** ok, warned (80% used) or stopped (used up: its positions start no new work this month). */
-  const groupState = (g) => (g.budget == null ? "ok" : (org.groupSpend?.[g.id] ?? 0) >= g.budget ? "stopped" : (org.groupSpend?.[g.id] ?? 0) >= g.budget * 0.8 ? "warned" : "ok");
-  const frame = (g) => {
-    const inIt = members.filter((m) => m.department === g.name);
-    const spend = org.groupSpend?.[g.id] ?? 0;
-    const st = groupState(g);
-    return h(
-      "section",
-      { class: `groupframe ${o.sel?.kind === "group" && o.sel.id === g.id ? "on" : ""} ${st}`, ...drop({ kind: "group", name: g.name }) },
-      h(
-        "header",
-        { role: "button", tabindex: "0", title: "Click to edit the group", "aria-label": `The ${g.name} group, ${inIt.length} position${inIt.length === 1 ? "" : "s"}. Press Enter to change it.`, "aria-expanded": String(o.sel?.kind === "group" && o.sel.id === g.id), onclick: () => select({ kind: "group", id: g.id }), onkeydown: press(() => select({ kind: "group", id: g.id }, { byKey: true })) },
-        h("div", { class: "grow" }, h("h2", {}, g.name), h("div", { class: "note small" }, [`${inIt.length} position${inIt.length === 1 ? "" : "s"}`, g.lead ? `led by ${nameOf(g.lead)}` : "no lead yet", g.budget != null ? `${money(spend)} of ${money(g.budget)} this month${st === "stopped" ? ", used up" : ""}` : spend >= 0.01 ? `${money(spend)} this month` : null].filter(Boolean).join(", ")), g.goal ? h("div", { class: "groupgoal" }, g.goal) : null),
-        inIt.length ? h("button", { class: "plain small", title: "Its lead shares the work out and brings back one result", onclick: (e) => (e.stopPropagation(), (state.selectedTeam = g.lead ?? inIt[0].bot), go("home")) }, "Give a task") : null,
-      ),
-      h("div", { class: "groupbody" }, inIt.length ? groupTree(g) : h("p", { class: "note small dropnote" }, "Drag positions here.")),
-    );
-  };
-  const youBar = () => {
-    const direct = members.filter((m) => !m.manager).length;
-    return h(
-      "section",
-      { class: "youbar", ...drop({ kind: "you" }) },
-      h("span", { class: "youmark", "aria-hidden": "true" }, "You"),
-      h("div", { class: "grow" }, h("b", {}, "You, the owner"), h("div", { class: "note small" }, `${direct} position${direct === 1 ? "" : "s"} report${direct === 1 ? "s" : ""} to you directly. Drop a position here to have it report to you.`)),
-    );
-  };
-  const groupsView = () => h("div", { class: "orgboard" }, youBar(), h("div", { class: "frames" }, groups.map(frame), h("button", { class: "groupframe newgroup", onclick: () => newGroup() }, h("span", { class: "plus", "aria-hidden": "true" }, "+"), h("b", {}, "New group"), h("span", { class: "note small" }, "A team or department, with a lead"))));
-
-  // ----- the chart view: the whole tree, from you -----
-  const chartView = () => {
-    const branch = (m) => h("li", {}, card(m, { showGroup: true }), ((kids) => (kids.length ? h("ul", {}, kids.map(branch)) : null))(members.filter((x) => x.manager === m.bot).sort((a, b) => a.title.localeCompare(b.title))));
-    const tops = members.filter((m) => !m.manager).sort((a, b) => a.department.localeCompare(b.department) || a.title.localeCompare(b.title));
-    return h("div", { class: "treewrap" }, h("ul", { class: "tree" }, h("li", {}, h("div", { class: "poscard you", ...drop({ kind: "you" }) }, h("span", { class: "youmark", "aria-hidden": "true" }, "You"), h("span", { class: "posmain" }, h("b", {}, "You"), h("span", { class: "possub" }, "the owner"))), tops.length ? h("ul", {}, tops.map(branch)) : null)));
-  };
-
-  // ----- the list view: one row per position, every field editable in place -----
-  const listView = () =>
-    h(
-      "div",
-      { class: "poslist" },
-      h("div", { class: "posrow head" }, h("span", {}, "Position"), h("span", {}, "Group"), h("span", {}, "Reports to"), h("span", {}, "Also works with"), h("span", {}, "Budget")),
-      [...members]
-        .sort((a, b) => a.department.localeCompare(b.department) || a.title.localeCompare(b.title))
-        .map((m) => {
-          const bot = byId.get(m.bot);
-          const above = new Set<any>([m.bot, ...below(m.bot).map((x) => x.bot)]);
-          return h(
-            "div",
-            { class: "posrow" },
-            h("button", { class: "plain poslink", onclick: () => select({ kind: "position", id: m.bot }) }, keycap(bot, 22, "", bot.type), h("span", {}, h("b", {}, m.title), bot.name !== m.title ? h("span", { class: "note small" }, `, ${bot.name}`) : null)),
-            h("select", { "aria-label": `${m.title}'s group`, onchange: (e) => set(m.bot, { department: e.target.value }, `${m.title} joins ${e.target.value}`) }, groups.map((g) => h("option", { value: g.name, selected: g.name === m.department }, g.name))),
-            h("select", { "aria-label": `Who ${m.title} reports to`, onchange: (e) => set(m.bot, { manager: e.target.value || null }, `${m.title} reports to ${nameOf(e.target.value || null)}`) }, h("option", { value: "", selected: !m.manager }, "You"), members.filter((x) => !above.has(x.bot)).map((x) => h("option", { value: x.bot, selected: x.bot === m.manager }, x.title))),
-            h("select", { "aria-label": `Who ${m.title} also works with`, onchange: (e) => set(m.bot, { also: e.target.value || null }, e.target.value ? `${m.title} also works with ${nameOf(e.target.value)}` : `${m.title} has no dotted line`) }, h("option", { value: "", selected: !m.also }, "Nobody"), members.filter((x) => x.bot !== m.bot && x.bot !== m.manager).map((x) => h("option", { value: x.bot, selected: x.bot === m.also }, x.title))),
-            h("span", { class: "mono small" }, bot.month?.limit != null ? `${money(bot.month.spent ?? 0)} / ${money(bot.month.limit)}` : "no limit"),
-          );
-        }),
-    );
-
-  // ----- the side panel: what is selected, every field editable -----
-  const positionPanel = (m) => {
-    const bot = byId.get(m.bot);
-    const above = new Set<any>([m.bot, ...below(m.bot).map((x) => x.bot)]);
-    const g = groupOfMember(m);
-    const canHand = [...below(m.bot), ...members.filter((x) => x.also === m.bot)];
-    const mine = new Set<any>(canHand.map((x) => x.bot));
-    const canRequest = members.filter((x) => x.bot !== m.bot && !mine.has(x.bot) && x.department !== m.department && groups.find((gg) => gg.name === x.department)?.lead === x.bot);
-    // Repeating work this position does. It stays with the position when a different agent fills it.
-    const routinesBox = h("div", { class: "panelrules" }, h("div", { class: "label" }, "Automations"));
-    api("GET", "jobs")
-      .then((all) => {
-        const mine = all.filter((j) => j.owner === m.bot);
-        if (!routinesBox.isConnected) return;
-        routinesBox.append(
-          ...(mine.length ? mine.map((j) => h("p", {}, h("b", {}, j.name), `, ${j.plain}${j.enabled ? "" : ", paused"}`)) : [h("p", { class: "note small" }, "No repeating work yet.")]),
-          h("div", { class: "row" }, h("button", { class: "plain small", onclick: () => ((ui.routineFor = m.bot), go("jobs")) }, "+ Automation"), mine.length ? h("button", { class: "plain small", onclick: () => go("jobs") }, "See all automations") : null),
-        );
-      })
-      .catch(() => {});
-    const title = h("input", { value: m.title, maxlength: 50, "aria-label": "Title" });
-    const resp = h("textarea", { rows: 3, maxlength: 400, placeholder: "What this position is responsible for, in a sentence or two. The agent is told.", "aria-label": "Responsibilities" }, m.responsibilities ?? "");
-    const saveText = () => {
-      const patch: any = {};
-      if (title.value.trim() && title.value.trim() !== m.title) patch.title = title.value.trim();
-      if (resp.value.trim() !== (m.responsibilities ?? "")) patch.responsibilities = resp.value.trim();
-      if (Object.keys(patch).length) set(m.bot, patch, `Changed ${m.title}`);
-    };
-    title.addEventListener("change", saveText);
-    resp.addEventListener("change", saveText);
-    const marketBots = (state.market ?? []).filter((b) => !byId.has(b.id));
-    const swap = h(
-      "select",
-      { "aria-label": "Put another agent in this position" },
-      h("option", { value: "" }, "Put another agent in this position…"),
-      outside.length ? h("optgroup", { label: "Your agents not on the chart" }, outside.map((b) => h("option", { value: `own:${b.id}` }, b.name))) : null,
-      marketBots.length ? h("optgroup", { label: "From the marketplace" }, marketBots.map((b) => h("option", { value: `market:${b.id}` }, `${b.name}, ${b.listing.category}`))) : null,
-    );
-    swap.addEventListener("change", () => {
-      const [kind, id] = swap.value.split(":");
-      if (!id) return;
-      orgChange(`${byId.get(id)?.name ?? "Another agent"} took the ${m.title} position`, async () => {
-        if (kind === "market") {
-          await api("POST", `marketplace/${id}/add`);
-          await loadCrew();
-          state.market = null;
-          // Adding an agent puts it on the chart; it is taken off again so it can step into this position.
-          await api("DELETE", `orgs/${org.id}/members/${id}`).catch(() => {});
-        }
-        await api("POST", `orgs/${org.id}/members/${m.bot}/agent`, { to: id });
-        o.sel = { kind: "position", id };
-      });
-    });
-    return [
-      h("div", { class: "panelhead", style: botStyle(bot) }, keycap(bot, 44, mood(live.get(m.bot)), bot.type), h("div", { class: "grow" }, h("b", {}, m.title), h("div", { class: "note small" }, `Filled by ${bot.name}`)), h("button", { class: "plain small", "aria-label": "Close", onclick: () => select(null) }, "✕")),
-      h("label", {}, "Title", title),
-      h("label", {}, "Responsible for", resp),
-      h("label", {}, "Group", h("select", { onchange: (e) => set(m.bot, { department: e.target.value }, `${m.title} joins ${e.target.value}`) }, groups.map((gg) => h("option", { value: gg.name, selected: gg.name === m.department }, gg.name)))),
-      h("label", {}, "Reports to", h("select", { onchange: (e) => set(m.bot, { manager: e.target.value || null }, `${m.title} reports to ${nameOf(e.target.value || null)}`) }, h("option", { value: "", selected: !m.manager }, "You"), members.filter((x) => !above.has(x.bot)).map((x) => h("option", { value: x.bot, selected: x.bot === m.manager }, x.title)))),
-      h("label", {}, "Dotted line: also works with", h("select", { onchange: (e) => set(m.bot, { also: e.target.value || null }, e.target.value ? `${m.title} also works with ${nameOf(e.target.value)}` : `${m.title} has no dotted line`) }, h("option", { value: "", selected: !m.also }, "Nobody"), members.filter((x) => x.bot !== m.bot && x.bot !== m.manager).map((x) => h("option", { value: x.bot, selected: x.bot === m.also }, x.title)))),
-      h("p", { class: "note small" }, "A dotted line is a second working relationship, for example a marketer who also works with Sales. It changes neither who this position reports to nor its group."),
-      h("div", { class: "panelrules" }, h("div", { class: "label" }, "How work moves for this position"), h("p", {}, canHand.length ? `Can hand work to: ${canHand.map((x) => x.title).join(", ")}.` : "Hands no work out: nobody is below it."), canRequest.length ? h("p", {}, `Can request work from: ${canRequest.map((x) => x.title).join(", ")}.`) : null, h("p", {}, m.manager ? `Takes decisions up to: ${nameOf(m.manager)}.` : "Takes decisions up to: you."), g?.lead === m.bot ? h("p", {}, `Leads ${g.name}: work for the group comes here first.`) : null),
-      h("div", { class: "panelline" }, h("span", { class: "grow" }, "Monthly budget"), h("b", {}, bot.month?.limit != null ? `${money(bot.month.spent ?? 0)} of ${money(bot.month.limit)}` : "No limit"), h("button", { class: "plain small", onclick: () => go("bot", bot.id) }, "Change")),
-      h("div", { class: "panelline" }, h("span", { class: "grow" }, "Model"), h("b", {}, bot.model ? bot.model.split("/").pop() : "Your main model"), h("button", { class: "plain small", onclick: () => go("bot", bot.id) }, "Change")),
-      swap,
-      routinesBox,
-      h("div", { class: "row wrap" }, h("button", { class: "primary small", onclick: () => ((state.selectedTeam = members.some((x) => x.manager === m.bot) ? m.bot : null), (state.selectedBot = m.bot), go("home")) }, "Give a task"), h("button", { class: "small", onclick: () => chatWith(bot) }, "Chat"), h("button", { class: "plain small danger", onclick: () => confirm(`Take ${m.title} off the chart?\n\nAnyone reporting to it moves up to ${nameOf(m.manager)}. ${bot.name} stays on your team and can be added back. You can undo this.`) && orgChange(`Took ${m.title} off the chart`, async () => (await api("DELETE", `orgs/${org.id}/members/${m.bot}`), (o.sel = null))) }, "Take off the chart")),
-    ];
-  };
-  const groupPanel = (g) => {
-    const inIt = members.filter((m) => m.department === g.name);
-    const name = h("input", { value: g.name, maxlength: 30, "aria-label": "Group name" });
-    const goal = h("textarea", { rows: 2, maxlength: 300, placeholder: "What this group is for, in a sentence. Its positions are told.", "aria-label": "Goal" }, g.goal ?? "");
-    const budget = h("input", { type: "number", min: "0", step: "5", value: g.budget ?? "", placeholder: "No limit", "aria-label": "Monthly budget in dollars" });
-    const patch = (body, label) => orgChange(label, () => api("PATCH", `orgs/${org.id}/groups/${g.id}`, body));
-    name.addEventListener("change", () => name.value.trim() && name.value.trim() !== g.name && patch({ name: name.value.trim() }, `Renamed ${g.name} to ${name.value.trim()}`));
-    goal.addEventListener("change", () => patch({ goal: goal.value.trim() }, `Changed ${g.name}'s purpose`));
-    budget.addEventListener("change", () => patch({ budget: budget.value === "" ? null : Number(budget.value) }, `Changed ${g.name}'s budget`));
-    // The group's model: the team's model, one of the backups, or one typed in. Agents with a model of their own keep it.
-    const known = [...new Set<any>([state.config.model, ...(state.config.backups ?? []), g.model].filter(Boolean))];
-    const groupModel = h(
-      "select",
-      { "aria-label": "Group's model", onchange: (e) => patch({ model: e.target.value === state.config.model ? null : e.target.value }, e.target.value === state.config.model ? `${g.name} uses the team's model` : `${g.name} uses ${e.target.value.split("/").pop()}`) },
-      known.map((ref) => h("option", { value: ref, selected: (g.model ?? state.config.model) === ref }, ref === state.config.model ? `The team's model (${ref.split("/").pop()})` : ref.split("/").pop())),
-    );
-    const others = groups.filter((x) => x.id !== g.id);
-    const moveTo = h("select", { "aria-label": "Move its positions to" }, others.map((x) => h("option", { value: x.id }, x.name)));
-    return [
-      h("div", { class: "panelhead" }, h("span", { class: "groupmark", "aria-hidden": "true" }, g.name.slice(0, 1).toUpperCase()), h("div", { class: "grow" }, h("b", {}, g.name), h("div", { class: "note small" }, `${inIt.length} position${inIt.length === 1 ? "" : "s"}`)), h("button", { class: "plain small", "aria-label": "Close", onclick: () => select(null) }, "✕")),
-      h("label", {}, "Name", name),
-      h("label", {}, "Lead", h("select", { onchange: (e) => patch({ lead: e.target.value || null }, e.target.value ? `${nameOf(e.target.value)} leads ${g.name}` : `${g.name} has no lead`) }, h("option", { value: "", selected: !g.lead }, "Nobody yet"), members.map((m) => h("option", { value: m.bot, selected: m.bot === g.lead }, `${m.title}${m.department !== g.name ? ` (moves here)` : ""}`)))),
-      h("p", { class: "note small" }, g.leadChosen ? "You chose this lead." : "Picked from the chart: the position at the top of the group. Choose one to keep it."),
-      h("label", {}, "Purpose", goal),
-      h("label", {}, "Model for its positions", groupModel),
-      h("p", { class: "note small" }, "For example, a strong model for leadership and a cheaper one for a whole department. An agent with a model of its own keeps it. Add more choices as backup models under Connections → AI models."),
-      h("label", {}, "Monthly budget, all its positions together ($)", budget),
-      h("p", { class: `note small ${groupState(g) === "stopped" ? "loudnote" : ""}` }, [
-        `Spent this month: ${money(org.groupSpend?.[g.id] ?? 0)}.`,
-        groupState(g) === "stopped" ? " Used up: its positions start no new work until you raise it or the month turns." : groupState(g) === "warned" ? " Over 80% used." : "",
-        " Work counts towards the group its agent was in when the task started.",
-      ].join("")),
-      h("div", { class: "row wrap" }, inIt.length ? h("button", { class: "primary small", onclick: () => ((state.selectedTeam = g.lead ?? inIt[0].bot), (state.selectedBot = g.lead ?? inIt[0].bot), go("home")) }, "Give this group a task") : null),
-      h(
-        "div",
-        { class: "panelline danger-zone" },
-        inIt.length && others.length ? [h("span", { class: "grow note small" }, "Remove the group, moving its positions to"), moveTo] : h("span", { class: "grow note small" }, inIt.length ? "A group with positions can be removed once there is another group to move them to." : "Remove this empty group."),
-        h("button", { class: "plain small danger", disabled: inIt.length > 0 && !others.length, onclick: () => confirm(`Remove the group ${g.name}?${inIt.length ? ` Its ${inIt.length} position${inIt.length === 1 ? "" : "s"} move to ${others.find((x) => x.id === moveTo.value)?.name}.` : ""} You can undo this.`) && orgChange(`Removed the group ${g.name}`, async () => (await api("DELETE", `orgs/${org.id}/groups/${g.id}${inIt.length ? `?moveTo=${encodeURIComponent(moveTo.value)}` : ""}`), (o.sel = null))) }, "Remove"),
-      ),
-    ];
-  };
-  const panel = () => {
-    if (o.sel?.kind === "position") {
-      const m = memberOf_(o.sel.id);
-      return m ? h("aside", { class: "orgpanel2", tabindex: "-1", "aria-label": `Change the position ${m.title}` }, positionPanel(m)) : null;
-    }
-    if (o.sel?.kind === "group") {
-      const g = groups.find((x) => x.id === o.sel.id);
-      return g ? h("aside", { class: "orgpanel2", tabindex: "-1", "aria-label": `Change the group ${g.name}` }, groupPanel(g)) : null;
-    }
-    return null;
-  };
-
-  // ----- the add bar: blank positions, the person's agents, the marketplace, ready-made teams, new groups -----
-  const addFind = h("input", { type: "search", placeholder: "Find a role or a team", value: o.find ?? "", "aria-label": "Find a role or a team" });
-  const addList = h("div", { class: "addlist" });
-  const drawAdd = () => {
-    const needle = addFind.value.trim().toLowerCase();
-    o.find = addFind.value;
-    const match = (t) => !needle || t.toLowerCase().includes(needle);
-    const item = (bot, payload, sub) => h("div", { class: "additem", style: botStyle(bot), ...drag(payload), role: "button", tabindex: "0", title: "Drag onto the chart, or click to add it reporting to you", "aria-label": `Add ${bot.name} to the chart, reporting to you`, onclick: () => ((o.drag = payload), dropOn({ kind: "you" })), onkeydown: press(() => ((o.drag = payload), dropOn({ kind: "you" }))) }, keycap(bot, 24, "", bot.type), h("span", { class: "posmain" }, h("b", {}, bot.name), h("span", { class: "possub" }, sub)));
-    const teams = (state.marketTeams ?? []).filter((t) => match(`${t.name} ${t.summary}`));
-    const market = (state.market ?? []).filter((b) => !byId.has(b.id) && match(`${b.name} ${b.listing.category} ${b.listing.summary}`));
-    const marketById = new Map<any, any>((state.market ?? []).map((b) => [b.id, b]));
-    fill(
-      addList,
-      outside.filter((b) => match(`${b.name} ${b.group}`)).length ? [h("div", { class: "label" }, "Your agents, not on the chart"), outside.filter((b) => match(`${b.name} ${b.group}`)).map((b) => item(b, { kind: "agent", id: b.id }, b.group))] : null,
-      teams.length
-        ? [
-            h("div", { class: "label" }, "Ready-made teams"),
-            teams.map((t) => {
-              const lead = marketById.get(t.bots[0]);
-              return h("div", { class: "additem team", ...drag({ kind: "team", id: t.id, lead: t.bots[0], name: t.name }), role: "button", tabindex: "0", title: "Drag onto the position it should report to, or into a group, or click to add it under you", "aria-label": `Add the ${t.name} to the chart, under you`, onclick: () => ((o.drag = { kind: "team", id: t.id, lead: t.bots[0], name: t.name }), dropOn({ kind: "you" })), onkeydown: press(() => ((o.drag = { kind: "team", id: t.id, lead: t.bots[0], name: t.name }), dropOn({ kind: "you" }))) }, lead ? keycap(lead, 24, "", lead.type) : null, h("span", { class: "posmain" }, h("b", {}, t.name), h("span", { class: "possub" }, `${t.bots.length} positions, led by ${lead?.name ?? "its lead"}`)));
-            }),
-          ]
-        : null,
-      market.length ? [h("div", { class: "label" }, needle ? "From the marketplace" : "From the marketplace (search for more)"), market.slice(0, needle ? 30 : 10).map((b) => item(b, { kind: "market", id: b.id }, b.listing.category))] : null,
-      !state.market ? h("p", { class: "note small" }, "Loading the marketplace…") : null,
-    );
-  };
-  addFind.addEventListener("input", drawAdd);
-  drawAdd();
-
-  // ----- what it costs, and what needs fixing -----
-  const limits = members.map((m) => byId.get(m.bot)?.month?.limit).filter((x) => x != null);
-  const unlimited = members.length - limits.length;
-  const problems = [
-    ...groups.filter((g) => !g.lead && members.some((m) => m.department === g.name)).map((g) => [`${g.name} has no lead, so requests from other groups have nowhere to go.`, "Choose a lead", () => select({ kind: "group", id: g.id })]),
-    ...members.filter((m) => !groups.some((g) => g.name === m.department)).map((m) => [`${m.title} is not in a group.`, "Choose a group", () => select({ kind: "position", id: m.bot })]),
-  ];
-
-  // ----- suggested positions: proposals from the mission, each accepted or skipped by the owner -----
-  const suggestNow = async (mission?) => {
-    o.suggesting = true;
-    o.suggestOpen = true;
-    renderOrg();
-    try {
-      if (mission !== undefined && mission.trim() !== (org.mission ?? "")) {
-        await api("PATCH", `orgs/${org.id}`, { mission: mission.trim() });
-        await loadOrgs();
-      }
-      o.suggest = await api("POST", `orgs/${org.id}/suggest`, { mission: mission ?? org.mission });
-      o.suggestFor = org.id;
-    } catch (err) {
-      o.suggest = { error: err.message, positions: [] };
-    }
-    o.suggesting = false;
-    renderOrg();
-  };
-  const accept = (p) => {
-    const at = o.suggest.positions.indexOf(p);
-    return orgChange(
-      `Added ${p.title}${p.reportsTo ? `, reporting to ${nameOf(p.reportsTo)}` : ""}`,
-      async () => {
-        await api("POST", `orgs/${org.id}/accept`, { bot: p.bot, group: p.group, reportsTo: p.reportsTo });
-        await loadCrew();
-        o.suggest.positions = o.suggest.positions.filter((x) => x !== p);
-      },
-      // Undoing it puts the suggestion back where it was in the list.
-      () => o.suggest && !o.suggest.positions.includes(p) && o.suggest.positions.splice(Math.max(0, at), 0, p),
-    );
-  };
-  const skip = (p) => ((o.suggest.positions = o.suggest.positions.filter((x) => x !== p)), renderOrg());
-  const suggestions = () => {
-    if (!o.suggestOpen || o.suggestFor !== org.id && !o.suggesting) return null;
-    const sg = o.suggest;
-    const market = new Map<any, any>((state.market ?? []).map((b) => [b.id, b]));
-    return h(
-      "section",
-      { class: "suggestbox" },
-      h("div", { class: "row" }, h("b", { class: "grow" }, "Suggested positions"), h("button", { class: "plain small", "aria-label": "Close suggestions", onclick: () => ((o.suggestOpen = false), renderOrg()) }, "✕")),
-      o.suggesting
-        ? h("p", { class: "note" }, h("i", { class: "dot", "aria-hidden": "true" }), " Reading your mission and the roles available…")
-        : sg?.error
-          ? h("div", { class: "banner error" }, sg.error)
-          : [
-              sg?.intro ? h("p", { class: "note" }, sg.intro) : null,
-              sg?.positions?.length
-                ? [
-                    h(
-                      "div",
-                      { class: "suggestlist" },
-                      sg.positions.map((p) => {
-                        const bot = market.get(p.bot) ?? byId.get(p.bot);
-                        return h(
-                          "div",
-                          { class: "suggestcard", style: bot ? botStyle(bot) : "" },
-                          bot ? keycap(bot, 30, "", bot.type) : null,
-                          h("span", { class: "posmain" }, h("b", {}, p.title), h("span", { class: "possub" }, [p.group, p.reportsTo ? `reports to ${sg.positions.find((x) => x.bot === p.reportsTo)?.title ?? nameOf(p.reportsTo)}` : "reports to you"].join(", ")), h("span", { class: "suggestwhy" }, p.why)),
-                          h("div", { class: "suggestacts" }, h("button", { class: "primary small", onclick: () => accept(p) }, "Accept"), h("button", { class: "plain small", onclick: () => skip(p) }, "Skip")),
-                        );
-                      }),
-                    ),
-                    h("div", { class: "row" }, h("span", { class: "note small grow" }, `${sg.source === "model" ? `Suggested by your model${sg.cost ? ` for ${money(sg.cost)}` : ""}` : "Matched to the words in your mission"}. Nothing is added until you accept it.`), h("button", { class: "small", onclick: () => suggestNow() }, "Suggest others")),
-                  ]
-                : h("p", { class: "note" }, "That's every suggestion. Add more from the left whenever you need them."),
-            ],
-    );
-  };
-  // An empty organization: only the owner. The mission comes first, then positions, one at a time, by the owner's choice.
-  const startPanel = () => {
-    const mission = h("input", { value: org.mission ?? "", maxlength: 300, placeholder: "e.g. We sell handmade furniture online and deliver across the UK.", "aria-label": "Mission" });
-    mission.addEventListener("keydown", (e) => e.key === "Enter" && mission.value.trim() && suggestNow(mission.value));
-    return h(
-      "section",
-      { class: "startpanel hero", ...drop({ kind: "you" }) },
-      heroVideo(),
-      h("div", { class: "startyou" }, h("span", { class: "youmark", "aria-hidden": "true" }, "You"), h("div", {}, h("b", {}, "Right now it's just you."), h("p", { class: "note" }, "Build your organization one position at a time. Nothing is added unless you choose it."))),
-      h("div", { class: "startstep" }, h("span", { class: "wiznum" }, "1"), h("div", { class: "grow" }, h("b", {}, "What is your organization for?"), h("p", { class: "note small" }, "One sentence. Every agent is told it, and it shapes the suggestions."), h("div", { class: "row" }, mission, h("button", { class: "primary", onclick: () => (mission.value.trim() ? suggestNow(mission.value) : mission.focus()) }, "Suggest positions")))),
-      h("div", { class: "startstep" }, h("span", { class: "wiznum" }, "2"), h("div", { class: "grow" }, h("b", {}, "Add positions your way"), h("ul", { class: "startways" }, h("li", {}, "Accept or skip the suggestions"), h("li", {}, "Drag a role or a ready-made team from the left onto this panel"), h("li", {}, h("span", {}, "Or "), h("button", { class: "plain link", onclick: () => orgSettings() }, "copy an example"), h("span", {}, ", then make it yours"))))),
-    );
-  };
-
-  const proposals = () =>
-    org.proposals?.length
-      ? h(
-          "section",
-          { class: "suggestbox proposalbox" },
-          h("b", {}, `${org.proposals.length === 1 ? "A position your agents propose" : `${org.proposals.length} positions your agents propose`}`),
-          h(
-            "div",
-            { class: "suggestlist" },
-            org.proposals.map((p) => {
-              const bot = (state.market ?? []).find((b) => b.id === p.bot) ?? byId.get(p.bot);
-              const box = h(
-                "div",
-                { class: "suggestcard", style: bot ? botStyle(bot) : "" },
-                bot ? keycap(bot, 30, "", bot.type) : null,
-                h("span", { class: "posmain" }, h("b", {}, p.title), h("span", { class: "possub" }, `${p.group}, reports to ${p.reportsTo ? nameOf(p.reportsTo) : "you"}, proposed by ${nameOf(p.by)}`), h("span", { class: "suggestwhy" }, p.why)),
-                h("div", { class: "suggestacts" }, h("button", { class: "primary small", onclick: () => answerProposal(org, p, "approve", box).then(renderOrg) }, "Approve"), h("button", { class: "plain small", onclick: () => answerProposal(org, p, "decline", box).then(renderOrg) }, "Decline")),
-              );
-              return box;
-            }),
-          ),
-        )
-      : null;
-
-  const side = panel();
-  // One view to begin with: the groups. The chart, the list, access and the organization's memory are set aside.
-  const views = lab("chart") ? [["groups", "Groups"], ["chart", "Chart"], ["list", "List"], ["access", "Access"], ["memory", "Memory"]] : [["groups", "Groups"]];
-  if (!views.some(([id]) => id === o.view)) o.view = "groups";
-  fill(
-    col,
-    h(
-      "div",
-      { class: "orghead" },
-      h("div", { class: "grow" }, h("div", { class: "row" }, h("h1", {}, org.name), state.orgs.orgs.length > 1 ? h("select", { class: "orgpick", "aria-label": "Organization", onchange: (e) => attempt(async () => (await api("PATCH", `orgs/${e.target.value}`, { active: true }), await loadOrgs(), (o.sel = null), (o.undo = []), renderOrg()), col) }, state.orgs.orgs.map((x) => h("option", { value: x.id, selected: x.id === org.id }, x.name))) : null), h("p", { class: "lead" }, org.mission || "Add your mission under Settings: every agent is told it.")),
-      h("button", { class: "small", onclick: () => orgSettings() }, "Settings"),
-    ),
-    h(
-      "div",
-      { class: "orgstrip" },
-      h("span", {}, h("b", {}, String(members.length)), ` position${members.length === 1 ? "" : "s"}`),
-      h("span", {}, h("b", {}, String(groups.length)), ` group${groups.length === 1 ? "" : "s"}`),
-      h("span", { title: "The monthly budgets set for each agent, added up" }, limits.length ? [h("b", {}, money(limits.reduce((a, b) => a + b, 0))), " a month at most"] : "No monthly limits set", unlimited && limits.length ? h("span", { class: "note small" }, ` (+${unlimited} without a limit)`) : null),
-      h("span", { class: "grow" }),
-      views.length < 2 ? null : h("div", { class: "viewswitch", role: "group", "aria-label": "View" }, views.map(([id, label]) => h("button", { class: o.view === id ? "on" : "", "aria-pressed": String(o.view === id), onclick: () => ((o.view = id), renderOrg()) }, label))),
-      members.length ? h("button", { class: "small", title: "Positions that would help your mission, to accept or skip", onclick: () => (org.mission ? suggestNow() : orgSettings()) }, "Suggest positions") : null,
-      h("button", { class: "small", disabled: !o.undo.length, title: o.undo.length ? `Undo: ${o.undo.at(-1).label} (Cmd-Z)` : "Nothing to undo", onclick: () => orgUndo() }, "Undo"),
-      h("button", { class: "plain small", title: "Every change is recorded in the activity log", onclick: () => ((ui.audit = { kind: "organization", actor: "", since: "30", q: "" }), go("audit")) }, "History"),
-    ),
-    // Always there, so screen readers announce each change as it is made.
-    h("div", { class: o.note ? "banner" : "", role: "status", "aria-live": "polite" }, o.note ? [o.note, o.undo.length && o.noteUndoes ? h("button", { class: "plain small", onclick: () => orgUndo() }, "Undo") : null] : null),
-    problems.length ? h("div", { class: "orgproblems" }, problems.map(([text, fix, fn]) => h("div", { class: "orgproblem" }, h("span", { class: "grow" }, text), h("button", { class: "small", onclick: fn }, fix)))) : null,
-    o.view === "access"
-      ? orgAccessPanel(org)
-      : o.view === "memory"
-      ? orgMemoryPanel(org, groups)
-      : h(
-          "div",
-          { class: `orgwork ${side ? "withpanel" : ""}` },
-          h("aside", { class: "addbar" }, h("div", { class: "row" }, h("b", { class: "grow" }, "Add"), h("button", { class: "small", onclick: () => newGroup() }, "+ Group")), addFind, h("p", { class: "note small" }, "Drag onto a position to report to it, onto a group to join it, or onto You. Click a position on the chart to change its reporting line or add a dotted line."), addList),
-          h("div", { class: "orgcanvas" }, proposals(), suggestions(), members.length ? (o.view === "chart" ? chartView() : o.view === "list" ? listView() : groupsView()) : startPanel()),
-          side,
-        ),
-  );
-  o.note = "";
-  o.noteUndoes = false;
-  // Opened from the keyboard: the panel takes the focus, so its fields are the next thing reached.
-  if (o.focusPanel) {
-    o.focusPanel = false;
-    col.querySelector(".orgpanel2")?.focus();
-  }
-
-  // ----- dialogs -----
-  async function newGroup() {
-    const name = h("input", { placeholder: "e.g. Sales, Customer care, Product", maxlength: 30, "aria-label": "Group name" });
-    const lead = h("select", { "aria-label": "Lead" }, h("option", { value: "" }, "Choose later"), members.map((m) => h("option", { value: m.bot }, m.title)));
-    const goal = h("input", { placeholder: "What it is for (optional)", maxlength: 300, "aria-label": "Purpose" });
-    const got = await libDialog("New group", h("div", { class: "composeform" }, h("label", {}, "Name", name), h("label", {}, "Lead", lead), goal, h("p", { class: "note small" }, "The lead moves into the group. Drag other positions in afterwards.")), [["Create", () => ({ name: name.value.trim(), lead: lead.value, goal: goal.value.trim() }), true]]);
-    if (!got?.name) return;
-    orgChange(`Made the group ${got.name}`, () => api("POST", `orgs/${org.id}/groups`, { name: got.name, lead: got.lead || undefined, goal: got.goal || undefined }));
-  }
-  async function orgSettings() {
-    const name = h("input", { value: org.name, maxlength: 50, "aria-label": "Name" });
-    const mission = h("input", { value: org.mission, maxlength: 300, placeholder: "What it is for, in a sentence", "aria-label": "Mission" });
-    const philosophy = h("textarea", { rows: 3, maxlength: 1200, placeholder: "How you run it, in your own words (optional). Every agent is told.", "aria-label": "How you run it" }, org.philosophy ?? "");
-    const limit = h("input", { type: "number", min: "0", value: org.approvalLimit ?? "", placeholder: "Every commitment", "aria-label": "Approval limit" });
-    const structures = state.orgs.structures ?? [];
-    const industries = state.orgs.industries ?? [];
-    const exIndustry = h("select", { "aria-label": "Kind of business" }, industries.map((i) => h("option", { value: i.id, selected: i.id === org.industry }, i.name)));
-    const exStructure = h("select", { "aria-label": "Example" }, structures.filter((s) => s.id !== "custom").map((s) => h("option", { value: s.id, selected: s.id === org.structure }, `${s.name}: ${s.summary}`)));
-    const body = h(
-      "div",
-      { class: "composeform" },
-      h("label", {}, "Name", name),
-      h("label", {}, "Mission", mission),
-      lab("org") ? philosophy : null,
-      h("label", {}, "Commitments above this many dollars need your approval", limit),
-      lab("org") ? h("div", { class: "label", style: "margin-top: 10px" }, "Copy an example") : null,
-      !lab("org") ? null : h("p", { class: "note small" }, "Adds the example's positions you don't have yet, with its lines. Nothing you have is removed or moved. Afterwards, work follows the lines on your chart, whichever example you used: an agent hands work to the positions below it or on a dotted line to it, requests work from other groups' leads, and can ask anyone a question."),
-      !lab("org") ? null : h("div", { class: "row wrap" }, exIndustry, exStructure, h("button", { class: "small", onclick: () => (dialogDone("example"), null) }, "Copy")),
-      h("div", { class: "label", style: "margin-top: 10px" }, "Save or share it"),
-      h("p", { class: "note small" }, "One readable file with the chart and the agents you made or edited. No keys, tasks, memory or library files."),
-      h("div", { class: "row wrap" }, h("button", { class: "small", onclick: () => dialogDone("export") }, "Export this organization"), h("button", { class: "small", onclick: () => dialogDone("import") }, "Import an organization…")),
-      h("div", { class: "label", style: "margin-top: 10px" }, "Other organizations"),
-      h("div", { class: "row wrap" }, lab("org") || state.orgs.orgs.length > 1 ? h("button", { class: "small", onclick: () => dialogDone("new") }, "New organization") : null, h("button", { class: "small danger", onclick: () => dialogDone("clear") }, "Start over (empty chart)"), state.orgs.orgs.length > 1 ? h("button", { class: "small danger", onclick: () => dialogDone("delete") }, "Delete this organization") : null),
-    );
-    let dialogDone;
-    const choice = await new Promise<any>((resolve) => {
-      dialogDone = (v) => (document.querySelector<HTMLDialogElement>("dialog.libdialog")?.close(), document.querySelector("dialog.libdialog")?.remove(), resolve(v));
-      libDialog(`${org.name}: settings`, body, [["Save", () => "save", true]]).then((v) => resolve(v));
-    });
-    if (choice === "save") {
-      return orgChange("Changed the organization's settings", () => api("PATCH", `orgs/${org.id}`, { name: name.value, mission: mission.value, philosophy: philosophy.value, approvalLimit: limit.value === "" ? null : Number(limit.value) }));
-    }
-    if (choice === "example") {
-      const s = structures.find((x) => x.id === exStructure.value);
-      if (!confirm(`Copy the “${s?.name}” example for ${industries.find((i) => i.id === exIndustry.value)?.name.toLowerCase()} onto ${org.name}?\n\nPositions you don't have yet are added with the example's lines. Nothing you have is removed or moved. You can undo this.`)) return;
-      return orgChange(`Copied the ${s?.name} example`, async () => (await api("POST", `orgs/${org.id}/build`, { structure: exStructure.value, industry: exIndustry.value }), await loadCrew()));
-    }
-    if (choice === "clear") {
-      if (!confirm(`Start ${org.name} over with an empty chart?\n\nEvery agent stays on your team; chats, tasks and memory are kept. You can undo this.`)) return;
-      return orgChange("Started over with an empty chart", async () => (await api("POST", `orgs/${org.id}/reset`, { mode: "empty" }), (o.sel = null), (o.suggest = null), (o.suggestOpen = false)));
-    }
-    if (choice === "delete") {
-      if (!confirm(`Delete the organization “${org.name}”?\n\nIts chart, its memory and its library documents are deleted. The agents themselves are kept. This cannot be undone.`)) return;
-      return attempt(async () => (await api("DELETE", `orgs/${org.id}`), await loadOrgs(), (o.sel = null), (o.undo = []), renderOrg()), col);
-    }
-    if (choice === "export") {
-      return attempt(async () => {
-        const file = await api("GET", `orgs/${org.id}/export`);
-        const a = h("a", { href: URL.createObjectURL(new Blob([file.text], { type: "text/yaml" })), download: file.name });
-        document.body.append(a);
-        a.click();
-        setTimeout(() => (URL.revokeObjectURL(a.href), a.remove()), 1000);
-        o.note = `Exported ${org.name} as “${file.name}”.`;
-        renderOrg();
-      }, col);
-    }
-    if (choice === "import") {
-      const picker = h("input", { type: "file", accept: ".yaml,.yml,.txt", style: "display:none" });
-      document.body.append(picker);
-      picker.addEventListener("change", () => {
-        const chosen = picker.files?.[0];
-        picker.remove();
-        if (!chosen) return;
-        attempt(async () => {
-          const got = await api("POST", "orgs/import", { text: await chosen.text() });
-          await Promise.all([loadOrgs(), loadCrew()]);
-          state.market = null;
-          o.sel = null;
-          o.undo = [];
-          o.note = `Imported ${got.org.name}: ${got.org.members.length} position${got.org.members.length === 1 ? "" : "s"} in ${got.org.groups.length} group${got.org.groups.length === 1 ? "" : "s"}.${got.added.length ? ` Added ${got.added.length} agent${got.added.length === 1 ? "" : "s"} of its own.` : ""}${got.kept.length ? ` You already had your own ${got.kept.join(", ")}, so yours ${got.kept.length === 1 ? "was" : "were"} kept.` : ""}`;
-          renderOrg();
-        }, col);
-      });
-      picker.click();
-      return;
-    }
-    if (choice === "new") {
-      const nm = h("input", { placeholder: "Name, e.g. your company", maxlength: 50, "aria-label": "Name" });
-      const ms = h("input", { placeholder: "What it is for, in a sentence (optional)", maxlength: 300, "aria-label": "Mission" });
-      const got = await libDialog("New organization", h("div", { class: "composeform" }, nm, ms, h("p", { class: "note small" }, "It starts with an empty chart: add positions and groups yourself, or copy an example under Settings.")), [["Create", () => ({ name: nm.value.trim(), mission: ms.value.trim() }), true]]);
-      if (!got?.name) return;
-      return attempt(async () => (await api("POST", "orgs", { name: got.name, mission: got.mission, structure: "custom" }), await loadOrgs(), (o.sel = null), (o.undo = []), (o.suggest = null), (o.suggestOpen = false), renderOrg()), col);
-    }
-  }
-}
-
-/** What the organization remembers: the whole organization's notes, each group's, and each agent's own. */
-function orgMemoryPanel(org, groups) {
-  const box = h("section", { class: "orgmem" }, h("p", { class: "note" }, "Loading…"));
-  const draw = async () => {
-    const entries = await api("GET", `orgs/${org.id}/memory`).catch(() => []);
-    const byId = new Map<any, any>((state.crew?.bots ?? []).map((b) => [b.id, b]));
-    const shelf = (e) => (e.shelf === "org" ? "Whole organization" : e.shelf === "dept" ? `${e.key} group` : `${byId.get(e.key)?.name ?? e.key}${e.kind === "log" ? ", past work" : ", notes"}`);
-    const text = h("textarea", { rows: 2, maxlength: 800, placeholder: "Something every agent should know. For example: our fiscal year starts in April." });
-    const where = h("select", { "aria-label": "Who should know this" }, h("option", { value: "org:" }, "Whole organization"), groups.map((g) => h("option", { value: `dept:${g.name}` }, `${g.name} group`)));
-    const grouped = new Map<any, any>();
-    for (const e of entries) grouped.set(shelf(e), [...(grouped.get(shelf(e)) ?? []), e]);
-    fill(
-      box,
-      h("p", { class: "note" }, "What the organization remembers across every task. Each agent sees the organization's notes, its group's, and its own. Only what bears on the task in hand is sent to the model."),
-      h("form", { class: "card form", onsubmit: (e) => (e.preventDefault(), attempt(async () => (await api("POST", `orgs/${org.id}/memory`, { text: text.value, shelf: where.value.startsWith("dept:") ? "dept" : "org", key: where.value.slice(where.value.indexOf(":") + 1) }), draw()), box)) }, text, h("div", { class: "row" }, where, h("button", { class: "primary" }, "Remember this"))),
-      entries.length
-        ? [...grouped.keys()].sort((a, b) => Number(b === "Whole organization") - Number(a === "Whole organization") || a.localeCompare(b)).map((name) => h("div", { class: "memgroup" }, h("h2", { class: "label" }, `${name} (${grouped.get(name).length})`), grouped.get(name).slice().reverse().map((e) => h("div", { class: "card memrow" }, h("div", { class: "grow mtext" }, e.text), h("span", { class: "mono small muted" }, e.kind === "log" ? "Recorded automatically" : `Saved by ${e.by}`), h("button", { class: "plain danger small", onclick: () => confirm("Forget this?") && attempt(async () => (await api("DELETE", `orgs/${org.id}/memory/${e.id}`), draw()), box) }, "Forget")))))
-        : h("div", { class: "card" }, h("b", {}, "Nothing remembered yet."), h("p", { class: "note" }, "Agents save decisions and facts as they work, and each finished task is recorded here.")),
-    );
-  };
-  draw();
-  return box;
-}
-
-
 // ---------- the library ----------
 // Documents the person shares with their agents. Files are dropped here (or
 // into the folder itself); the app reads them into the organization's
 // database, and agents search them as they work. Each document says who may use it.
-const sizeWords = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+export const sizeWords = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 const LIB_ICONS = {
   folder: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>',
@@ -3441,20 +2100,20 @@ const LIB_ICONS = {
   ai: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><rect x="7" y="7" width="10" height="10" rx="2.5"/></svg>',
   up: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
 };
-const libIcon = (name, cls = "") => {
+export const libIcon = (name, cls = "") => {
   const node = h("span", { class: `libicon ${cls}`, "aria-hidden": "true" });
   node.innerHTML = LIB_ICONS[name];
   return node;
 };
-const libParent = (rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
-const libBase = (rel) => rel.slice(rel.lastIndexOf("/") + 1);
-const IMAGE_TYPES = new Set<any>(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
-const VIDEO_TYPES = new Set<any>(["mp4", "mov", "webm"]);
-const AUDIO_TYPES = new Set<any>(["mp3", "m4a", "wav", "ogg"]);
-const KIND_COLORS = { pdf: "#ff6b6b", doc: "#5aa9ff", docx: "#5aa9ff", xls: "#3ddc84", xlsx: "#3ddc84", csv: "#3ddc84", ppt: "#ffb020", pptx: "#ffb020", md: "#b8b8b8", txt: "#b8b8b8" };
+export const libParent = (rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
+export const libBase = (rel) => rel.slice(rel.lastIndexOf("/") + 1);
+export const IMAGE_TYPES = new Set<any>(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
+export const VIDEO_TYPES = new Set<any>(["mp4", "mov", "webm"]);
+export const AUDIO_TYPES = new Set<any>(["mp3", "m4a", "wav", "ogg"]);
+export const KIND_COLORS = { pdf: "#ff6b6b", doc: "#5aa9ff", docx: "#5aa9ff", xls: "#3ddc84", xlsx: "#3ddc84", csv: "#3ddc84", ppt: "#ffb020", pptx: "#ffb020", md: "#b8b8b8", txt: "#b8b8b8" };
 
 /** Says in a few words who may use something: every agent, some departments, or nobody (private). */
-function accessLabel(item, bots) {
+export function accessLabel(item, bots) {
   const a = item.access;
   if (a.private) return "Private";
   if (a.everyone) return "All agents";
@@ -3472,547 +2131,6 @@ export function libDialog(title, body, buttons) {
     document.body.append(dialog);
     dialog.showModal();
   });
-}
-
-// ---------- speech to text, on this computer ----------
-/** Any recording as the plain sound the speech program takes: one channel, 16,000 samples a second, 16 bits (WAV). */
-async function toPlainSound(blob) {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx || !window.OfflineAudioContext) throw new Error("This computer or browser cannot prepare sound for writing out.");
-  const ctx = new Ctx();
-  let heard;
-  try {
-    heard = await ctx.decodeAudioData(await blob.arrayBuffer());
-  } catch {
-    throw new Error("That recording could not be read. Try recording it again.");
-  } finally {
-    ctx.close();
-  }
-  if (heard.duration > 1200) throw new Error("That recording is longer than twenty minutes. Write out a shorter one.");
-  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(heard.duration * 16000)), 16000);
-  const source = off.createBufferSource();
-  source.buffer = heard;
-  source.connect(off.destination);
-  source.start();
-  const samples = (await off.startRendering()).getChannelData(0);
-  const out = new DataView(new ArrayBuffer(44 + samples.length * 2));
-  const text = (at, word) => [...word].forEach((ch, i) => out.setUint8(at + i, ch.charCodeAt(0)));
-  text(0, "RIFF");
-  out.setUint32(4, 36 + samples.length * 2, true);
-  text(8, "WAVEfmt ");
-  out.setUint32(16, 16, true);
-  out.setUint16(20, 1, true);
-  out.setUint16(22, 1, true);
-  out.setUint32(24, 16000, true);
-  out.setUint32(28, 32000, true);
-  out.setUint16(32, 2, true);
-  out.setUint16(34, 16, true);
-  text(36, "data");
-  out.setUint32(40, samples.length * 2, true);
-  for (let i = 0; i < samples.length; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
-  return new Blob([out], { type: "audio/wav" });
-}
-
-/** Sends plain sound to be written out and returns the server's answer. */
-async function writeOut(path, sound) {
-  const res = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "audio/wav" }, body: sound });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "That could not be written out.");
-  return data;
-}
-
-/**
- * Whether speech can be written out now. The first time, it explains the one download and waits for it.
- * Resolves true when ready; false when the owner cancels or this copy of Talqava cannot do it.
- */
-async function speechReady() {
-  let info = await api("GET", "speech");
-  if (info.state === "ready") return true;
-  if (info.state === "unavailable") return (toast("This copy of Talqava cannot write out speech yet: it was built without the speech program."), false);
-  const pick = h("select", { id: "speech-model", "aria-label": "Speech model" }, info.models.map((m) => h("option", { value: m.id, selected: m.id === info.model }, `${m.name}, ${m.mb} MB`)));
-  const about = h("span", { class: "note small" });
-  const say = () => (about.textContent = info.models.find((m) => m.id === pick.value)?.about ?? "");
-  pick.addEventListener("change", say);
-  say();
-  const body = h(
-    "div",
-    { class: "composeform" },
-    h("p", { class: "note" }, "Talqava writes out what you say on this computer. Nothing you say is sent anywhere, and it costs nothing to use."),
-    h("p", { class: "note" }, "It needs one download first: the speech model. It is kept on this computer."),
-    h("label", {}, "Speech model", pick, about),
-  );
-  const chosen = await libDialog("Write out speech", body, [["Download", () => pick.value, true]]);
-  if (!chosen) return false;
-  await api("POST", "speech/model", { model: chosen });
-  // The download carries on in the background; this waits for it, saying how far it is.
-  const status = h("p", { class: "note", role: "status" }, "Downloading the speech model…");
-  const waiting = h("dialog", { class: "needs libdialog" }, h("h2", {}, "Downloading the speech model"), status, h("p", { class: "note small" }, "You can keep using Talqava; this closes by itself when it is done."), h("div", { class: "row end" }, h("button", { class: "plain", onclick: () => waiting.close() }, "Hide")));
-  document.body.append(waiting);
-  waiting.showModal();
-  try {
-    for (;;) {
-      await new Promise<any>((r) => setTimeout(r, 1000));
-      info = await api("GET", "speech");
-      if (info.download?.problem) throw new Error(`The speech model could not be downloaded. ${info.download.problem}`);
-      if (info.state === "ready" && !info.download) return true;
-      status.textContent = `Downloading the speech model… ${info.download?.percent ?? 0}%`;
-    }
-  } finally {
-    waiting.close();
-    waiting.remove();
-  }
-}
-
-/**
- * A microphone button for a text box: press, speak, press again, and what was said is added to the box.
- * The words are written out on this computer.
- */
-function micButton(box, cls = "") {
-  const MIC = "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7";
-  let recorder = null;
-  const button = h("button", { type: "button", class: `plain micbutton ${cls}`, "aria-label": "Speak instead of typing", title: "Speak instead of typing. Your words are written out on this computer." });
-  button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${MIC}"/></svg>`;
-  const idle = () => ((recorder = null), button.classList.remove("recording", "working"), (button.disabled = false), button.setAttribute("aria-label", "Speak instead of typing"));
-  const start = async () => {
-    if (!(await speechReady())) return;
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error("This computer or browser cannot record sound here.");
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => {
-      throw new Error("The microphone could not be used. Allow Talqava to use the microphone (on a Mac: System Settings › Privacy & Security › Microphone), then try again.");
-    });
-    const parts: any[] = [];
-    recorder = new MediaRecorder(stream, { audioBitsPerSecond: 64000 });
-    const limit = setTimeout(() => recorder?.stop(), 300_000);
-    recorder.ondataavailable = (e) => e.data.size && parts.push(e.data);
-    recorder.onstop = async () => {
-      clearTimeout(limit);
-      stream.getTracks().forEach((t) => t.stop());
-      const type = (recorder?.mimeType || "audio/webm").split(";")[0];
-      button.classList.remove("recording");
-      button.classList.add("working");
-      button.disabled = true;
-      try {
-        if (!parts.length) return;
-        const heard = await writeOut("speech/write-out", await toPlainSound(new Blob(parts, { type })));
-        if (!heard.text) return toast("No words were heard. Try again, a little closer to the microphone.");
-        const at = box.selectionStart ?? box.value.length;
-        const before = box.value.slice(0, at);
-        box.value = `${before}${before && !/\s$/.test(before) ? " " : ""}${heard.text}${box.value.slice(box.selectionEnd ?? at)}`;
-        box.dispatchEvent(new Event("input", { bubbles: true }));
-        box.focus();
-      } catch (err) {
-        toast(err.message);
-      } finally {
-        idle();
-      }
-    };
-    recorder.start(1000);
-    button.classList.add("recording");
-    button.setAttribute("aria-label", "Stop and write out what you said");
-  };
-  button.addEventListener("click", () => (recorder ? recorder.state === "recording" && recorder.stop() : start().catch((err) => (idle(), toast(err.message)))));
-  return button;
-}
-
-/** Asks who may use one or more files or folders. Resolves with a body for the server, or null. */
-async function askAccess(lib, bots, targets) {
-  const first = targets[0].item;
-  const current = targets.length === 1 ? (first.accessSet ? (first.access.private ? "private" : first.access.everyone ? "everyone" : "some") : "inherit") : "everyone";
-  const choice = (value, title, text) => h("label", { class: `accesschoice ${value}` }, h("input", { type: "radio", name: "libaccess", value, checked: value === current }), h("span", {}, h("b", {}, title), h("span", { class: "note small" }, text)));
-  const depts = lib.departments.map((d) => [d, h("input", { type: "checkbox", checked: first.access.departments.includes(d) && !first.access.private })]);
-  const agents = lib.agents.filter((a) => bots.has(a)).map((a) => [a, h("input", { type: "checkbox", checked: first.access.agents.includes(a) })]);
-  const pick = h("div", { class: "accessgrid" }, h("div", {}, h("div", { class: "label" }, "Departments"), depts.map(([d, box]) => h("label", { class: "power" }, box, d))), h("div", {}, h("div", { class: "label" }, "Individual agents"), h("div", { class: "agentpick" }, agents.map(([a, box]) => h("label", { class: "power" }, box, bots.get(a).name)))));
-  const body = h(
-    "div",
-    { class: "accesschoices" },
-    h("p", { class: "note" }, targets.length === 1 ? `For “${first.name}”${targets[0].kind === "folder" ? " and everything inside it, unless something inside has its own setting" : ""}.` : `For the ${targets.length} items you selected.`),
-    choice("everyone", "All agents can use it", "Every agent may search and read it."),
-    choice("some", "Only some departments or agents", "Choose who below."),
-    pick,
-    choice("private", "Private: locked from AI", "No agent ever sees it, finds it or reads it. Only you, in this app."),
-    targets.some((t) => t.item.path.includes("/") || t.kind === "file") ? choice("inherit", "Same as its folder", "Follows the folder it is in.") : null,
-  );
-  for (const [, box] of [...depts, ...agents]) box.addEventListener("change", () => (body.querySelector('input[value="some"]').checked = true));
-  return libDialog("Who can use this?", body, [["Save", () => ({ mode: body.querySelector('input[name="libaccess"]:checked')?.value ?? "everyone", departments: depts.filter(([, b]) => b.checked).map(([d]) => d), agents: agents.filter(([, b]) => b.checked).map(([a]) => a) }), true]]);
-}
-
-/** Asks which folder to move things to. Resolves with its path ("" for the top of the library), or null. */
-function askFolder(lib, moving) {
-  const blocked = (p) => moving.some((m) => m.kind === "folder" && (p === m.path || p.startsWith(`${m.path}/`)));
-  let chosen = null;
-  const list = h("div", { class: "folderpick", role: "listbox", "aria-label": "Folders" });
-  const rows = [{ path: "", name: "Library (top)" }, ...lib.folders].filter((f) => !blocked(f.path));
-  const draw = () =>
-    fill(list, rows.map((f) => h("button", { class: `folderopt ${chosen === f.path ? "on" : ""}`, role: "option", "aria-selected": String(chosen === f.path), style: `padding-left: ${12 + (f.path ? f.path.split("/").length : 0) * 16}px`, onclick: () => ((chosen = f.path), draw()) }, libIcon("folder"), f.path ? libBase(f.path) : f.name)));
-  draw();
-  return libDialog(`Move ${moving.length === 1 ? `“${libBase(moving[0].path)}”` : `${moving.length} items`} to…`, list, [["Move here", () => chosen, true]]);
-}
-
-/** Reads a dropped folder (and its sub-folders) into files with their paths. */
-async function droppedFiles(dataTransfer) {
-  const entries = [...(dataTransfer.items ?? [])].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
-  if (!entries.length) return [...dataTransfer.files].map((file) => ({ file, rel: file.name }));
-  const out: any[] = [];
-  const visit = async (entry) => {
-    if (entry.isFile) return new Promise<void>((resolve) => entry.file((file) => (out.push({ file, rel: entry.fullPath.replace(/^\//, "") }), resolve()), () => resolve()));
-    const reader = entry.createReader();
-    for (;;) {
-      const batch = await new Promise<any>((resolve) => reader.readEntries(resolve, () => resolve([])));
-      if (!batch.length) break;
-      for (const e of batch) await visit(e);
-    }
-  };
-  for (const e of entries) await visit(e);
-  return out.filter((x) => !libBase(x.rel).startsWith("."));
-}
-
-async function libraryView() {
-  ui.body.className = "body";
-  ui.log = null;
-  const col = h("div", { class: "library files" });
-  fill(ui.body, h("main", { class: "center wide" }, col));
-  const again = () => libraryView();
-  let lib;
-  try {
-    [lib] = await Promise.all([api("GET", "library"), loadCrew()]);
-  } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
-  }
-  if (state.view !== "library") return;
-  const bots = new Map<any, any>((state.crew?.bots ?? []).map((b) => [b.id, b]));
-  const act = (fn, note) => attempt(async () => (await fn(), note && (ui.libraryNote = note), again()), col);
-  ui.libPath ??= "";
-  if (ui.libPath && !lib.folders.some((f) => f.path === ui.libPath)) ui.libPath = "";
-  ui.libSel ??= new Set<any>();
-  const cur = ui.libPath;
-  const docById = new Map<any, any>(lib.documents.map((d) => [d.id, d]));
-  const folderByPath = new Map<any, any>(lib.folders.map((f) => [f.path, f]));
-  const keyOf = (kind, p) => `${kind}:${p}`;
-  const selected = () => [...ui.libSel].map((k) => ({ kind: k.slice(0, k.indexOf(":")), path: k.slice(k.indexOf(":") + 1) })).filter((t) => (t.kind === "folder" ? folderByPath.has(t.path) : lib.documents.some((d) => d.path === t.path)));
-  const itemOf = (t) => (t.kind === "folder" ? folderByPath.get(t.path) : lib.documents.find((d) => d.path === t.path));
-
-  // ----- uploading: buttons, or dropping files and folders from the computer anywhere on the list -----
-  const status = h("span", { class: "note small" });
-  const upload = async (list, into = cur) => {
-    list = list.filter((x) => x.file.size > 0);
-    if (!list.length) return;
-    const failed: any[] = [];
-    let n = 0;
-    for (const { file, rel } of list) {
-      status.textContent = `Uploading ${++n} of ${list.length}: ${rel}…`;
-      const res = await fetch(`/api/library/upload?name=${encodeURIComponent(rel)}&folder=${encodeURIComponent(into)}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file }).catch(() => null);
-      if (!res?.ok) failed.push(`${rel}: ${(await res?.json().catch(() => ({})))?.error ?? "could not be added"}`);
-    }
-    ui.libraryNote = failed.length ? `Not added: ${failed.join(", ")}` : `Uploaded ${list.length} file${list.length === 1 ? "" : "s"}.`;
-    again();
-  };
-  const filePick = h("input", { type: "file", multiple: true, hidden: true });
-  filePick.addEventListener("change", () => upload([...filePick.files].map((file) => ({ file, rel: file.name }))));
-  const folderPick = h("input", { type: "file", multiple: true, hidden: true, webkitdirectory: "" });
-  folderPick.addEventListener("change", () => upload([...folderPick.files].map((file) => ({ file, rel: file.webkitRelativePath || file.name }))));
-
-  // ----- moving by drag and drop: a row onto a folder, or onto a folder in the path at the top -----
-  const dropTarget = (node, folderPath) => {
-    node.addEventListener("dragover", (e) => {
-      if (!ui.libDrag && !e.dataTransfer.types.includes("Files")) return;
-      if (ui.libDrag?.some((t) => t.kind === "folder" && (folderPath === t.path || folderPath.startsWith(`${t.path}/`)))) return;
-      e.preventDefault();
-      e.stopPropagation();
-      node.classList.add("dropover");
-    });
-    node.addEventListener("dragleave", () => node.classList.remove("dropover"));
-    node.addEventListener("drop", async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      node.classList.remove("dropover");
-      if (ui.libDrag) {
-        const moving = ui.libDrag;
-        ui.libDrag = null;
-        if (moving.every((t) => libParent(t.path) === folderPath)) return;
-        ui.libSel.clear();
-        return act(() => api("POST", "library/move", { items: moving, to: folderPath }), `Moved ${moving.length === 1 ? `“${libBase(moving[0].path)}”` : `${moving.length} items`} to ${folderPath ? libBase(folderPath) : "the top of the library"}.`);
-      }
-      upload(await droppedFiles(e.dataTransfer), folderPath);
-    });
-    return node;
-  };
-  const draggable = (node, target) => {
-    node.draggable = true;
-    node.addEventListener("dragstart", (e) => {
-      const key = keyOf(target.kind, target.path);
-      ui.libDrag = ui.libSel.has(key) ? selected() : [target];
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", target.path);
-      node.classList.add("dragging");
-    });
-    node.addEventListener("dragend", () => ((ui.libDrag = null), node.classList.remove("dragging")));
-    return node;
-  };
-
-  // ----- the actions -----
-  const rename = (t) => ((ui.libRename = keyOf(t.kind, t.path)), again());
-  const moveTo = async (targets) => {
-    const to = await askFolder(lib, targets);
-    if (to === null) return;
-    ui.libSel.clear();
-    act(() => api("POST", "library/move", { items: targets, to }), `Moved to ${to ? libBase(to) : "the top of the library"}.`);
-  };
-  const remove = (targets) => {
-    const words = targets.length === 1 ? `“${libBase(targets[0].path)}”${targets[0].kind === "folder" ? " and everything in it" : ""}` : `these ${targets.length} items`;
-    if (!confirm(`Delete ${words}?\n\nThey go to Deleted, where you can put them back for 30 days. Agents can no longer use them.`)) return;
-    ui.libSel.clear();
-    if (targets.some((t) => t.kind === "file" && docById.get(ui.libPreview)?.path === t.path)) ui.libPreview = null;
-    act(() => api("POST", "library/delete", { items: targets }), `Deleted ${words}. Find it under Deleted to put it back.`);
-  };
-  const setAccess = async (targets) => {
-    const withItems = targets.map((t) => ({ ...t, item: itemOf(t) })).filter((t) => t.item);
-    const chosen = await askAccess(lib, bots, withItems);
-    if (!chosen) return;
-    act(async () => {
-      for (const t of withItems) {
-        if (t.kind === "folder") await api("PATCH", "library/folder", { path: t.path, ...chosen });
-        else await api("PATCH", `library/${t.item.id}`, chosen);
-      }
-    }, chosen.mode === "private" ? "Locked as private: no agent can see it." : "Saved who can use it.");
-  };
-
-  // ----- the path at the top: Library › Finance › Contracts, each a place to drop things -----
-  const crumbs = [["", "Library"], ...cur.split("/").filter(Boolean).map((_, i, all) => [all.slice(0, i + 1).join("/"), all[i]])];
-  const breadcrumb = h(
-    "nav",
-    { class: "crumbs", "aria-label": "Folder path" },
-    crumbs.map(([p, name], i) => [i ? h("span", { class: "sep", "aria-hidden": "true" }, "›") : null, dropTarget(h("button", { class: `crumb ${i === crumbs.length - 1 ? "here" : ""}`, onclick: () => ((ui.libPath = p), ui.libSel.clear(), (ui.libView = "files"), again()), "aria-current": i === crumbs.length - 1 ? "page" : null }, name), p)]),
-  );
-
-  // ----- what is shown: this folder, or everything that matches a search by name -----
-  const find = (ui.libFind ?? "").trim().toLowerCase();
-  const sortBy = ui.libSort ?? "name";
-  const order = (a, b) => (sortBy === "size" ? (b.size ?? 0) - (a.size ?? 0) : sortBy === "modified" ? (b.modified ?? 0) - (a.modified ?? 0) : a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const folders = (find ? lib.folders.filter((f) => f.name.toLowerCase().includes(find)) : lib.folders.filter((f) => libParent(f.path) === cur)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const files = (find ? lib.documents.filter((d) => d.name.toLowerCase().includes(find)) : lib.documents.filter((d) => libParent(d.path) === cur)).sort(order);
-
-  const accessChip = (item, target) =>
-    h(
-      "button",
-      { class: `accesschip ${item.access.private ? "private" : item.access.everyone ? "all" : "some"}`, title: `${item.access.private ? "Locked from AI" : "Who can use this"}${item.accessSet ? "" : item.accessFrom !== null && item.accessFrom !== undefined ? `, follows the folder “${item.accessFrom ? libBase(item.accessFrom) : "Library"}”` : ""}. Click to change.`, onclick: (e) => (e.stopPropagation(), setAccess([target])) },
-      libIcon(item.access.private ? "lock" : "ai"),
-      accessLabel(item, bots),
-    );
-  const checkbox = (target) => {
-    const key = keyOf(target.kind, target.path);
-    return h("input", { type: "checkbox", class: "pick", "aria-label": `Select ${libBase(target.path)}`, checked: ui.libSel.has(key), onclick: (e) => e.stopPropagation(), onchange: (e) => (e.target.checked ? ui.libSel.add(key) : ui.libSel.delete(key), again()) });
-  };
-  const nameCell = (target, label, sub) => {
-    if (ui.libRename === keyOf(target.kind, target.path)) {
-      const input = h("input", { class: "renamebox", value: label, "aria-label": "New name" });
-      const save = () => {
-        ui.libRename = null;
-        const name = input.value.trim();
-        if (!name || name === label) return again();
-        act(() => api("POST", "library/move", { items: [target], to: libParent(target.path), name }), `Renamed to “${name}”.`);
-      };
-      input.addEventListener("keydown", (e) => (e.key === "Enter" ? save() : e.key === "Escape" ? ((ui.libRename = null), again()) : null));
-      input.addEventListener("blur", save);
-      setTimeout(() => (input.focus(), input.setSelectionRange(0, label.lastIndexOf(".") > 0 && target.kind === "file" ? label.lastIndexOf(".") : label.length)), 0);
-      return h("span", { class: "fname" }, input);
-    }
-    return h("span", { class: "fname" }, h("b", {}, label), sub ? h("span", { class: "fsub" }, sub) : null);
-  };
-  const menu = (target, extra = []) =>
-    h(
-      "span",
-      { class: "rowacts" },
-      [...extra, ["Rename", () => rename(target)], ["Move", () => moveTo([target])], ["Delete", () => remove([target])]].map(([label, fn]) => h("button", { class: `plain small ${label === "Delete" ? "danger" : ""}`, onclick: (e) => (e.stopPropagation(), fn()) }, label)),
-    );
-  const thumb = (d) => {
-    if (IMAGE_TYPES.has(d.type)) return h("img", { class: "fthumb", src: `/api/library/${d.id}/raw`, alt: "", loading: "lazy" });
-    return h("span", { class: "fkind", style: `--kind: ${KIND_COLORS[d.type] ?? "#8c8c8c"}` }, (d.type || "file").slice(0, 4).toUpperCase());
-  };
-  const folderRow = (f) => {
-    const target = { kind: "folder", path: f.path };
-    const row = h(
-      "div",
-      { class: `frow folder ${ui.libSel.has(keyOf("folder", f.path)) ? "sel" : ""}`, role: "row", tabindex: "0", onclick: () => ((ui.libPath = f.path), (ui.libFind = ""), ui.libSel.clear(), again()), onkeydown: (e) => e.key === "Enter" && e.target === row && ((ui.libPath = f.path), again()) },
-      checkbox(target),
-      libIcon("folder", "ficon"),
-      nameCell(target, f.name, `${f.files} file${f.files === 1 ? "" : "s"}${f.folders ? `, ${f.folders} folder${f.folders === 1 ? "" : "s"}` : ""}${find && libParent(f.path) ? `, in ${libParent(f.path)}` : ""}`),
-      accessChip(f, target),
-      h("span", { class: "fsize" }, "—"),
-      h("span", { class: "fdate" }, ""),
-      menu(target),
-    );
-    return dropTarget(draggable(row, target), f.path);
-  };
-  const fileRow = (d) => {
-    const target = { kind: "file", path: d.path };
-    const row = h(
-      "div",
-      { class: `frow ${ui.libPreview === d.id ? "open" : ""} ${ui.libSel.has(keyOf("file", d.path)) ? "sel" : ""}`, role: "row", tabindex: "0", onclick: () => ((ui.libPreview = ui.libPreview === d.id ? null : d.id), again()), onkeydown: (e) => e.key === "Enter" && e.target === row && ((ui.libPreview = d.id), again()) },
-      checkbox(target),
-      thumb(d),
-      nameCell(target, d.name, find && libParent(d.path) ? `in ${libParent(d.path)}` : d.readable ? null : d.problem ? "Kept, found by name only" : null),
-      accessChip(d, target),
-      h("span", { class: "fsize" }, sizeWords(d.size)),
-      h("span", { class: "fdate" }, d.modified ? shortWhen(new Date(d.modified).toISOString()) : ""),
-      menu(target, [["Open", () => attempt(() => api("POST", "library/launch", { id: d.id }), col)]]),
-    );
-    return draggable(row, target);
-  };
-
-  // ----- the preview of one file -----
-  const previewOf = (d) => {
-    const raw = `/api/library/${d.id}/raw`;
-    const text = h("pre", { class: "ptext" }, "Loading…");
-    const viewer = IMAGE_TYPES.has(d.type)
-      ? h("img", { class: "pimage", src: raw, alt: d.name })
-      : VIDEO_TYPES.has(d.type)
-        ? h("video", { class: "pmedia", src: raw, controls: true })
-        : AUDIO_TYPES.has(d.type)
-          ? h("audio", { class: "pmedia", src: raw, controls: true })
-          : d.type === "pdf"
-            ? h("iframe", { class: "ppdf", src: raw, title: d.name })
-            : d.readable
-              ? text
-              : h("div", { class: "pnone" }, h("b", {}, "No preview for this kind of file."), h("span", { class: "note small" }, "Open it on this computer to see it."));
-    if (d.readable && viewer === text) api("GET", `library/${d.id}/text`).then((r) => (text.textContent = r.text + (r.to < r.parts ? "\n\n…" : ""))).catch((err) => (text.textContent = err.message));
-    const target = { kind: "file", path: d.path };
-    const fact = (label, value) => h("div", { class: "pfact" }, h("span", {}, label), h("b", {}, value));
-    return h(
-      "aside",
-      { class: "preview", "aria-label": `Preview of ${d.name}` },
-      h("div", { class: "phead" }, h("b", { class: "grow" }, d.name), h("button", { class: "plain small", "aria-label": "Close preview", onclick: () => ((ui.libPreview = null), again()) }, "✕")),
-      h("div", { class: "pview" }, viewer),
-      h("div", { class: "row wrap" }, h("button", { class: "primary small", onclick: () => attempt(() => api("POST", "library/launch", { id: d.id }), col) }, "Open"), h("button", { class: "small", onclick: () => attempt(() => api("POST", "library/open", { id: d.id }), col) }, "Show in Finder"), h("a", { class: "button small", href: raw, download: d.name }, "Download")),
-      h(
-        "div",
-        { class: "pai" },
-        h("div", { class: "label" }, "AI access"),
-        h(
-          "div",
-          { class: "segmented", role: "group", "aria-label": "Who can use this file" },
-          [["everyone", "All agents"], ["some", "Some"], ["private", "Private"]].map(([mode, label]) => {
-            const on = mode === (d.access.private ? "private" : d.access.everyone ? "everyone" : "some");
-            return h("button", { class: on ? "on" : "", "aria-pressed": String(on), onclick: () => (mode === "some" ? setAccess([target]) : act(() => api("PATCH", `library/${d.id}`, { mode }), mode === "private" ? "Locked as private: no agent can see it." : "Every agent can use it now.")) }, mode === "private" ? [libIcon("lock"), label] : label);
-          }),
-        ),
-        h("p", { class: "note small" }, d.access.private ? "Locked. No agent can find, list or read this file." : `${accessLabel(d, bots)} can search and read it.${d.accessSet ? "" : d.accessFrom ? ` Follows the folder “${libBase(d.accessFrom)}”.` : " Follows its folder."}`),
-        d.accessSet && d.path.includes("/") ? h("button", { class: "plain small", onclick: () => act(() => api("PATCH", `library/${d.id}`, { mode: "inherit" }), "It follows its folder again.") }, "Use its folder's setting") : null,
-        h("label", { class: "liblevel" }, "Sensitivity", h("select", { "aria-label": "Sensitivity", onchange: (e) => act(() => api("PATCH", `library/${d.id}`, { level: e.target.value }), `Marked ${LEVEL_NAMES[e.target.value]}.`) }, Object.entries(LEVEL_NAMES).map(([v, t]) => h("option", { value: v, selected: (d.level ?? "internal") === v }, t)))),
-        h("p", { class: "note small" }, "Decides which AI services may receive it (set under Security). A Restricted document is hidden from every agent not named on it."),
-      ),
-      h("div", { class: "pfacts" }, fact("Where", d.path.includes("/") ? libParent(d.path) : "Library"), fact("Size", sizeWords(d.size)), fact("Changed", d.modified ? new Date(d.modified).toLocaleString() : "—"), fact("Read for agents", d.readable ? `${d.passages} part${d.passages === 1 ? "" : "s"}` : "Name only"), d.problem ? h("p", { class: "note small" }, d.problem) : null),
-      /^(png|jpe?g|webp|gif)$/i.test(d.type)
-        ? h("div", {}, h("button", { class: "small", onclick: () => confirm(`Read the words in “${d.name}”?\n\nThe picture is sent to your team's AI model, which writes out the words it sees. They are then kept with the picture, so you and your agents can find it by them. It costs about as much as a short question.`) && act(() => api("POST", `library/${d.id}/read-picture`), (r) => (r.words ? `Done: ${r.words} words were found and can now be searched.` : "No words were found in this picture.")) }, d.readable ? "Read the words again" : "Read the words in this picture"))
-        : null,
-      h("div", { class: "row wrap" }, h("button", { class: "plain small", onclick: () => rename(target) }, "Rename"), h("button", { class: "plain small", onclick: () => moveTo([target]) }, "Move"), h("button", { class: "plain small danger", onclick: () => remove([target]) }, "Delete")),
-    );
-  };
-
-  // ----- Deleted: put things back, or remove them for good -----
-  if (ui.libView === "deleted") {
-    fill(
-      col,
-      h("div", { class: "row" }, h("button", { class: "plain back", onclick: () => ((ui.libView = "files"), again()) }, "← Back to the library"), h("span", { class: "grow" }), lib.deleted.length ? h("button", { class: "danger", onclick: () => confirm(`Delete all ${lib.deleted.length} items for good?\n\nThis cannot be undone.`) && act(() => api("POST", "library/purge", { all: true }), "Deleted emptied.") }, "Empty Deleted") : null),
-      h("div", {}, h("h1", {}, "Deleted"), h("p", { class: "lead" }, "Files and folders you deleted stay here for 30 days, then go for good. Agents cannot use anything in here.")),
-      ui.libraryNote ? h("div", { class: "banner" }, ui.libraryNote) : null,
-      lib.deleted.length
-        ? h("div", { class: "flist" }, lib.deleted.map((t) => h("div", { class: "frow" }, h("span", {}), t.kind === "folder" ? libIcon("folder", "ficon") : h("span", { class: "fkind" }, (t.name.split(".").pop() || "file").slice(0, 4).toUpperCase()), h("span", { class: "fname" }, h("b", {}, t.name), h("span", { class: "fsub" }, `Was in ${libParent(t.from) || "Library"}, deleted ${shortWhen(t.at)}`)), h("span", {}), h("span", { class: "fsize" }, sizeWords(t.size)), h("span", {}), h("span", { class: "rowacts show" }, h("button", { class: "small", onclick: () => act(() => api("POST", "library/restore", { id: t.id }), `Put “${t.name}” back.`) }, "Restore"), h("button", { class: "plain small danger", onclick: () => confirm(`Delete “${t.name}” for good?\n\nThis cannot be undone.`) && act(() => api("POST", "library/purge", { id: t.id }), `Deleted “${t.name}” for good.`) }, "Delete forever")))))
-        : h("div", { class: "card quiet" }, h("b", {}, "Nothing deleted."), h("span", { class: "note" }, " Anything you delete from the library waits here for 30 days.")),
-    );
-    ui.libraryNote = null;
-    return;
-  }
-
-  // ----- the page -----
-  const findBox = h("input", { type: "search", class: "findbox", placeholder: "Find a file or folder by name", value: ui.libFind ?? "", "aria-label": "Find by name" });
-  findBox.addEventListener("input", () => {
-    ui.libFind = findBox.value;
-    clearTimeout(ui.libFindTimer);
-    ui.libFindTimer = setTimeout(() => (again(), setTimeout(() => document.querySelector<HTMLElement>(".findbox")?.focus(), 0)), 250);
-  });
-  const sortPick = h("select", { "aria-label": "Sort by", onchange: (e) => ((ui.libSort = e.target.value), again()) }, [["name", "Name"], ["modified", "Last changed"], ["size", "Size"]].map(([v, t]) => h("option", { value: v, selected: v === sortBy }, `Sort: ${t}`)));
-  const newFolder = () => {
-    const input = h("input", { class: "renamebox", placeholder: "Folder name", "aria-label": "New folder name" });
-    const save = () => {
-      const name = input.value.trim();
-      ui.libNewFolder = false;
-      if (!name) return again();
-      act(() => api("POST", "library/folders", { parent: cur, name }), `Made the folder “${name}”.`);
-    };
-    input.addEventListener("keydown", (e) => (e.key === "Enter" ? save() : e.key === "Escape" ? ((ui.libNewFolder = false), again()) : null));
-    input.addEventListener("blur", save);
-    setTimeout(() => input.focus(), 0);
-    return h("div", { class: "frow folder newfolder" }, h("span", {}), libIcon("folder", "ficon"), h("span", { class: "fname" }, input), h("span", {}), h("span", {}), h("span", {}), h("span", {}));
-  };
-  const sel = selected();
-  const here = folderByPath.get(cur);
-  const allKeys = [...folders.map((f) => keyOf("folder", f.path)), ...files.map((d) => keyOf("file", d.path))];
-  const allOn = allKeys.length > 0 && allKeys.every((k) => ui.libSel.has(k));
-  const list = h(
-    "div",
-    { class: "flist", role: "table", "aria-label": "Files" },
-    h("div", { class: "frow fheadrow", role: "row" }, h("input", { type: "checkbox", class: "pick", "aria-label": "Select all", checked: allOn, onchange: () => (allOn ? allKeys.forEach((k) => ui.libSel.delete(k)) : allKeys.forEach((k) => ui.libSel.add(k)), again()) }), h("span", {}), h("span", {}, "Name"), h("span", {}, "AI access"), h("span", { class: "fsize" }, "Size"), h("span", { class: "fdate" }, "Changed"), h("span", {})),
-    cur && !find ? dropTarget(h("div", { class: "frow uprow", role: "row", tabindex: "0", onclick: () => ((ui.libPath = libParent(cur)), again()) }, h("span", {}), libIcon("up", "ficon"), h("span", { class: "fname" }, h("b", {}, "Up a folder")), h("span", {}), h("span", {}), h("span", {}), h("span", {})), libParent(cur)) : null,
-    ui.libNewFolder ? newFolder() : null,
-    folders.map(folderRow),
-    files.map(fileRow),
-    !folders.length && !files.length && !ui.libNewFolder ? h("div", { class: "fempty" }, h("b", {}, find ? "Nothing matches that name." : "This folder is empty."), find ? null : h("span", { class: "note" }, "Drop files or folders here from your computer, or press Upload.")) : null,
-  );
-  // Dropping files from the computer anywhere on the list puts them in the folder being shown.
-  const listArea = dropTarget(h("div", { class: "flistwrap" }, list), cur);
-  const preview = ui.libPreview && docById.get(ui.libPreview);
-
-  // ----- trying a search, as the person or as one agent -----
-  const query = h("input", { type: "search", placeholder: "Try a question, e.g. what is our refund policy?", value: ui.libraryQuery ?? "", "aria-label": "Search inside documents" });
-  const as = h("select", { "aria-label": "Search as" }, h("option", { value: "" }, "As you (everything, private too)"), lib.agents.filter((a) => bots.has(a)).map((a) => h("option", { value: a, selected: a === ui.libraryAs }, `As the ${bots.get(a).name}`)));
-  const results = h("div", { class: "hits" });
-  const search = async () => {
-    ui.libraryQuery = query.value;
-    ui.libraryAs = as.value;
-    if (!query.value.trim()) return fill(results);
-    try {
-      const { hits } = await api("POST", "library/search", { query: query.value, as: as.value });
-      fill(results, hits.length ? hits.map((x) => h("div", { class: "hit" }, h("div", { class: "label" }, `${x.path}, part ${x.part}`), h("p", {}, x.text.slice(0, 420)))) : h("p", { class: "note" }, as.value ? "Nothing this agent may use matches that." : "Nothing in the library matches that."));
-    } catch (err) {
-      fill(results, h("div", { class: "banner error" }, err.message));
-    }
-  };
-
-  fill(
-    col,
-    h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, "Library"), h("p", { class: "lead" }, `${lib.organization}'s files, kept on this computer. Organize them in folders, and choose for each file or folder whether your agents may use it or it stays private.`))),
-    h(
-      "div",
-      { class: "ftoolbar" },
-      breadcrumb,
-      h("span", { class: "grow" }),
-      findBox,
-      sortPick,
-      h("button", { onclick: () => ((ui.libNewFolder = true), again()) }, "New folder"),
-      h("button", { class: "primary", onclick: () => filePick.click() }, "Upload files"),
-      h("button", { onclick: () => folderPick.click(), title: "Upload a whole folder, with the folders inside it" }, "Upload a folder"),
-      filePick,
-      folderPick,
-    ),
-    h(
-      "div",
-      { class: "fstatus" },
-      cur && here ? [h("span", { class: "note small" }, "This folder:"), accessChip(here, { kind: "folder", path: cur })] : h("span", { class: "note small" }, `${lib.stats.documents} file${lib.stats.documents === 1 ? "" : "s"}${lib.stats.private ? `, ${lib.stats.private} private` : ""}`),
-      status,
-      h("span", { class: "grow" }),
-      h("button", { class: "plain small", onclick: () => attempt(() => api("POST", "library/open", { path: cur }), col) }, "Show in Finder"),
-      h("button", { class: "plain small", onclick: () => ((ui.libView = "deleted"), again()) }, `Deleted${lib.deleted.length ? ` (${lib.deleted.length})` : ""}`),
-    ),
-    ui.libraryNote ? h("div", { class: "banner" }, ui.libraryNote) : null,
-    sel.length
-      ? h("div", { class: "selbar" }, h("b", {}, `${sel.length} selected`), h("button", { class: "small", onclick: () => moveTo(sel) }, "Move"), h("button", { class: "small", onclick: () => setAccess(sel) }, "AI access"), h("button", { class: "small danger", onclick: () => remove(sel) }, "Delete"), h("button", { class: "plain small", onclick: () => (ui.libSel.clear(), again()) }, "Clear"))
-      : null,
-    h("div", { class: `fmain ${preview ? "withpreview" : ""}` }, listArea, preview ? previewOf(preview) : null),
-    h("p", { class: "note small" }, "Drag files onto a folder, or onto a folder in the path above, to move them. Drop files or folders from your computer to upload."),
-    h("details", { class: "card trysearch" }, h("summary", {}, h("b", {}, "Check what your agents will find")), h("form", { class: "row", onsubmit: (e) => (e.preventDefault(), search()) }, query, as, h("button", {}, "Search")), results),
-    h("p", { class: "note small" }, `Kept on this computer in ${lib.folder}. Private files are never sent to any AI model. For the rest, only the passages that match what an agent is working on are sent.`),
-  );
-  ui.libraryNote = null;
-  if (ui.libraryQuery) search();
 }
 
 // ---------- the activity log: every operation, by you and by each agent ----------
@@ -5224,481 +3342,9 @@ function gitIntegrationPage(git, act, col, again) {
   ];
 }
 
-// ---------- the marketplace ----------
-// Free, ready-made bots, each built for one job. A bot's instructions are shown
-// in full before it is added; adding saves a copy as the person's own bot.
-async function loadMarket() {
-  const market = await api("GET", "marketplace");
-  state.market = market.bots;
-  state.marketTeams = market.teams ?? [];
-  return market;
-}
-
-const TRUST_WORDS = { talqava: "Made by Talqava", verified: "Verified", community: "Community" };
-
-/** On a marketplace agent's page: whether a newer version exists, what changed, and Update / Keep mine / Undo update. */
-function updateBox(bot, col) {
-  const st = bot.install;
-  if (!st || st.state === "available") return null;
-  const act = (path, note) =>
-    attempt(async () => {
-      const r = await api("POST", `marketplace/${bot.id}/${path}`);
-      await Promise.all([loadMarket(), loadCrew()]);
-      toast(note(r));
-      renderBody();
-    }, col);
-  const changes = (bot.listing.changes ?? []).slice(0, 5);
-  if (st.state === "update" || st.state === "differs")
-    return h(
-      "div",
-      { class: "card updatebox" },
-      h("b", {}, st.state === "update" ? `Version ${bot.listing.version} is available. You have ${st.installed}.` : `Your copy is different from the marketplace version ${bot.listing.version}.`),
-      changes.length ? h("ul", { class: "note small" }, changes.map((c) => h("li", {}, c))) : null,
-      st.edited ? h("p", { class: "note small warnline" }, "You changed your copy. Updating replaces its instructions, powers and limits with the new version's. Its name, look, model and budget stay yours, and you can undo the update.") : h("p", { class: "note small" }, "Its name, look, model and budget stay as you set them. You can undo the update."),
-      h(
-        "div",
-        { class: "row" },
-        h("button", { class: "primary", onclick: () => (!st.edited || confirm(`Replace your changes to the ${bot.name} with version ${bot.listing.version}?\n\nYou can undo this.`)) && act("update", (r) => `The ${bot.name} is now version ${r.version}.`) }, `Update to ${bot.listing.version}`),
-        h("button", { class: "plain", onclick: () => go("bot", bot.id) }, "Keep mine"),
-      ),
-    );
-  return st.canUndo ? h("div", { class: "row" }, h("span", { class: "note small" }, `You have version ${st.installed}.`), h("button", { class: "plain small", onclick: () => act("undo-update", (r) => `The ${bot.name} is back to version ${r.version}.`) }, "Undo update")) : h("div", { class: "note small" }, `You have version ${st.installed ?? bot.listing.version}${st.edited ? ", with your own changes" : ""}.`);
-}
-
-/**
- * Before you install: what adding an agent or a team would do, in plain words, with Add and Cancel. Nothing changes
- * until the owner presses Add. Resolves true when they do.
- */
-async function installPreview(kind, id) {
-  const p = await api("GET", kind === "team" ? `marketplace/teams/${encodeURIComponent(id)}/preview` : `marketplace/${encodeURIComponent(id)}/preview`);
-  const fresh = p.items.filter((i) => i.state === "new");
-  const crew = new Map<any, any>((state.market ?? []).map((b) => [b.id, b]));
-  return new Promise<any>((resolve) => {
-    const done = (yes) => (dialog.close(), dialog.remove(), resolve(yes));
-    const row = (i) =>
-      h(
-        "div",
-        { class: `pvrow ${i.state}` },
-        keycap(crew.get(i.id) ?? { id: i.id, title: i.title, listing: { category: i.department }, character: {} }, 36, ""),
-        h(
-          "div",
-          { class: "grow" },
-          h("div", {}, h("b", {}, i.title), h("span", { class: "note small" }, `, ${i.department}`), i.state === "have" ? h("span", { class: "tag" }, "Already on your team: kept as it is") : null),
-          h("div", { class: "note small" }, `Reports to ${i.reportsTo ? `the ${i.reportsTo}` : "you"}, up to ${i.spendPerTask != null ? money(i.spendPerTask) : "your default limit"} a task`),
-          h("div", { class: "note small" }, `Can use: ${i.powers.map((x) => POWER_NAMES[x] || x).join(", ") || "only the conversation"}. ${i.asksFirst ? "Asks you before changing anything." : "Runs without asking."}`),
-        ),
-      );
-    const dialog = h(
-      "dialog",
-      { class: "needs pvdialog" },
-      h("h2", {}, kind === "team" ? `Add the ${p.name}?` : `Add the ${p.name} to your team?`),
-      h("p", { class: "note" }, `Version ${p.version}, ${TRUST_WORDS[p.trust]}, ${p.licence} licence, free`),
-      h("div", { class: "pvlist" }, p.items.map(row)),
-      h(
-        "p",
-        { class: "pvsum" },
-        fresh.length
-          ? `Adds ${fresh.length} agent${fresh.length === 1 ? "" : "s"}${p.items.length > fresh.length ? `; ${p.items.length - fresh.length} you already have stay as they are` : ""}. If each new agent did one task, it would cost at most ${money(p.newSpendPerTask)}. They only work when you or another agent gives them a task.`
-          : "You already have every agent in it. Adding it puts them in place on your chart; their own settings stay as they are.",
-      ),
-      p.wont.length ? h("div", { class: "willbox wont" }, h("div", { class: "label" }, "It will never"), h("ul", {}, p.wont.map((w) => h("li", {}, w)))) : null,
-      h("div", { class: "row", style: "justify-content: flex-end" }, h("button", { class: "plain", onclick: () => done(false) }, "Cancel"), h("button", { class: "primary", onclick: () => done(true) }, fresh.length > 1 ? `Add ${fresh.length} agents` : "Add to my team")),
-    );
-    dialog.addEventListener("cancel", () => resolve(false));
-    document.body.append(dialog);
-    dialog.showModal();
-  });
-}
-
-async function addFromMarket(bot, where) {
-  await attempt(async () => {
-    if (!(await installPreview("agent", bot.id))) return;
-    await api("POST", `marketplace/${bot.id}/add`);
-    await Promise.all([loadMarket(), loadCrew(), loadOrgs()]);
-    state.selectedBot = bot.id;
-    remember("talqava.bot", bot.id);
-    renderBody();
-  }, where);
-}
-
-/** What a bot may use, and the risky things it cannot, in plain words. */
-function powerWords(bot) {
-  const can = bot.powers.map((p) => POWER_NAMES[p] || p);
-  const risky = { web: "The web", files: "Your files", shell: "Shell commands", api: "API calls", browser: "A browser", schedule: "Schedules" };
-  const cannot = Object.entries(risky).filter(([p]) => !bot.powers.includes(p)).map(([, label]) => label);
-  return { can, cannot };
-}
-
-function marketCard(bot) {
-  const add = bot.added
-    ? h("button", { class: "madd", onclick: (e) => (e.stopPropagation(), go("bot", bot.id)) }, "Edit")
-    : h("button", { class: "madd primary", onclick: (e) => (e.stopPropagation(), addFromMarket(bot, ui.body)) }, "Add");
-  return h(
-    "article",
-    { class: "mcard", style: botStyle(bot), tabindex: "0", onclick: () => go("marketbot", bot.id), onkeydown: (e) => e.key === "Enter" && e.target === e.currentTarget && go("marketbot", bot.id) },
-    h("div", { class: "mhead" }, keycap(bot, 40, "", bot.type), h("div", {}, h("b", {}, bot.name), h("div", { class: "by" }, bot.listing.title.toLowerCase() === bot.name.toLowerCase() ? `by ${bot.listing.by}` : `${bot.listing.title}, by ${bot.listing.by}`))),
-    h("p", { class: "mdesc" }, bot.listing.summary),
-    h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, bot.install?.state === "update" ? `Update ${bot.listing.version} available` : bot.added ? "✓ On your team" : `Free, ${bot.approvals === "ask" ? "asks before changes" : "runs everything"}`), add),
-  );
-}
-
-/** Before a company template or playbook is installed: exactly what it adds. Installing can be undone. */
-async function kitPreview(k) {
-  let p;
-  try {
-    p = await api("GET", `marketplace/kits/${k.id}/preview`);
-  } catch (err) {
-    return toast(err.message);
-  }
-  const dialog = h("dialog", { class: "aidialog" });
-  const close = () => (dialog.close(), dialog.remove());
-  const status = h("p", { class: "note", role: "status" });
-  const add = h("button", { class: "primary" }, "Install");
-  add.addEventListener("click", async () => {
-    add.disabled = true;
-    status.textContent = "Installing…";
-    try {
-      await api("POST", `marketplace/kits/${k.id}/install`);
-      state.market = null;
-      await Promise.all([loadCrew(), loadOrgs()]);
-      close();
-      toast(`${k.name} is installed.`, { label: "Undo", run: async () => (await api("POST", `marketplace/kits/${k.id}/undo`), (state.market = null), await Promise.all([loadCrew(), loadOrgs()]), go("market")) });
-      go(k.kind === "company" ? "team" : "market");
-    } catch (err) {
-      status.textContent = err.message;
-      status.className = "note bad";
-      add.disabled = false;
-    }
-  });
-  const few = (list, n = 8) => (list.length > n ? `${list.slice(0, n).join(", ")} and ${list.length - n} more` : list.join(", "));
-  fill(
-    dialog,
-    h("h3", {}, `${k.icon} ${k.name}`),
-    h("p", { class: "note" }, k.summary),
-    h("div", { class: "label" }, "What installing it does"),
-    h(
-      "ul",
-      {},
-      k.kind === "company" ? h("li", {}, p.positions.length ? `Adds ${p.positions.length} position${p.positions.length === 1 ? "" : "s"} to your chart: ${few(p.positions)}. Nothing you have is removed or moved.` : "Adds no positions: your chart already has them all.") : null,
-      p.packs.length ? h("li", {}, `Adds page packs to your Workspace: ${p.packs.map((x) => `${x.name} (${x.already ? "you already have it" : `${x.pages} pages`})`).join(", ")}.`) : null,
-      p.page ? h("li", {}, `Adds the page “${p.page}” to your Workspace: the procedure your agents follow.`) : null,
-      p.routines.length ? h("li", {}, `Adds ${p.routines.length} automation${p.routines.length === 1 ? "" : "s"}, paused: ${p.routines.map((r) => `${r.name} (${r.owner ? `the ${r.owner}` : `the lead of ${r.group}`})`).join(", ")}. An automation costs money each time it runs, so you switch each one on under Automations.`) : null,
-      p.run ? h("li", {}, p.run.owner ? `Run it now gives the work to the ${p.run.owner}, who sends you a plan to approve first.` : `Run it now needs a ${p.run.groups[0]} group with a lead on your chart. Add one, or install a company template, before running it.`) : null,
-      h("li", {}, `Nothing is spent by installing. Undo takes it all back: ${k.kind === "company" ? "your chart as it was, " : ""}its pages to Deleted, its automations removed.`),
-    ),
-    status,
-    h("div", { class: "row" }, add, h("button", { class: "plain", onclick: close }, "Cancel")),
-  );
-  document.body.append(dialog);
-  dialog.showModal();
-}
-
-/** Before a page pack is added: its pages, who will see them, which start protected. Adding can be undone. */
-function packPreview(k) {
-  const dialog = h("dialog", { class: "aidialog" });
-  const close = () => (dialog.close(), dialog.remove());
-  const status = h("p", { class: "note", role: "status" });
-  const add = h("button", { class: "primary" }, "Add these pages");
-  add.addEventListener("click", async () => {
-    add.disabled = true;
-    try {
-      const top = await api("POST", `marketplace/packs/${encodeURIComponent(k.id)}/add`);
-      state.market = null;
-      close();
-      toast(`${k.name} was added to your Workspace.`, { label: "Undo", run: async () => (await api("DELETE", `workspace/pages/${top.id}`), (state.market = null), state.view === "workspace" ? workspaceView() : state.view === "market" ? marketView() : null) });
-      openPage(top.id);
-    } catch (err) {
-      status.textContent = err.message;
-      status.className = "note bad";
-      add.disabled = false;
-    }
-  });
-  fill(
-    dialog,
-    h("h3", {}, `${k.icon} ${k.name}`),
-    h("p", { class: "note" }, k.summary),
-    h("div", { class: "label" }, "What adding it does"),
-    h("ul", {}, h("li", {}, `Adds one page called “${k.name}” to your Workspace, with these ${k.pages.length} pages inside it:`), h("ul", {}, k.pages.map((x) => h("li", {}, `${x.icon} ${x.title}`, x.protected ? h("span", { class: "tag" }, "protected") : null))), h("li", {}, `They are shared with ${k.sharedWith}. You can change who sees each page afterwards.`), k.pages.some((x) => x.protected) ? h("li", {}, "Protected pages are never changed by agents directly: they can only suggest a change for you to accept.") : null, h("li", {}, "Nothing you already have is changed. To undo, press Undo, or delete the page; it stays in Deleted for 30 days.")),
-    status,
-    h("div", { class: "row" }, add, h("button", { class: "plain", onclick: close }, "Cancel")),
-  );
-  document.body.append(dialog);
-  dialog.showModal();
-}
-
-/** The jobs nearly every small business has: the short list Add someone opens on. Everything else is found by searching. */
-const STARTER_JOBS = ["executive-assistant", "bookkeeper", "head-of-marketing", "head-of-sales", "support-replier", "head-of-operations", "head-of-research", "content-writer", "scheduling-coordinator", "procurement-manager", "head-of-people", "it-administrator"];
-
-/**
- * Add someone: one kind of thing (an agent), a short list of jobs, and a search for the rest. Adding puts the agent
- * on the team, so it shows under Team straight away. The full marketplace is set aside under Settings › Labs.
- */
-async function marketView() {
-  if (lab("templates")) return marketFullView();
-  ui.body.className = "body";
-  ui.log = null;
-  const col = h("div", { class: "col page simplepage wide" });
-  fill(ui.body, h("main", { class: "center" }, col));
-  const [market] = await Promise.all([attempt(loadMarket, col), state.orgs ? null : loadOrgs().catch(() => {})]);
-  if (!market || state.view !== "market") return;
-  const onTeam = (b) => activeOrg().members.some((m) => m.bot === b.id);
-  const code = lab("git") || (state.config?.projects ?? []).length > 0;
-  const bots = market.bots.filter((b) => code || b.listing.category !== "Engineering" || onTeam(b));
-  const byId = new Map<any, any>(bots.map((b) => [b.id, b]));
-  const search = h("input", { type: "search", placeholder: "Find another job, such as lawyer, fundraising or developer", "aria-label": "Find a job", value: ui.marketSearch || "" });
-  const grid = h("div", { class: "persongrid" });
-  const more = h("div", { class: "addmore" });
-  const add = (b, button) =>
-    attempt(async () => {
-      if (!(await installPreview("agent", b.id))) return;
-      button.disabled = true;
-      // Onto the team, in the group for its kind of work: it then shows under Team and can be given a task.
-      await api("POST", `orgs/${activeOrg().id}/accept`, { bot: b.id, group: b.listing.category });
-      await Promise.all([loadMarket(), loadCrew(), loadOrgs()]);
-      toast(`${b.listing.title || b.name} is on your team.`);
-      if (state.view === "market") marketView();
-    }, col);
-  const card = (b) => {
-    const mine = onTeam(b);
-    const button = mine ? h("button", { class: "small", disabled: true }, "✓ On your team") : h("button", { class: "small" }, "Add");
-    if (!mine) button.addEventListener("click", () => add(b, button));
-    return h(
-      "article",
-      { class: "card personcard" },
-      h("button", { class: "plain personhead", onclick: () => go("marketbot", b.id), title: "Read what this agent does, what it may do and its instructions" }, keycap(b, 44, "", b.type), h("span", { class: "personname" }, h("b", {}, b.listing.title || b.name), h("span", { class: "persondept" }, b.listing.category))),
-      h("p", { class: "note small personnow" }, b.listing.summary),
-      h("div", { class: "row personend" }, h("span", { class: "grow note small" }, b.install?.state === "update" ? "A newer version is ready" : mine ? "" : "Free, asks before it changes anything"), button),
-    );
-  };
-  const draw = () => {
-    const needle = search.value.trim().toLowerCase();
-    const all = Boolean(ui.marketAll);
-    const list = needle
-      ? bots.filter((b) => needle.split(/\s+/).every((w) => `${b.name} ${b.listing.title} ${b.listing.summary} ${b.listing.category} ${(b.listing.will ?? []).join(" ")}`.toLowerCase().includes(w)))
-      : all
-        ? bots.slice().sort((x, y) => x.listing.category.localeCompare(y.listing.category) || x.name.localeCompare(y.name))
-        : STARTER_JOBS.map((id) => byId.get(id)).filter(Boolean);
-    fill(grid, list.length ? list.map(card) : h("p", { class: "note" }, "No job matches that. Try other words, or make an agent of your own below."));
-    fill(
-      more,
-      needle ? null : h("button", { class: "plain link small", onclick: () => ((ui.marketAll = !all), draw()) }, all ? "Show the short list" : `Show all ${bots.length}`),
-      h("span", { class: "note small" }, needle || all ? "" : " · "),
-      h("button", { class: "plain link small", onclick: () => go("bot", "new") }, "Make an agent of your own"),
-    );
-  };
-  search.addEventListener("input", () => ((ui.marketSearch = search.value), draw()));
-  fill(
-    col,
-    h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, "Add someone"), h("p", { class: "lead" }, "Pick a job. Each agent says what it does before you add it, and asks before it changes anything.")), h("button", { onclick: () => go("people") }, "Back to your team")),
-    market.updates ? h("div", { class: "banner" }, `${market.updates} agent${market.updates === 1 ? "" : "s"} on your team ${market.updates === 1 ? "has" : "have"} a newer version. Open ${market.updates === 1 ? "it" : "one"} to see what changed and update.`) : null,
-    market.problems?.length ? h("div", { class: "banner error small" }, market.problems.map((x) => h("div", {}, x))) : null,
-    search,
-    grid,
-    more,
-  );
-  draw();
-}
-
-async function marketFullView() {
-  ui.body.className = "body";
-  ui.log = null;
-  const col = h("div", { class: "market" });
-  fill(ui.body, h("main", { class: "center" }, col));
-  const market = await attempt(loadMarket, col);
-  if (!market || state.view !== "market") return;
-  const bots = market.bots;
-  const categories = [...new Set<any>(bots.map((b) => b.listing.category))].sort();
-  const search = h("input", { type: "search", placeholder: "Search by agent name or what you need done", "aria-label": "Search agents", value: ui.marketSearch || "" });
-  const pills = h("div", { class: "pills", role: "group", "aria-label": "Categories" });
-  const results = h("div", { class: "msections" });
-  const draw = () => {
-    const cat = ui.marketCat || "";
-    const needle = search.value.trim().toLowerCase();
-    fill(
-      pills,
-      [["", "All"], ...categories.map((c) => [c, c]), ["+mine", "On my team"]].map(([id, label]) =>
-        h("button", { class: `mpill ${cat === id ? "on" : ""}`, "aria-pressed": String(cat === id), onclick: () => ((ui.marketCat = id), draw()) }, label),
-      ),
-    );
-    const match = (b) =>
-      (!needle || `${b.name} ${b.listing.summary} ${b.listing.category} ${b.listing.will.join(" ")}`.toLowerCase().includes(needle)) &&
-      (!cat || (cat === "+mine" ? b.added : b.listing.category === cat));
-    const shown = bots.filter(match);
-    const section = (title, list) => (list.length ? h("section", {}, h("h2", {}, title), h("div", { class: "mgrid" }, list.map(marketCard))) : null);
-    const featured = !cat && !needle ? bots.filter((b) => b.listing.featured) : [];
-    const byBot = new Map<any, any>(bots.map((b) => [b.id, b]));
-    const teams = (market.teams ?? []).filter((t) => (!cat || t.department === cat) && (!needle || `${t.name} ${t.summary}`.toLowerCase().includes(needle)) && cat !== "+mine");
-    const teamCard = (t) => {
-      const list = t.bots.map((id) => byBot.get(id)).filter(Boolean);
-      const have = list.filter((b) => b.added).length;
-      const add = h("button", { class: have === list.length ? "madd" : "madd primary", disabled: have === list.length }, have === list.length ? "✓ On your chart" : have ? `Add the other ${list.length - have}` : `Add all ${list.length}`);
-      add.addEventListener("click", () =>
-        attempt(async () => {
-          if (!(await installPreview("team", t.id))) return;
-          add.disabled = true;
-          await api("POST", `marketplace/teams/${t.id}/add`);
-          await Promise.all([loadCrew(), loadOrgs()]);
-          go("team");
-        }, ui.body),
-      );
-      return h(
-        "article",
-        { class: "mcard tcard" },
-        h("div", { class: "mhead" }, h("div", {}, h("b", {}, t.name), h("div", { class: "by" }, `${list.length} agents, lead: ${list[0]?.listing.title ?? ""}`))),
-        h("div", { class: "tbots" }, list.map((b) => h("button", { class: "plain", title: `${b.name}: ${b.listing.title}`, "aria-label": b.name, style: botStyle(b), onclick: () => go("marketbot", b.id) }, keycap(b, 36, "", b.type)))),
-        h("p", { class: "mdesc" }, t.summary),
-        h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, "Free, added with their reporting lines"), add),
-      );
-    };
-    // Page packs: ready-made workspace pages. Preview first; adding can be undone.
-    const packs = (market.packs ?? []).filter((k) => cat !== "+mine" && (!cat || k.group === cat) && (!needle || `${k.name} ${k.summary} ${k.pages.map((x) => x.title).join(" ")}`.toLowerCase().includes(needle)));
-    const packCard = (k) => {
-      const add = h("button", { class: k.added ? "madd" : "madd primary" }, k.added ? "Open" : "Preview and add");
-      add.addEventListener("click", () => (k.added ? openPage(k.added) : packPreview(k)));
-      return h(
-        "article",
-        { class: "mcard tcard" },
-        h("div", { class: "mhead" }, h("span", { class: "packicon", "aria-hidden": "true" }, k.icon), h("div", {}, h("b", {}, k.name), h("div", { class: "by" }, `${k.pages.length} pages, for ${k.group}`))),
-        h("p", { class: "mdesc" }, k.summary),
-        h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.added ? "✓ In your workspace" : "Free, can be undone"), add),
-      );
-    };
-    // Company templates and playbooks: several things set up at once, previewed first, undone in one step.
-    const kits = (market.kits ?? []).filter((k) => !cat && (!needle || `${k.name} ${k.summary}`.toLowerCase().includes(needle)));
-    const kitCard = (k) => {
-      const main = h("button", { class: k.installed ? "madd" : "madd primary" }, k.installed ? (k.canRun ? "Run it now" : "✓ Installed") : "Preview and install");
-      main.disabled = k.installed && !k.canRun;
-      main.addEventListener("click", () =>
-        k.installed
-          ? attempt(async () => {
-              const r = await api("POST", `marketplace/kits/${k.id}/run`);
-              toast(`Given to the ${r.owner}. Its plan will come to you for approval.`);
-              openTask(r.task);
-            }, ui.body)
-          : kitPreview(k),
-      );
-      const undo = k.installed
-        ? h("button", { class: "plain small", onclick: () => confirm(`Undo “${k.name}”?\n\n${k.kind === "company" ? "Your chart goes back to how it was before it was installed. " : ""}Its pages go to Deleted (kept 30 days) and its automations are removed.`) && attempt(async () => (await api("POST", `marketplace/kits/${k.id}/undo`), (state.market = null), await Promise.all([loadCrew(), loadOrgs()]), marketView()), ui.body) }, "Undo")
-        : null;
-      return h(
-        "article",
-        { class: "mcard tcard" },
-        h("div", { class: "mhead" }, h("span", { class: "packicon", "aria-hidden": "true" }, k.icon), h("div", {}, h("b", {}, k.name), h("div", { class: "by" }, k.kind === "company" ? "Company template" : "Playbook"))),
-        h("p", { class: "mdesc" }, k.summary),
-        h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.installed ? "✓ Installed" : "Free, can be undone"), undo, main),
-      );
-    };
-    const kitSection = (kind, title, note) => ((list) => (list.length ? h("section", {}, h("h2", {}, title), h("p", { class: "note", style: "margin: -6px 0 12px" }, note), h("div", { class: "mgrid wide" }, list.map(kitCard))) : null))(kits.filter((k) => k.kind === kind));
-    fill(
-      results,
-      !lab("templates") ? null : kitSection("company", "Company templates", "A running start for your kind of business: the positions on your chart, the pages your agents follow, and automations, set up together."),
-      market.officeTemplates?.length && !cat && (!needle || market.officeTemplates.some((t) => `${t.name} ${t.summary}`.toLowerCase().includes(needle)))
-        ? h("section", {}, h("h2", {}, "Office templates"), h("p", { class: "note", style: "margin: -6px 0 12px" }, "Ready-made documents and sheets: a proposal, a quote, a budget, a cash forecast."), h("div", { class: "mgrid wide" }, market.officeTemplates.filter((t) => !needle || `${t.name} ${t.summary}`.toLowerCase().includes(needle)).map(officeTemplateCard)))
-        : null,
-      !lab("templates") ? null : kitSection("playbook", "Playbooks", "One known process, ready to run: its procedure as a page, an automation for the group that owns it, and Run it now."),
-      featured.length
-        ? h(
-            "section",
-            {},
-            h("h2", {}, "Featured"),
-            h(
-              "div",
-              { class: "mfeatured" },
-              featured.map((b) =>
-                h("button", { class: "mfeat", style: botStyle(b), onclick: () => go("marketbot", b.id) }, keycap(b, 64, "", b.type), h("b", {}, b.name), h("span", { class: "by" }, `by ${b.listing.by}`)),
-              ),
-            ),
-          )
-        : null,
-      teams.length ? h("section", {}, h("h2", {}, "Teams"), h("p", { class: "note", style: "margin: -6px 0 12px" }, "A lead and the agents that report to it, added to your organization together."), h("div", { class: "mgrid wide" }, teams.map(teamCard))) : null,
-      packs.length ? h("section", {}, h("h2", {}, "Page packs"), h("p", { class: "note", style: "margin: -6px 0 12px" }, "Ready-made pages for your Workspace: procedures, a price list, handbooks. Agents follow them; you edit them to match how you work."), h("div", { class: "mgrid wide" }, packs.map(packCard))) : null,
-      cat || needle ? section(cat === "+mine" ? "On my team" : cat || "Results", shown) : categories.map((c) => section(c, shown.filter((b) => b.listing.category === c))),
-      shown.length ? null : h("p", { class: "note" }, cat === "+mine" ? "You have not added a marketplace agent yet." : "No agent matches that. Try other words, or create your own agent from the Agents page."),
-    );
-  };
-  search.addEventListener("input", () => ((ui.marketSearch = search.value), draw()));
-  col.append(
-    h("h1", {}, "Marketplace"),
-    h("p", { class: "lead" }, "Company templates, playbooks, page packs, ready-made teams and agents for every department. Read exactly what each one does before you add it to your organization."),
-    ...(market.updates ? [h("div", { class: "banner" }, `${market.updates} agent${market.updates === 1 ? "" : "s"} on your team ${market.updates === 1 ? "has" : "have"} a newer version. Open ${market.updates === 1 ? "it" : "one"} to see what changed and update, or keep yours.`, " ", h("button", { class: "plain link", onclick: () => ((ui.marketCat = "+mine"), marketView()) }, "Show them"))] : []),
-    pills,
-    search,
-    ...(market.problems?.length ? [h("div", { class: "banner error small" }, market.problems.map((p) => h("div", {}, p)))] : []),
-    results,
-  );
-  draw();
-}
-
-async function marketBotView() {
-  ui.body.className = "body";
-  ui.log = null;
-  const col = h("div", { class: "market" });
-  fill(ui.body, h("main", { class: "center" }, col));
-  const id = state.marketId;
-  const market = await attempt(loadMarket, col);
-  if (!market || state.view !== "marketbot" || state.marketId !== id) return;
-  const bot = market.bots.find((b) => b.id === id);
-  if (!bot) return go("market");
-  const { can, cannot } = powerWords(bot);
-  const budget = [bot.budget?.steps && `${bot.budget.steps} steps`, bot.budget?.spend != null && money(bot.budget.spend)].filter(Boolean).join(" or ");
-  const copy = h("button", {}, "Copy");
-  copy.addEventListener("click", () =>
-    attempt(async () => {
-      await navigator.clipboard.writeText(bot.instructions);
-      copy.textContent = "Copied";
-      setTimeout(() => (copy.textContent = "Copy"), 2000);
-    }, col),
-  );
-  const fact = (label, value) => h("div", { class: "fact" }, h("b", {}, label), h("span", {}, value));
-  const list = (title, items, cls) => (items.length ? h("div", { class: `willbox ${cls}` }, h("div", { class: "label" }, title), h("ul", {}, items.map((item) => h("li", {}, item)))) : null);
-  col.append(
-    h("button", { class: "plain back", onclick: () => go("market") }, "← Back to Add someone"),
-    h(
-      "section",
-      { class: "mtop", style: botStyle(bot) },
-      h(
-        "div",
-        { class: "grow" },
-        keycap(bot, 88, "", bot.type),
-        h("h1", {}, bot.name),
-        h("div", { class: "by" }, `${bot.listing.title}, ${bot.listing.category}, by ${bot.listing.by}${bot.listing.reportsTo && market.bots.find((b) => b.id === bot.listing.reportsTo) ? `, reports to the ${market.bots.find((b) => b.id === bot.listing.reportsTo).listing.title}` : ""}`),
-        h("div", { class: "by" }, `Version ${bot.listing.version}, ${TRUST_WORDS[bot.listing.trust] ?? "Community"}, ${bot.listing.licence} licence`),
-        updateBox(bot, col),
-        h("p", { class: "lead" }, bot.listing.summary),
-        h(
-          "div",
-          { class: "row" },
-          bot.added
-            ? [h("span", { class: "mpill on" }, "✓ On your team"), h("button", { class: "primary", onclick: () => chatWith(bot, col) }, `Chat with ${bot.name}`), h("button", { onclick: () => go("bot", bot.id) }, "Edit your copy"), h("button", { onclick: () => ((state.selectedBot = bot.id), remember("talqava.bot", bot.id), go("home")) }, `Assign a task to the ${bot.name}`)]
-            : h("button", { class: "primary big", onclick: () => addFromMarket(bot, col) }, "Add to my team, Free"),
-        ),
-      ),
-      h(
-        "aside",
-        { class: "facts", "aria-label": "At a glance" },
-        fact("Price", "Free"),
-        fact("Can use", can.join(", ") || "Nothing but the conversation"),
-        fact("Cannot use", cannot.join(", ") || "—"),
-        fact("Asks first", bot.approvals === "ask" ? "Before any change, command or API write" : "No: runs everything"),
-        fact("Model", bot.model || "Your default model"),
-        fact("Limit per job", budget || "Your default limits"),
-      ),
-    ),
-    h(
-      "section",
-      { class: "minstr" },
-      h("div", { class: "row" }, h("h2", { class: "grow" }, "Instructions"), h("span", { class: "mono small muted" }, "Shown in full, nothing hidden"), copy),
-      h("div", { class: "instructions" }, bot.instructions.split(/\n+/).filter((para) => para.trim()).map((para) => h("p", {}, para.trim()))),
-      h("div", { class: "willrow" }, list("✓ Will do", bot.listing.will, "will"), list("✕ Will not do", bot.listing.wont, "wont")),
-      governanceBox(bot),
-      h("p", { class: "note" }, bot.added ? "This agent is on your team. Your copy is yours to edit, and it never changes unless you change it." : "After you add an agent, these instructions are yours to edit. Your copy never changes unless you change it."),
-    ),
-  );
-}
-
 // ---------- one quest ----------
 /** A plan an agent wrote before starting: waiting for the owner, being revised, or approved. */
-function planCard(q, after = null) {
+export function planCard(q, after = null) {
   const p = q?.plan;
   if (!p) return null;
   const steps = p.steps?.length ? h("ol", { class: "plansteps" }, p.steps.map((st) => h("li", {}, st.what, h("span", { class: "note small" }, `, ${/^(you|me|myself)$/i.test(st.who) ? q.bot.name : st.who}`)))) : null;
@@ -5728,7 +3374,7 @@ function planCard(q, after = null) {
 }
 
 /** What a stopped run left for whoever carries on: why, what it did and changed, and where to pick up. */
-function handoverCard(q) {
+export function handoverCard(q) {
   return q?.handover && !isLive(q) && q.status !== "done"
       ? h(
           "details",
@@ -6045,7 +3691,7 @@ function checkBlock(q) {
 }
 
 /** Why a task exists, from the top: the mission, the group's goal, the owner's task, and each hand-off down to this one. */
-function whyChain(q) {
+export function whyChain(q) {
   const steps = q.why ?? [];
   if (steps.length <= 1) return null;
   return h(
@@ -6116,7 +3762,7 @@ function renderQuestRight(q) {
 }
 
 // ---------- the receipt: what was done, what was not, and what each agent cost ----------
-const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+export const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const KINDS = { task: "Your task", handoff: "Handed on", question: "Question", decision: "Decision" };
 const STATUS_WORDS = { done: "Finished", failed: "Failed", budget: "Out of budget", stopped: "Stopped", running: "Working", waiting: "Waiting" };
 
@@ -6547,7 +4193,7 @@ function conversationPane({ tools = false } = {}) {
  * Beside the chat: what is waiting on the owner, what is being worked on, and what got done today. The same items
  * as the Inbox, in three short lists, so the owner never has to leave the conversation to see where things stand.
  */
-function renderOverview() {
+export function renderOverview() {
   if (!ui.over?.isConnected) return;
   let mail: any[] = [];
   try {
@@ -7108,7 +4754,7 @@ async function deleteChat() {
   });
 }
 
-function connect(id) {
+export function connect(id) {
   state.source?.close();
   state.source = new EventSource(`/api/conversations/${id}/events`);
   state.source.onmessage = (e) => {
@@ -7125,7 +4771,7 @@ const chatBotOf = (id = state.convId) => {
 const speaker = () => (state.view === "quest" ? (state.quests.find((q) => q.id === state.convId)?.bot.name ?? "the agent") : (chatBotOf()?.name ?? state.config.agentName));
 
 /** Opens a chat with one bot, in its role. */
-async function chatWith(bot, where?) {
+export async function chatWith(bot, where?) {
   await attempt(async () => {
     const conv = await api("POST", "conversations", { bot: bot.id, ...(state.space ? { space: state.space } : {}) });
     await refreshList();
@@ -7134,7 +4780,7 @@ async function chatWith(bot, where?) {
 }
 
 // ---------- pages ----------
-function page(title, intro, ...children) {
+export function page(title, intro, ...children) {
   ui.body.className = "body two";
   ui.log = null;
   const col = h("div", { class: "col page" }, h("h1", {}, title), h("p", { class: "lead" }, intro), ...children);
@@ -7144,688 +4790,8 @@ function page(title, intro, ...children) {
 }
 
 /** The two parts of Knowledge, to switch between at the top of each. */
-const knowledgeParts = (on) =>
+export const knowledgeParts = (on) =>
   h("div", { class: "segmented knowparts", role: "tablist", "aria-label": "Parts of Knowledge" }, [["memory", "Memory", "What is remembered"], ["skills", "Skills", "How things are done"]].map(([view, label, tip]) => h("button", { role: "tab", class: on === view ? "on" : "", "aria-selected": String(on === view), title: tip, onclick: () => on !== view && go(view) }, label)));
-
-// ---------- memory ----------
-/** Everything remembered, one space at a time: add, edit, move and forget entries, and manage the spaces. */
-async function memoryView() {
-  if (ui.memSpace === undefined || !["", ...state.spaces.map((s) => s.id)].includes(ui.memSpace)) ui.memSpace = state.space;
-  const at = ui.memSpace;
-  const name = spaceName(at);
-  const again = () => memoryView();
-  const col = page(
-    "Knowledge",
-    `What ${state.config.agentName} remembers between chats. It adds to this on its own, and tells you in the chat when it does. General memory goes into every chat; a project's memory goes only into that project's chats.`,
-    knowledgeParts("memory"),
-  );
-  const entries = await attempt(() => api("GET", "memory"), col);
-  if (!entries || state.view !== "memory") return;
-  const count = (id) => entries.filter((m) => (m.space || "") === id).length;
-
-  // ----- which space -----
-  const newName = h("input", { placeholder: "Name, e.g. a client or a piece of work", maxlength: 40, "aria-label": "Name of the new project" });
-  const newForm = h(
-    "form",
-    {
-      class: "row spaceadd",
-      hidden: true,
-      onsubmit: (e) => {
-        e.preventDefault();
-        attempt(async () => {
-          const made = await api("POST", "spaces", { name: newName.value });
-          await loadSpaces();
-          ui.memSpace = made.id;
-          again();
-        }, col);
-      },
-    },
-    newName,
-    h("button", { class: "primary" }, "Add project"),
-  );
-  col.append(
-    h(
-      "div",
-      { class: "spacetabs", role: "tablist", "aria-label": "Projects" },
-      [{ id: "", name: "General" }, ...state.spaces].map((sp) =>
-        h("button", { role: "tab", class: sp.id === at ? "on" : "", "aria-selected": String(sp.id === at), onclick: () => ((ui.memSpace = sp.id), again()) }, sp.name, h("span", { class: "count" }, String(count(sp.id)))),
-      ),
-      h("button", { class: "plain", onclick: () => ((newForm.hidden = !newForm.hidden), newName.focus()) }, "＋ New project"),
-    ),
-    newForm,
-  );
-  if (at) {
-    const rename = h("input", { value: name, maxlength: 40, "aria-label": "Project name" });
-    const renameForm = h(
-      "form",
-      {
-        class: "row spaceadd",
-        hidden: true,
-        onsubmit: (e) => {
-          e.preventDefault();
-          attempt(async () => {
-            await api("PATCH", `spaces/${at}`, { name: rename.value });
-            await loadSpaces();
-            again();
-          }, col);
-        },
-      },
-      rename,
-      h("button", { class: "primary" }, "Save name"),
-    );
-    col.append(
-      h(
-        "div",
-        { class: "row" },
-        h("span", { class: "note grow" }, `Used only in chats in ${name}, together with General memory.`),
-        h("button", { class: "plain", onclick: () => ((renameForm.hidden = !renameForm.hidden), rename.focus()) }, "Rename"),
-        h(
-          "button",
-          {
-            class: "plain danger",
-            onclick: () =>
-              confirm(`Delete the project “${name}”? Its ${count(at)} ${count(at) === 1 ? "memory is" : "memories are"} deleted for good, and its chats move to General.`) &&
-              attempt(async () => {
-                await api("DELETE", `spaces/${at}`);
-                await Promise.all([loadSpaces(), refreshList()]);
-                ui.memSpace = "";
-                again();
-              }, col),
-          },
-          "Delete project",
-        ),
-      ),
-      renameForm,
-    );
-  } else {
-    col.append(h("p", { class: "note" }, state.spaces.length ? "Carried into every chat, in every project." : "Carried into every chat. Add a project to keep one client's or piece of work's memory and chats apart."));
-  }
-
-  // ----- add -----
-  const input = h("textarea", { rows: 2, placeholder: at ? `Something to remember about ${name}` : "Something to remember, e.g. “I write mystery novels under a pen name.”" });
-  col.append(
-    h(
-      "form",
-      {
-        class: "form",
-        onsubmit: (e) => {
-          e.preventDefault();
-          attempt(async () => {
-            await api("POST", "memory", { text: input.value, space: at || undefined });
-            again();
-          }, col);
-        },
-      },
-      input,
-      h("div", {}, h("button", { class: "primary" }, at ? `Remember this in ${name}` : "Remember this")),
-    ),
-  );
-
-  // ----- the entries -----
-  const mine = entries.filter((m) => (m.space || "") === at).reverse(); // newest first
-  const list = h("div");
-  const filter = h("input", { type: "search", placeholder: `Find in ${name}'s memory`, "aria-label": "Find in memory", hidden: mine.length < 8 });
-  const draw = () => {
-    const needle = filter.value.trim().toLowerCase();
-    const shown = needle ? mine.filter((m) => m.text.toLowerCase().includes(needle)) : mine;
-    fill(list, shown.length ? shown.map(card) : h("p", { class: "note" }, mine.length ? "Nothing matches." : at ? `Nothing remembered in ${name} yet.` : "Nothing remembered yet."));
-  };
-  const card = (m) => {
-    const text = h("div", { class: "grow" }, h("div", { class: "mtext" }, m.text), h("div", { class: "note" }, m.updatedAt ? `${when(m.createdAt)}, edited ${when(m.updatedAt)}` : when(m.createdAt)));
-    const move = h(
-      "select",
-      { class: "modelpick", "aria-label": "Move to another project", title: "Move to another project", hidden: !state.spaces.length },
-      h("option", { value: at, selected: true }, "Move to…"),
-      [{ id: "", name: "General" }, ...state.spaces].filter((sp) => sp.id !== at).map((sp) => h("option", { value: sp.id }, sp.name)),
-    );
-    move.addEventListener("change", () => attempt(async () => (await api("PATCH", `memory/${m.id}`, { space: move.value || null }), again()), col));
-    const row = h(
-      "div",
-      { class: "row" },
-      text,
-      h("button", { class: "plain", onclick: () => edit() }, "Edit"),
-      move,
-      h("button", { class: "plain danger", onclick: () => attempt(async () => (await api("DELETE", `memory/${m.id}`), again()), col) }, "Forget"),
-    );
-    const node = h("div", { class: "card" }, row);
-    const edit = () => {
-      const box = h("textarea", { rows: 3 });
-      box.value = m.text;
-      fill(
-        node,
-        h(
-          "form",
-          { class: "form", onsubmit: (e) => (e.preventDefault(), attempt(async () => (await api("PATCH", `memory/${m.id}`, { text: box.value }), again()), col)) },
-          box,
-          h("div", { class: "row" }, h("button", { class: "primary" }, "Save"), h("button", { type: "button", onclick: () => fill(node, row) }, "Cancel")),
-        ),
-      );
-      box.focus();
-    };
-    return node;
-  };
-  filter.addEventListener("input", draw);
-  col.append(filter, list);
-  draw();
-}
-
-// ---------- skills ----------
-/** Writes a new skill, or changes one: its name, when it is for, and its steps. */
-function skillDialog(existing = null) {
-  const name = h("input", { value: existing?.name ?? "", placeholder: "e.g. monthly-invoice-check", maxlength: 60, "aria-label": "Name" });
-  const description = h("input", { value: existing?.description ?? "", placeholder: "When to use it, in one line", maxlength: 300, "aria-label": "When it is for" });
-  const content = h("textarea", { rows: 12, placeholder: "The steps, in order, as you would explain them to a new colleague.", "aria-label": "Steps" }, existing?.content ?? "");
-  const status = h("p", { class: "note", role: "status" });
-  const dialog = h("dialog", { class: "aidialog" });
-  const close = () => (dialog.close(), dialog.remove());
-  fill(
-    dialog,
-    h(
-      "form",
-      {
-        class: "form",
-        onsubmit: async (e) => {
-          e.preventDefault();
-          try {
-            await api("PUT", `skills/${encodeURIComponent(existing?.name ?? "")}`, { name: name.value, description: description.value, content: content.value });
-            close();
-            toast(existing ? "Skill saved." : "Skill added. Agents can follow it from now on.");
-            skillsView();
-          } catch (err) {
-            status.textContent = err.message;
-            status.className = "note bad";
-          }
-        },
-      },
-      h("h3", {}, existing ? `Change “${existing.name}”` : "New skill"),
-      h("label", {}, "Name", name),
-      h("label", {}, "When it is for", description),
-      h("label", {}, "Steps", content),
-      status,
-      h("div", { class: "row" }, h("button", { class: "primary" }, "Save"), h("button", { type: "button", class: "plain", onclick: close }, "Cancel")),
-    ),
-  );
-  document.body.append(dialog);
-  dialog.showModal();
-}
-
-async function skillsView() {
-  const col = page("Knowledge", `Procedures ${state.config.agentName} follows: written down by an agent after working out how to do something, or by you.`, knowledgeParts("skills"));
-  const skills = await attempt(() => api("GET", "skills"), col);
-  if (!skills) return;
-  col.append(h("div", { class: "row" }, h("button", { class: "primary", onclick: () => skillDialog() }, "+ New skill")));
-  if (!skills.length) col.append(h("p", { class: "note" }, "No skills yet. Write one with + New skill, or ask an agent to “save that as a skill” after a task you'll want again."));
-  for (const s of skills) {
-    col.append(
-      h(
-        "details",
-        { class: "tool" },
-        h("summary", {}, h("span", { class: "name" }, s.name), h("span", { class: "what" }, s.description)),
-        h(
-          "div",
-          { class: "body" },
-          h("pre", {}, s.content),
-          h("button", { onclick: () => skillDialog(s) }, "Change"),
-          " ",
-          h("button", { class: "danger", onclick: () => confirm(`Delete the skill “${s.name}”?`) && attempt(async () => (await api("DELETE", `skills/${encodeURIComponent(s.name)}`), skillsView()), col) }, "Delete"),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------- schedules ----------
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-/**
- * A plain way to say when something runs: every day, weekday, week, month, every few minutes or
- * hours, or once. It writes the schedule the app understands; "Custom" takes one typed by hand.
- */
-function whenPicker(initial = "0 9 * * 1-5") {
-  const kind = h("select", { "aria-label": "How often" }, [
-    ["daily", "Every day"],
-    ["weekdays", "Every weekday (Monday to Friday)"],
-    ["weekly", "Every week"],
-    ["monthly", "Every month"],
-    ["hours", "Every few hours"],
-    ["minutes", "Every few minutes"],
-    ["once", "Once"],
-    ["custom", "Custom (advanced)"],
-  ].map(([v, l]) => h("option", { value: v }, l)));
-  const time = h("input", { type: "time", value: "09:00", "aria-label": "Time" });
-  // Monday first, as a working week reads.
-  const day = h("select", { "aria-label": "Day of the week" }, [1, 2, 3, 4, 5, 6, 0].map((i) => h("option", { value: i }, WEEKDAYS[i])));
-  const nth = (n) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
-  // Days 1 to 28, which every month has.
-  const date = h("select", { "aria-label": "Day of the month" }, Array.from({ length: 28 }, (_, i) => h("option", { value: i + 1 }, nth(i + 1))));
-  const count = h("input", { type: "number", min: 1, max: 59, value: 2, "aria-label": "How many", style: "width: 80px" });
-  const once = h("input", { type: "datetime-local", "aria-label": "Date and time" });
-  const custom = h("input", { placeholder: "e.g. every 30m, at 2027-01-15T09:00, or 0 9 * * 1-5", "aria-label": "Custom schedule", class: "mono" });
-  const words = (t) => h("span", { class: "note" }, t);
-  const row = h("div", { class: "row wrap whenrow" });
-  const hm = () => {
-    const [hh, mm] = (time.value || "09:00").split(":").map(Number);
-    return [mm, hh];
-  };
-  const draw = () => {
-    const k = kind.value;
-    fill(
-      row,
-      kind,
-      k === "weekly" ? [words("on"), day] : null,
-      k === "monthly" ? [words("on the"), date] : null,
-      ["daily", "weekdays", "weekly", "monthly"].includes(k) ? [words("at"), time] : null,
-      k === "hours" ? [words("every"), count, words("hours")] : null,
-      k === "minutes" ? [words("every"), count, words("minutes")] : null,
-      k === "once" ? [words("on"), once] : null,
-      k === "custom" ? custom : null,
-    );
-    count.max = k === "hours" ? 23 : 59;
-  };
-  kind.addEventListener("change", draw);
-  // Opens on what the schedule already is, when it is one of these.
-  const t = String(initial).trim();
-  let m;
-  if ((m = /^every\s+(\d+)\s*(m|h)\w*$/i.exec(t))) (kind.value = m[2].toLowerCase() === "h" ? "hours" : "minutes"), (count.value = m[1]);
-  else if ((m = /^every\s+1\s*d\w*$/i.exec(t))) kind.value = "daily";
-  else if ((m = /^at\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/i.exec(t))) (kind.value = "once"), (once.value = m[1]);
-  else if ((m = /^(\d{1,2}) (\d{1,2}) (\*|\d{1,2}) \* (\*|1-5|[0-7])$/.exec(t)) && Number(m[3] === "*" ? 1 : m[3]) <= 28) {
-    time.value = `${String(m[2]).padStart(2, "0")}:${String(m[1]).padStart(2, "0")}`;
-    if (m[3] !== "*" && m[4] === "*") (kind.value = "monthly"), (date.value = m[3]);
-    else if (m[3] === "*" && m[4] === "*") kind.value = "daily";
-    else if (m[3] === "*" && m[4] === "1-5") kind.value = "weekdays";
-    else if (m[3] === "*") (kind.value = "weekly"), (day.value = String(Number(m[4]) % 7));
-    else (kind.value = "custom"), (custom.value = t);
-  } else if (t) (kind.value = "custom"), (custom.value = t);
-  draw();
-  return {
-    node: row,
-    value() {
-      const [mm, hh] = hm();
-      const n = Math.max(1, Math.round(Number(count.value) || 1));
-      switch (kind.value) {
-        case "daily": return `${mm} ${hh} * * *`;
-        case "weekdays": return `${mm} ${hh} * * 1-5`;
-        case "weekly": return `${mm} ${hh} * * ${day.value}`;
-        case "monthly": return `${mm} ${hh} ${date.value} * *`;
-        case "hours": return `every ${n}h`;
-        case "minutes": return `every ${n}m`;
-        case "once": return once.value ? `at ${once.value}` : "";
-        default: return custom.value.trim();
-      }
-    },
-  };
-}
-
-/** Who does a schedule: the Talqava assistant, or an agent on the chart (each run is then a task in its queue). */
-function whoPicker(current = "") {
-  const org = activeOrg();
-  return h(
-    "select",
-    { "aria-label": "Who does it" },
-    h("option", { value: "" }, `${state.config.agentName} (the assistant), in a chat`),
-    org.members.length ? h("optgroup", { label: `Agents in ${org.name}: a task in their queue` }, org.members.map((m) => h("option", { value: m.bot, selected: m.bot === current }, `${m.title}, ${m.department}`))) : null,
-  );
-}
-
-/** Adds a schedule, or changes one. */
-function scheduleForm(col, job = null, done) {
-  const name = h("input", { placeholder: "e.g. Morning news digest", value: job?.name ?? "", maxlength: 80 });
-  const when = whenPicker(job?.schedule ?? "0 9 * * 1-5");
-  // Opened from a position's panel, a new automation starts out belonging to that position.
-  const who = whoPicker(job?.owner ?? ui.routineFor ?? "");
-  ui.routineFor = null;
-  const prompt = h("textarea", { rows: 4, placeholder: "What should be done each time? Write it as you would to a new colleague, e.g. “Read the news about our industry and send me the five things that matter, with links.”" }, job?.prompt ?? "");
-  return h(
-    "form",
-    {
-      class: "form",
-      onsubmit: (e) => {
-        e.preventDefault();
-        const body = { name: name.value, schedule: when.value(), prompt: prompt.value, owner: who.value || null };
-        attempt(async () => (await api(job ? "PATCH" : "POST", job ? `jobs/${job.id}` : "jobs", body), done()), col);
-      },
-    },
-    h("label", {}, "Name", name),
-    h("label", {}, "When", when.node),
-    h("label", {}, "Who does it", who),
-    h("label", {}, "Instructions", prompt),
-    h("div", { class: "row" }, job ? h("button", { type: "button", class: "plain", onclick: done }, "Cancel") : null, h("button", { class: "primary" }, job ? "Save changes" : "Add automation")),
-  );
-}
-
-/** How a run turned out, as a word and a colour. */
-const OUTCOME_WORDS = { done: ["Done", "ok"], working: ["Working", ""], waiting: ["Needs you", "wait"], failed: ["Did not work", "bad"], skipped: ["Left out", "bad"] };
-
-/** Automations › Start a briefing: ready-made reports for the Inbox, switched on with one press. */
-function briefingGallery(host, data, col) {
-  state.briefings = data;
-  const again = () => jobsView();
-  const card = (b) => {
-    const on = b.on;
-    const act = (fn, done) => attempt(async () => (await fn(), done && toast(done), again()), col);
-    return h(
-      "article",
-      { class: `briefcard ${on?.enabled ? "on" : ""}` },
-      h("div", { class: "brieftop" }, h("b", { class: "grow" }, b.name), on ? h("span", { class: `briefstate ${on.enabled ? "on" : ""}` }, on.enabled ? "On" : "Paused") : null),
-      h("p", { class: "briefabout" }, b.about),
-      h("p", { class: "note small" }, `${b.when}, ${costWords(b.costs)}${on && b.sender ? `, sent by the ${b.sender.title}` : ""}`),
-      b.needs?.length ? h("p", { class: `note small ${b.ready ? "" : "briefneeds"}` }, b.ready ? `Reads ${b.needs.filter((n) => n.connected).map((n) => n.name).join(" and ")}` : `Needs ${b.needs.map((n) => n.name).join(" or ")}`) : null,
-      b.review ? h("p", { class: "note small" }, "Drafts for you; nothing is sent. It waits for your yes.") : null,
-      b.quiet ? h("p", { class: "note small" }, "Quiet unless there is something to say.") : null,
-      on && b.ask?.value && !b.ask.list ? h("p", { class: "note small" }, `Watching: ${b.ask.value}`) : null,
-      h(
-        "div",
-        { class: "row wrap brieffoot" },
-        on
-          ? [
-              on.enabled ? h("button", { class: "small", onclick: () => act(() => api("PATCH", `jobs/${on.job}`, { enabled: false }), `${b.name} is paused.`) }, "Pause") : h("button", { class: "small primary", onclick: () => act(() => api("PATCH", `jobs/${on.job}`, { enabled: true }), `${b.name} is on again.`) }, "Switch back on"),
-              h("button", { class: "small", title: b.ask ? "Change its answer and when it arrives" : "Change when it arrives", onclick: () => briefingEdit(b).then((ok) => ok && again()) }, "Edit"),
-              h("button", { class: "small", title: "Send one now", onclick: () => attempt(async () => ((r) => (toast(r.skipped ?? "One is on its way to your Inbox."), again()))(await api("POST", `jobs/${on.job}/run`, {})), col) }, "Send one now"),
-              h("button", { class: "plain link small", onclick: () => confirm(`Switch ${b.name} off for good? You can switch it on again later.`) && act(() => api("DELETE", `jobs/briefings/${b.id}`), `${b.name} is switched off.`) }, "Switch off"),
-            ]
-          : b.ready
-            ? h("button", { class: "small primary", onclick: () => briefingOn(b).then((ok) => ok && again()) }, "Switch on")
-            : h("button", { class: "small", onclick: () => ((ui.integration = `service:${b.needs[0].id}`), go("integrations")) }, `Connect ${b.needs.length === 1 ? b.needs[0].name : "a service"} first`),
-      ),
-    );
-  };
-  // The free ones first: they work for everyone on day one. A group opens by itself when something in it is on.
-  const order = ["Your own work", "The outside world", "Money", "Customers", "Marketing", "Running the business", "People and renewals"];
-  const groups = [...new Set<any>(data.briefings.map((b) => b.group))].sort((x, y) => order.indexOf(x) - order.indexOf(y));
-  const onCount = data.briefings.filter((b) => b.on?.enabled).length;
-  // A short shelf first: the ones most owners want on day one, and whatever is already on.
-  const STARTERS = ["monday-plan", "friday-wrap", "end-of-day", "morning-news", "watch-list", "competitor-watch", "overdue-invoices", "newsletter-draft"];
-  const shelf = [...data.briefings.filter((b) => b.on), ...STARTERS.map((id) => data.briefings.find((b) => b.id === id && !b.on)).filter(Boolean)];
-  const everything = h("details", { class: "briefall", open: Boolean(ui.briefAll) }, h("summary", {}, h("b", {}, `All ${data.briefings.length}, by kind`)));
-  everything.addEventListener("toggle", () => (ui.briefAll = everything.open));
-  everything.append(
-    ...[
-    groups.map((g, i) => {
-      const mine = data.briefings.filter((b) => b.group === g);
-      const live = mine.filter((b) => b.on).length;
-      return h("details", { class: "briefgroup", open: live > 0 }, h("summary", {}, h("b", {}, g), h("span", { class: "note small" }, `, ${mine.length}${live ? `, ${live} on` : ""}`)), h("div", { class: "briefgrid" }, mine.map(card)));
-    }),
-    ].flat(),
-  );
-  fill(
-    host,
-    h("p", { class: "note" }, `Ready-made automations. Each sends a report to your Inbox. Switch one on with one press; pause it any time.${onCount ? ` ${onCount} ${onCount === 1 ? "is" : "are"} on.` : ""}`),
-    h("div", { class: "briefgrid briefshelf" }, shelf.map(card)),
-    everything,
-    data.planned?.length ? h("p", { class: "note small" }, `Planned, once their service is connected: ${data.planned.join("; ")}.`) : null,
-  );
-}
-
-/** The times a briefing can arrive, in plain words, as the automation's timing. */
-const BRIEF_TIMES = [
-  ["every 30m", "Every 30 minutes"], ["every 1h", "Every hour"], ["0 6 * * 1-5", "Weekdays at 6:00"], ["0 9 * * *", "Every day at 9:00"], ["0 17 * * 1-5", "Weekdays at 5:00 pm"], ["0 9 * * 0", "Sundays at 9:00"], ["0 9 * * 5", "Fridays at 9:00"],
-  ["0 7 * * *", "Every day at 7:00"], ["30 7 * * *", "Every day at 7:30"], ["0 8 * * *", "Every day at 8:00"], ["0 17 * * *", "Every day at 5:00 pm"], ["0 18 * * *", "Every day at 6:00 pm"],
-  ["30 7 * * 1-5", "Weekdays at 7:30"], ["0 8 * * 1-5", "Weekdays at 8:00"], ["0 9 * * 1-5", "Weekdays at 9:00"], ["30 17 * * 1-5", "Weekdays at 5:30 pm"],
-  ["0 8 * * 1", "Mondays at 8:00"], ["0 9 * * 1", "Mondays at 9:00"], ["0 9 * * 2", "Tuesdays at 9:00"], ["0 9 * * 4", "Thursdays at 9:00"], ["0 10 * * 5", "Fridays at 10:00"], ["0 15 * * 5", "Fridays at 3:00 pm"], ["0 16 * * 5", "Fridays at 4:00 pm"], ["0 9 * * 6", "Saturdays at 9:00"],
-  ["0 8 1 * *", "The 1st of each month at 8:00"], ["0 9 1 * *", "The 1st of each month at 9:00"], ["0 8 2 * *", "The 2nd of each month at 8:00"], ["0 9 1 1,4,7,10 *", "The 1st of January, April, July and October"],
-];
-
-/** Editing a briefing that is on: its one answer (or its list), and when it arrives. */
-/** Who sends a briefing and which AI model it uses: two choices, filled from the team and the connected AI services. */
-async function briefingChoices(b, prefix) {
-  const c = state.config;
-  const team = (await api("GET", "jobs/briefings").catch(() => ({ team: [] }))).team ?? [];
-  const sender = h("select", { id: `${prefix}-sender`, "aria-label": "Who sends it" }, team.map((m) => h("option", { value: m.bot, selected: m.bot === b.sender?.bot }, m.department ? `${m.title} (${m.department})` : m.title)));
-  if (b.kind === "free") return { sender, model: null };
-  const label = (ref) => {
-    const slash = ref.indexOf("/");
-    const provider = c.providers.find((p) => p.id === ref.slice(0, slash));
-    const name = ref.slice(slash + 1);
-    return provider?.kind === "anthropic" ? `Claude, ${c.models.find((m) => m.id === name)?.label || name}` : `${provider?.name || ref.slice(0, slash)}, ${name}`;
-  };
-  const model = h("select", { id: `${prefix}-model`, "aria-label": "AI model" });
-  const show = (refs) => fill(model, h("option", { value: "", selected: !b.model }, "The sender's usual model"), [...new Set<any>([...(b.model ? [b.model] : []), c.model, ...refs])].map((ref) => h("option", { value: ref, selected: ref === b.model }, label(ref))));
-  show([]);
-  // The models of every connected AI service, as the chat's own picker lists them.
-  Promise.all(
-    c.providers.map(async (p) => {
-      if (p.kind === "anthropic") return c.hasApiKey ? c.models.map((m) => `${p.id}/${m.id}`) : [];
-      const listed = await api("GET", `providers/${encodeURIComponent(p.id)}/models`).catch(() => ({ models: [] }));
-      return listed.models.map((m) => `${p.id}/${m}`);
-    }),
-  ).then((lists) => {
-    const had = model.value;
-    show(lists.flat());
-    model.value = had;
-  });
-  return { sender, model };
-}
-
-async function briefingEdit(b) {
-  const choice = await briefingChoices(b, "briefing-edit");
-  const topic = !b.ask ? null : b.ask.list ? h("textarea", { id: "briefing-edit-topic", rows: 7, placeholder: b.ask.placeholder, maxlength: 4000, "aria-label": b.ask.label }, b.ask.value || "") : h("input", { id: "briefing-edit-topic", value: b.ask.value || "", placeholder: b.ask.placeholder, maxlength: 300, "aria-label": b.ask.label });
-  const now = b.on?.schedule || b.schedule;
-  const times = BRIEF_TIMES.some(([v]) => v === now) ? BRIEF_TIMES : [[now, "As set under your automations"], ...BRIEF_TIMES];
-  const time = h("select", { id: "briefing-edit-time", "aria-label": "When it arrives" }, times.map(([v, label]) => h("option", { value: v, selected: v === now }, label)));
-  const body = h(
-    "div",
-    { class: "composeform briefdialog" },
-    topic ? h("label", {}, b.ask.label, topic, h("span", { class: "note small" }, b.ask.hint ? b.ask.hint : b.ask.list ? "One on each line: a name, a comma, then the date." : b.ask.required ? "Say it in a few words." : "Leave it empty to follow your mission.")) : null,
-    h("label", {}, "When it arrives", time),
-    h("label", {}, "Who sends it", choice.sender),
-    choice.model ? h("label", {}, "AI model", choice.model, h("span", { class: "note small" }, "Used for this briefing only. A smaller model costs less; a larger one reads and writes better.")) : null,
-    h("p", { class: "note small" }, "The change applies from the next one. Press Send one now on the card to see it straight away."),
-  );
-  const got = await libDialog(`Edit ${b.name}`, body, [["Save", () => ({ topic: topic?.value.trim() ?? b.ask?.value ?? "", schedule: time.value, sender: choice.sender.value, ...(choice.model ? { model: choice.model.value } : {}) }), true]]);
-  if (!got) return false;
-  if (b.ask?.required && !got.topic) return (toast(`${b.name} needs an answer.`), false);
-  try {
-    await api("PATCH", `jobs/briefings/${b.id}`, got);
-    toast(`${b.name} is changed.`);
-    return true;
-  } catch (err) {
-    toast(err.message);
-    return false;
-  }
-}
-
-/** Switching a briefing on: at most one question, and what an owner wants to know before saying yes. */
-async function briefingOn(b) {
-  if (!b.sender) return (toast("A briefing is sent by someone on your team. Set up your team first, under Team."), false);
-  const org = activeOrg();
-  const choice = await briefingChoices(b, "briefing");
-  const topic = !b.ask ? null : b.ask.list ? h("textarea", { id: "briefing-topic", rows: 5, placeholder: b.ask.placeholder, maxlength: 4000, "aria-label": b.ask.label }, b.ask.value || "") : h("input", { id: "briefing-topic", value: b.ask.value || "", placeholder: b.ask.placeholder, maxlength: 300, "aria-label": b.ask.label });
-  const fact = (label, value) => h("div", { class: "brieffact" }, h("span", {}, label), h("b", {}, value));
-  const body = h(
-    "div",
-    { class: "composeform briefdialog" },
-    h("p", { class: "note" }, b.about),
-    topic ? h("label", {}, b.ask.label, topic, h("span", { class: "note small" }, b.ask.hint ? b.ask.hint : b.ask.list ? "A name, a comma, then the date. You can change the list later with Edit." : b.ask.required ? "Say it in a few words." : org.mission ? "Leave it empty to follow your mission." : "Say it in a few words.")) : null,
-    h(
-      "div",
-      { class: "brieffacts" },
-      fact("Arrives", b.when),
-      fact("Where", b.review ? "Your Inbox, under Waiting on you" : "Your Inbox, under Updates"),
-      b.needs?.length ? fact("Reads", b.needs.filter((n) => n.connected).map((n) => n.name).join(" and ")) : null,
-      fact("Costs", b.kind === "free" ? "Nothing: it uses no AI model" : costWords(b.costs)),
-      fact("Can it change anything?", b.kind === "free" ? "No. It only reads what Talqava holds." : b.review ? "No. It drafts; you decide what is sent." : "No. It reads and writes to you."),
-      b.grants?.length ? fact("Also", `Lets whoever sends it ${b.grants.map((g) => (g === "web" ? "search the web" : g === "connectors" ? "use your connected services" : g)).join(" and ")}, if they cannot already`) : null,
-    ),
-    h("label", {}, "Who sends it", choice.sender, h("span", { class: "note small" }, `Talqava suggests your ${b.sender.title}. Choose someone else if this is their work.`)),
-    choice.model ? h("label", {}, "AI model", choice.model, h("span", { class: "note small" }, "Used for this briefing only. A smaller model costs less; a larger one reads and writes better.")) : null,
-    h("p", { class: "note small" }, b.quiet ? "It writes to you only when there is something to say; otherwise it stays quiet." : b.review ? "The first one arrives now. Reply to it with numbers to act: 1 send, 2 skip." : "The first one arrives now, so you can see it."),
-  );
-  const got = await libDialog(b.name, body, [["Switch on", () => ({ topic: topic?.value.trim() ?? "", sender: choice.sender.value, ...(choice.model ? { model: choice.model.value } : {}) }), true]]);
-  if (!got) return false;
-  if (b.ask?.required && !got.topic) return (toast(`${b.name} needs an answer first.`), false);
-  try {
-    const r = await api("POST", `jobs/briefings/${b.id}/on`, got);
-    toast(r.problem ? `${b.name} is on, but the first one could not start: ${r.problem}` : `${b.name} is on. The first one is on its way to your Inbox.`);
-    return true;
-  } catch (err) {
-    toast(err.message);
-    return false;
-  }
-}
-
-/** Usage: what the AI models cost, day by day, and which model and who it went to. */
-async function usageView() {
-  const span = [7, 30, 90, 365].includes(ui.usageDays) ? ui.usageDays : 30;
-  const pick = h("select", { id: "usage-days", "aria-label": "Period", onchange: (e) => ((ui.usageDays = Number(e.target.value)), usageView()) }, [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last 12 months"]].map(([v, label]) => h("option", { value: v, selected: v === span }, label)));
-  const body = h("div", { class: "usagebody" });
-  const col = page("Usage", "What your AI models were asked to do and what it cost, day by day, and which model and who it went to.", h("div", { class: "row" }, h("span", { class: "grow" }), pick), body);
-  const u = await attempt(() => api("GET", `usage?days=${span}`), col);
-  if (!u || state.view !== "usage") return;
-  if (!u.since) return fill(body, h("div", { class: "card" }, h("b", {}, "Nothing to show yet."), h("p", { class: "note" }, "Each time a model answers, from now on, it is counted here: which model, who asked, and what it cost.")));
-  const tokens = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
-  const top = Math.max(...u.byDay.map((d) => d.cost), 0.0001);
-  const dayWords = (key) => new Date(`${key}T12:00:00`).toLocaleDateString([], { day: "numeric", month: "short" });
-  const fact = (value, label) => h("div", { class: "usagefact" }, h("b", {}, value), h("span", {}, label));
-  const table = (title, firstHead, rows) =>
-    h(
-      "section",
-      { class: "usagepart" },
-      h("h3", {}, title),
-      rows.length
-        ? h("div", { class: "tablewrap" }, h("table", { class: "autotable" }, h("thead", {}, h("tr", {}, [firstHead, "Answers", "Sent", "Written", "Cost"].map((x) => h("th", {}, x)))), h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, h("b", {}, r.name)), h("td", { class: "autonum" }, String(r.calls)), h("td", { class: "autonum" }, `${tokens(r.input + r.cached)} tokens`), h("td", { class: "autonum" }, `${tokens(r.output)} tokens`), h("td", { class: "autonum" }, money(r.cost)))))))
-        : h("p", { class: "note" }, "Nothing in this period."),
-    );
-  fill(
-    body,
-    h("div", { class: "usagefacts" }, fact(money(u.total.cost), "spent in this period"), fact(String(u.total.calls), u.total.calls === 1 ? "answer from a model" : "answers from models"), fact(tokens(u.total.input + u.total.cached), "tokens sent"), fact(tokens(u.total.output), "tokens written")),
-    h(
-      "section",
-      { class: "usagepart" },
-      h("h3", {}, "Day by day"),
-      h(
-        "div",
-        { class: "usagechart", role: "img", "aria-label": `Cost for each of the last ${u.byDay.length} days. The most in one day was ${money(top)}.` },
-        u.byDay.map((d) => h("div", { class: "usagebar", title: `${dayWords(d.day)}: ${money(d.cost)}, ${d.calls} answer${d.calls === 1 ? "" : "s"}` }, h("i", { style: `height: ${d.cost ? Math.max(3, Math.round((d.cost / top) * 100)) : 0}%` }))),
-      ),
-      h("div", { class: "usageaxis" }, h("span", {}, dayWords(u.byDay[0].day)), h("span", {}, `Most in a day: ${money(top < 0.001 ? 0 : top)}`), h("span", {}, dayWords(u.byDay.at(-1).day))),
-    ),
-    table("By AI model", "Model", u.models),
-    table("By who asked", "Who", u.who),
-    h("p", { class: "note small" }, `Counted since ${dayWords(u.since)}. Costs are estimates from each service's list prices; your bill from the service is what counts.${u.unpriced ? " A model with no known price shows its tokens and $0.00." : ""} Nothing that was said is kept here.`),
-  );
-}
-
-/** Automations: every automation and briefing in one table, with a history of runs and the ready-made ones a press away. */
-async function jobsView() {
-  // Three tabs: the ones you have (on or paused, each with its switch), what they did, and ready-made ones to add.
-  const TABS = [["all", "Yours"], ["runs", "What ran"], ["ready", "Ready-made"]];
-  const tab = TABS.some(([id]) => id === ui.autoTab) ? ui.autoTab : "all";
-  const tabs = h("div", { class: "autotabs", role: "tablist", "aria-label": "Automations" });
-  const body = h("div", { class: "autobody" });
-  const add = h("button", { class: "primary", onclick: () => ((ui.autoTab = "new"), jobsView()) }, "+ New automation");
-  const col = page(
-    "Repeating work",
-    "Work that runs by itself: a morning news digest, a weekly report, a check that your website is up. Each one belongs to a position on your team, or to the assistant.",
-    h("div", { class: "autobar" }, tabs, add),
-    body,
-    h("p", { class: "note small" }, "Automations run while Talqava is open. In the Mac app, closing the window keeps Talqava running; choosing Quit stops it. A run missed while it was stopped happens once when you open Talqava again."),
-  );
-  const [jobs, data] = await Promise.all([attempt(() => api("GET", "jobs"), col), api("GET", "jobs/briefings").catch(() => null)]);
-  if (!jobs || state.view !== "jobs") return;
-  state.briefings = data ?? state.briefings;
-  const briefOf = (j) => (j.briefing ? data?.briefings.find((b) => b.id === j.briefing) : null);
-  const count = { all: jobs.length, active: jobs.filter((j) => j.enabled).length, paused: jobs.filter((j) => !j.enabled).length, ready: data?.briefings.length ?? 0 };
-  fill(tabs, TABS.map(([id, label]) => h("button", { class: `autotab ${tab === id ? "on" : ""}`, role: "tab", "aria-selected": String(tab === id), onclick: () => ((ui.autoTab = id), jobsView()) }, label, count[id] !== undefined ? h("span", { class: "autocount" }, String(count[id])) : null)));
-  const again = () => jobsView();
-  const act = (fn, done) => attempt(async () => (await fn(), done && toast(done), again()), col);
-
-  // A new one, written by hand: the form takes the page until it is saved or cancelled.
-  if (ui.autoTab === "new") {
-    add.hidden = true;
-    return fill(body, h("div", { class: "card form" }, h("h3", {}, "New automation"), scheduleForm(col, null, () => ((ui.autoTab = "all"), jobsView())), h("button", { class: "plain", onclick: () => ((ui.autoTab = "all"), jobsView()) }, "Cancel")), h("p", { class: "note" }, "Or switch on a ready-made one: ", h("button", { class: "plain link", onclick: () => ((ui.autoTab = "ready"), jobsView()) }, `see all ${count.ready}`), "."));
-  }
-  if (tab === "ready") {
-    const gallery = h("section", { class: "briefgallery" });
-    fill(body, gallery);
-    return data ? briefingGallery(gallery, data, col) : fill(gallery, h("p", { class: "note" }, "The ready-made automations could not be loaded. Try again."));
-  }
-  if (tab === "runs") {
-    const runs = await attempt(() => api("GET", "jobs/runs"), col);
-    if (!runs || state.view !== "jobs") return;
-    if (!runs.length) return fill(body, h("p", { class: "note" }, "Nothing has run yet. Each run is listed here from now on, with what it made."));
-    return fill(
-      body,
-      h(
-        "div",
-        { class: "tablewrap" },
-        h(
-          "table",
-          { class: "autotable" },
-          h("thead", {}, h("tr", {}, ["Automation", "When", "Result", "Cost", ""].map((x) => h("th", {}, x)))),
-          h(
-            "tbody",
-            {},
-            runs.map((r) =>
-              h(
-                "tr",
-                {},
-                h("td", {}, h("b", {}, r.name), r.gone ? h("span", { class: "autoby" }, "Since deleted") : null),
-                h("td", { class: "autonum" }, when(r.at)),
-                h("td", {}, h("span", { class: `autoout ${OUTCOME_WORDS[r.outcome]?.[1] ?? ""}` }, OUTCOME_WORDS[r.outcome]?.[0] ?? "Done"), h("span", { class: r.outcome === "failed" || r.outcome === "skipped" ? "autobad" : "autoby" }, r.words ?? "")),
-                h("td", { class: "autonum" }, r.cost >= 0.0005 ? money(r.cost) : r.outcome === "done" ? "free" : "—"),
-                h("td", { class: "autoend" }, r.taskId ? h("button", { class: "small", onclick: () => ((ui.taskOpen = r.taskId), go("tasks")) }, "Open") : r.conversationId ? h("button", { class: "small", onclick: () => go("chat", r.conversationId) }, "Open") : null),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-  const shown = jobs.filter((j) => (tab === "active" ? j.enabled : tab === "paused" ? !j.enabled : true));
-  if (!shown.length) {
-    return fill(
-      body,
-      h("div", { class: "card autoempty" }, h("b", {}, tab === "all" ? "Nothing runs by itself yet." : tab === "active" ? "Nothing is switched on." : "Nothing is paused."), tab === "all" ? h("p", { class: "note" }, "Start with a ready-made one, such as the Monday plan (free) or the morning news.") : null, tab === "all" ? h("div", { class: "row" }, h("button", { class: "primary", onclick: () => ((ui.autoTab = "ready"), jobsView()) }, "See the ready-made ones")) : null),
-    );
-  }
-  const row = (j) => {
-    const b = briefOf(j);
-    const who = b ? `${b.kind === "free" ? "No AI model" : j.ownerName ? `${j.ownerName}${b.model ? `, ${b.model.split("/").pop()}` : ""}` : "A position no longer on the chart"}${b.review ? ", drafts, you decide" : ""}${b.quiet ? ", quiet unless there is news" : ""}` : j.owner ? (j.ownerName ? `${j.ownerName}, as a task in their queue` : "Its position is no longer on the chart, so the assistant does it") : `${state.config.agentName}, in a chat`;
-    const toggle = h("button", { class: `autotoggle ${j.enabled ? "on" : ""}`, role: "switch", "aria-checked": String(j.enabled), "aria-label": `${j.name}: ${j.enabled ? "on" : "paused"}`, title: j.enabled ? "On. Press to pause." : "Paused. Press to switch on.", onclick: () => act(() => api("PATCH", `jobs/${j.id}`, { enabled: !j.enabled }), `${j.name} is ${j.enabled ? "paused" : "on"}.`) });
-    const menu = h("details", { class: "automenu" }, h("summary", { "aria-label": `More for ${j.name}`, title: "More" }, "⋯"));
-    const pick = (label, run, cls = "") => h("button", { class: `plain ${cls}`, onclick: () => (menu.removeAttribute("open"), run()) }, label);
-    const edit = h("tr", { class: "autoedit", hidden: true }, h("td", { colspan: 7 }));
-    menu.append(
-      h(
-        "div",
-        { class: "automenulist" },
-        pick(b ? "Send one now" : "Run now", () =>
-          attempt(async () => {
-            const r = await api("POST", `jobs/${j.id}/run`, {});
-            if (r.skipped) return toast(r.skipped), again();
-            if (b) return toast("One is on its way to your Inbox.");
-            if (r.taskId) (ui.taskOpen = r.taskId), go("tasks");
-            else if (r.conversationId) go("chat", r.conversationId);
-          }, col),
-        ),
-        pick(j.limit ? `Monthly limit: ${money(j.limit)}…` : "Set a monthly limit…", async () => {
-          const box = h("input", { id: "auto-limit", inputmode: "decimal", value: j.limit ? String(j.limit) : "", placeholder: "No limit", "aria-label": "Most it may spend a month, in US dollars" });
-          const said = await libDialog(`The most “${j.name}” may spend a month`, h("div", { class: "composeform" }, h("label", {}, "US dollars a month", box), h("p", { class: "note small" }, `So far this month: ${money(j.spent || 0)}. Once it reaches the limit, its timed runs are left out until the month turns or you raise it, and your Inbox says so. Leave it empty for no limit of its own.`)), [["Save", () => ({ v: box.value.trim() }), true]]);
-          if (said) act(() => api("PATCH", `jobs/${j.id}`, { limit: said.v === "" ? null : Number(said.v.replace(/^\$/, "")) }), said.v === "" ? "It has no limit of its own now." : "Limit saved.");
-        }),
-        pick("Edit", () => (b ? briefingEdit(b).then((ok) => ok && again()) : ((edit.hidden = false), fill(edit.firstChild, h("div", { class: "card form" }, h("h4", {}, `Change “${j.name}”`), scheduleForm(col, j, again)))))),
-        j.lastTaskId ? pick("Open the last run", () => ((ui.taskOpen = j.lastTaskId), go("tasks"))) : j.lastConversationId ? pick("Open the last run", () => go("chat", j.lastConversationId)) : null,
-        pick(b ? "Switch off for good" : "Delete", () => confirm(b ? `Switch ${j.name} off for good? You can switch it on again later.` : `Delete the automation “${j.name}”?\n\nPast runs are kept.`) && act(() => api("DELETE", b ? `jobs/briefings/${b.id}` : `jobs/${j.id}`), b ? `${j.name} is switched off.` : "Deleted."), "danger"),
-      ),
-    );
-    return [
-      h(
-        "tr",
-        { class: j.enabled ? "" : "paused" },
-        h("td", {}, h("div", { class: "autofirst" }, h("span", { class: `autodot ${j.enabled ? "on" : ""}`, "aria-hidden": "true" }), h("div", { class: "autoname" }, h("b", {}, j.name), h("span", { class: "autoby" }, who)))),
-        h("td", {}, b?.when ?? j.plain),
-        h("td", { class: "autonum" }, j.enabled ? when(j.nextRunAt) : "paused"),
-        h("td", { class: "autonum" }, j.lastRunAt ? when(j.lastRunAt) : "not yet", j.last && j.last.outcome !== "done" ? h("span", { class: `autoout ${OUTCOME_WORDS[j.last.outcome]?.[1] ?? ""}`, title: j.last.words }, OUTCOME_WORDS[j.last.outcome]?.[0]) : null),
-        h("td", { class: "autonum", title: costWords(j.costs) }, costWords(j.costs, { short: true }), j.limit ? h("span", { class: `autoby ${(j.spent || 0) >= j.limit ? "autobad" : ""}` }, `${money(j.spent || 0)} of ${money(j.limit)} this month`) : null),
-        h("td", { class: "autoend" }, toggle),
-        h("td", { class: "autoend" }, menu),
-      ),
-      edit,
-    ];
-  };
-  fill(body, h("div", { class: "tablewrap" }, h("table", { class: "autotable" }, h("thead", {}, h("tr", {}, ["Name", "When", "Next run", "Last run", "Cost", "", ""].map((x) => h("th", {}, x)))), h("tbody", {}, shown.flatMap(row)))));
-}
 
 // ---------- settings ----------
 /**
@@ -8325,7 +5291,7 @@ const EDITOR_FILE: string = "/vendor/editor.js";
 const loadEditor = () => (editorModule ??= import(EDITOR_FILE));
 
 /** Opens the workspace, at a page or at its home. */
-async function openPage(id) {
+export async function openPage(id) {
   ui.ws ??= { collapsed: new Set<any>() };
   // A document or a note opens in Office; a page opens in the Workspace.
   let kind = "page";
@@ -8340,7 +5306,7 @@ async function openPage(id) {
 /** Draws again whichever screen is showing the page editor. */
 const wsReload = () => (ui.ws?.host === "docs" ? docsView() : ui.ws?.host === "notes" ? notesView() : ui.ws?.host === "sheets" ? sheetsView() : ui.ws?.host === "slides" ? slidesView() : workspaceView());
 
-async function workspaceView() {
+export async function workspaceView() {
   ui.ws ??= { collapsed: new Set<any>() };
   ui.ws.host = "workspace";
   ui.wsFlush?.();
@@ -9595,7 +6561,7 @@ async function setupView() {
 }
 
 /** A card for a ready-made Office file: preview its summary, make a file from it. */
-function officeTemplateCard(t) {
+export function officeTemplateCard(t) {
   const kind = { doc: "Document", sheet: "Sheet", note: "Note" }[t.kind];
   return h(
     "article",
@@ -10768,7 +7734,7 @@ function securityCenter() {
   return box;
 }
 
-const LEVEL_NAMES = { public: "Public", internal: "Internal", confidential: "Confidential", restricted: "Restricted" };
+export const LEVEL_NAMES = { public: "Public", internal: "Internal", confidential: "Confidential", restricted: "Restricted" };
 /** In a page's, document's, note's or sheet's panel: how sensitive it is. */
 function levelPicker(page, id) {
   const note = h("p", { class: "note small" });
@@ -11278,7 +8244,7 @@ async function showLegal(id) {
 window.talqavaShowLegal = showLegal;
 
 /** One line of a page's Markdown as plain reading text, for showing a change: "- [ ] x" becomes "☐ x". */
-const diffText = (line) =>
+export const diffText = (line) =>
   String(line ?? "")
     .replace(/^([A-Z]{1,2}\d{1,4})\t/, "$1: ") // a sheet's cell
     .replace(/^(\s*)[-*+] \[ \] /, "$1☐ ")
@@ -11349,7 +8315,7 @@ function drawTasks() {
   return mode === "goals" ? drawGoals() : mode === "board" ? drawBoard() : drawTaskList();
 }
 
-function tasksHead() {
+export function tasksHead() {
   const mode = ui.tasksMode ?? "list";
   const tab = (id, label) => h("button", { class: mode === id ? "on" : "", role: "tab", "aria-selected": String(mode === id), onclick: () => ((ui.tasksMode = id), drawTasks()) }, label);
   return h(
@@ -11362,7 +8328,7 @@ function tasksHead() {
 }
 
 /** Opens the board at one task. */
-function openTask(id) {
+export function openTask(id) {
   ui.taskOpen = id;
   if (state.view !== "tasks") go("tasks");
   else tasksView();
@@ -11381,7 +8347,7 @@ async function tasksView() {
 }
 
 /** Loads the tasks and draws the board; `full` also redraws an open task's panel. */
-async function refreshTasks(full = false) {
+export async function refreshTasks(full = false) {
   let data;
   let planned;
   try {
@@ -11448,7 +8414,7 @@ function drawTaskList() {
   );
 }
 
-function drawBoard() {
+export function drawBoard() {
   const col = ui.tasksCol;
   const org = activeOrg();
   const crew = new Map<any, any>((state.crew?.bots ?? []).map((b) => [b.id, b]));
@@ -11718,144 +8684,13 @@ async function createTask(payload) {
   return null;
 }
 
-// ---------- tasks: goals and projects ----------
-/** "12 of 40 customers" for a goal with a target, or "" without one. */
-const goalProgress = (g) => (g.target != null ? `${g.current ?? 0} of ${g.target}${g.unit ? ` ${g.unit}` : ""}` : "");
-
-function drawGoals() {
-  const col = ui.tasksCol;
-  if (!col) return;
-  const org = activeOrg();
-  const all = ui.goals ?? [];
-  const projects = ui.projects ?? [];
-  ui.goalsShowAll ??= false;
-  const shown = all.filter((g) => ui.goalsShowAll || g.status === "active");
-  const sections = [[null, "The whole organization"], ...(org.groups ?? []).map((g) => [g.id, g.name])];
-  const act = (fn) => attempt(async () => (await fn(), await refreshTasks(true)), col);
-  const bar = (value, max, cls = "") => h("span", { class: `goalbar ${cls}`, role: "progressbar", "aria-valuenow": String(value), "aria-valuemax": String(max) }, h("i", { style: `width:${max ? Math.min(100, Math.max(0, (value / max) * 100)) : 0}%` }));
-  const card = (g) => {
-    const mine = projects.filter((p) => p.goal === g.id);
-    const now = h("input", { type: "number", value: g.current ?? "", step: "any", "aria-label": `Where “${g.title}” stands now`, class: "goalnow" });
-    now.addEventListener("change", () => act(() => api("PATCH", `goals/${g.id}`, { current: now.value === "" ? null : Number(now.value) })));
-    const late = g.due && g.status === "active" && Date.parse(`${g.due}T23:59:59`) < Date.now();
-    return h(
-      "section",
-      { class: `card goalcard st-${g.status}` },
-      h("div", { class: "row" }, h("span", { class: "goalmark", "aria-hidden": "true" }, g.status === "achieved" ? "✓" : "◎"), h("b", { class: "grow goaltitle" }, g.title), g.status !== "active" ? h("span", { class: "pill" }, g.status === "achieved" ? "Achieved" : "Dropped") : null, h("button", { class: "plain small", onclick: () => goalDialog(g) }, "Edit")),
-      g.target != null
-        ? h("div", { class: "goalnumber" }, bar(g.current ?? 0, g.target, (g.current ?? 0) >= g.target ? "full" : ""), h("div", { class: "row" }, h("span", { class: "grow" }, h("b", {}, goalProgress(g))), g.status === "active" ? h("label", { class: "note small goalupdate" }, "Now at", now) : null))
-        : null,
-      h("div", { class: "row note small" }, g.due ? h("span", { class: late ? "bad" : "" }, dueWords(g.due)) : null, h("span", { class: "grow" }), h("span", {}, g.tasks.total ? `${g.tasks.done} of ${g.tasks.total} task${g.tasks.total === 1 ? "" : "s"} done` : "No tasks yet")),
-      g.tasks.total ? bar(g.tasks.done, g.tasks.total, "tasks") : null,
-      mine.length
-        ? h(
-            "div",
-            { class: "goalprojects" },
-            mine.map((p) =>
-              h(
-                "div",
-                { class: `goalproject st-${p.status}` },
-                h("span", { class: "grow" }, h("b", {}, `◇ ${p.title}`), h("span", { class: "note small" }, [p.leadName ? `Led by ${p.leadName}` : "No lead", p.tasks.total ? `${p.tasks.done} of ${p.tasks.total} tasks done` : "No tasks yet", p.status !== "active" ? (p.status === "done" ? "Done" : "Paused") : null].filter(Boolean).join(", "))),
-                h("button", { class: "plain small", onclick: () => (((ui.taskFilter ??= { who: "", q: "", cancelled: false, plan: "" }).plan = `project:${p.id}`), (ui.tasksMode = "board"), drawBoard()) }, "Tasks"),
-                h("button", { class: "plain small", onclick: () => newTaskDialog({ projectId: p.id, owner: p.lead || "" }) }, "+ Task"),
-                h("button", { class: "plain small", onclick: () => go("project", p.id) }, "Open"),
-              ),
-            ),
-          )
-        : null,
-      g.status === "active"
-        ? h(
-            "div",
-            { class: "row goalactions" },
-            h("button", { class: "small", onclick: () => projectDialog({ goal: g }) }, "+ Project"),
-            h("button", { class: "small", onclick: () => newTaskDialog({ goal: g.id }) }, "+ Task"),
-            g.tasks.total ? h("button", { class: "plain small", onclick: () => (((ui.taskFilter ??= { who: "", q: "", cancelled: false, plan: "" }).plan = `goal:${g.id}`), (ui.tasksMode = "board"), drawBoard()) }, "See its tasks") : null,
-            h("span", { class: "grow" }),
-            h("button", { class: "plain small", onclick: () => act(() => api("PATCH", `goals/${g.id}`, { status: "achieved" })) }, "Mark achieved"),
-          )
-        : h("div", { class: "row goalactions" }, h("button", { class: "plain small", onclick: () => act(() => api("PATCH", `goals/${g.id}`, { status: "active" })) }, "Make it active again")),
-    );
-  };
-  const loose = projects.filter((p) => !p.goal);
-  fill(
-    col,
-    tasksHead(),
-    org.mission ? h("div", { class: "card goalmission" }, h("span", { class: "label" }, "Mission"), h("div", {}, org.mission)) : h("div", { class: "banner" }, "Your organization has no mission yet. ", h("button", { class: "plain link", onclick: () => go("team") }, "Write one on the Organization page"), " so every goal and task can trace back to it."),
-    all.length
-      ? sections.map(([gid, name]) => {
-          const here = shown.filter((g) => (g.group ?? null) === gid);
-          return here.length ? h("div", { class: "goalsection" }, h("h3", {}, name), h("div", { class: "goalgrid" }, here.map(card))) : null;
-        })
-      : h(
-          "div",
-          { class: "card goalempty" },
-          h("b", {}, "Set your first goal"),
-          h("p", { class: "note" }, "A goal is something you can measure, with a date: “40 wholesale customers by March”, “$20,000 in December sales”, “Every order delivered on time this month”. Your agents are told the goal each task serves, and leads put what moves it forward first."),
-          h("button", { class: "primary", onclick: () => goalDialog() }, "+ Goal"),
-        ),
-    loose.length ? h("div", { class: "goalsection" }, h("h3", {}, "Projects without a goal"), h("div", { class: "goalprojects" }, loose.map((p) => h("div", { class: "goalproject" }, h("span", { class: "grow" }, h("b", {}, `◇ ${p.title}`), h("span", { class: "note small" }, p.leadName ? `Led by ${p.leadName}` : "No lead")), h("button", { class: "plain small", onclick: () => projectDialog({ project: p }) }, "Edit"))))) : null,
-    all.some((g) => g.status !== "active") ? h("label", { class: "power" }, h("input", { type: "checkbox", checked: ui.goalsShowAll, onchange: (e) => ((ui.goalsShowAll = e.target.checked), drawGoals()) }), "Show achieved and dropped goals") : null,
-  );
-}
-
-/** Adds a goal, or edits one (`g`). */
-async function goalDialog(g = null) {
-  const org = activeOrg();
-  const title = h("input", { value: g?.title ?? "", maxlength: 160, placeholder: "e.g. 40 wholesale customers", "aria-label": "Goal" });
-  const target = h("input", { type: "number", step: "any", value: g?.target ?? "", placeholder: "e.g. 40", "aria-label": "Target" });
-  const current = h("input", { type: "number", step: "any", value: g?.current ?? "", placeholder: "e.g. 12", "aria-label": "Now at" });
-  const unit = h("input", { value: g?.unit ?? "", maxlength: 30, placeholder: "e.g. customers", "aria-label": "Counted in" });
-  const due = h("input", { type: "date", value: g?.due ?? "", "aria-label": "By" });
-  const group = h("select", { "aria-label": "For" }, h("option", { value: "" }, "The whole organization"), (org.groups ?? []).map((x) => h("option", { value: x.id, selected: g?.group === x.id }, x.name)));
-  const extra = g ? h("div", { class: "row" }, h("button", { class: "small", type: "button", onclick: () => (dialogChoice = "drop") }, g.status === "dropped" ? "Make it active" : "Drop this goal"), h("button", { class: "small danger", type: "button", onclick: () => (dialogChoice = "remove") }, "Remove")) : null;
-  let dialogChoice = null;
-  const body = h("div", { class: "composeform" }, h("label", {}, "Goal", title), h("div", { class: "row" }, h("label", { class: "grow" }, "Target", target), h("label", { class: "grow" }, "Now at", current), h("label", { class: "grow" }, "Counted in", unit)), h("div", { class: "row" }, h("label", { class: "grow" }, "By", due), h("label", { class: "grow" }, "For", group)), h("p", { class: "note small" }, "Make it measurable if you can: a number to reach and a date. Agents are told the goal each task serves."), extra);
-  if (extra) extra.addEventListener("click", (e) => e.target.closest("button") && body.closest("dialog")?.querySelector(".row.end button.primary")?.click());
-  const got = await libDialog(g ? "Edit the goal" : "New goal", body, [[g ? "Save" : "Set the goal", () => ({ title: title.value.trim(), target: target.value === "" ? null : Number(target.value), current: current.value === "" ? null : Number(current.value), unit: unit.value.trim(), due: due.value || null, group: group.value || null }), true]]);
-  if (!got) return;
-  await attempt(async () => {
-    if (g && dialogChoice === "remove") {
-      if (!confirm(`Remove the goal “${g.title}”? Its projects and tasks stay, without it.`)) return;
-      await api("DELETE", `goals/${g.id}`);
-    } else if (g && dialogChoice === "drop") await api("PATCH", `goals/${g.id}`, { ...got, status: g.status === "dropped" ? "active" : "dropped" });
-    else if (g) await api("PATCH", `goals/${g.id}`, got);
-    else await api("POST", "goals", got);
-    ui.tasksMode = "goals";
-    await refreshTasks(true);
-  }, ui.tasksCol);
-}
-
-/** Adds a project under a goal, or edits one. */
-async function projectDialog({ project = null, goal = null } = {}) {
-  const org = activeOrg();
-  const title = h("input", { value: project?.title ?? "", maxlength: 160, placeholder: "e.g. Wholesale outreach in the north of town", "aria-label": "Project" });
-  const about = h("textarea", { rows: 3, placeholder: "What it covers (optional)", "aria-label": "About" }, project?.description ?? "");
-  const forGoal = h("select", { "aria-label": "Goal" }, h("option", { value: "" }, "No goal"), (ui.goals ?? []).filter((x) => x.status === "active" || x.id === project?.goal).map((x) => h("option", { value: x.id, selected: (project?.goal ?? goal?.id) === x.id }, x.title)));
-  const lead = h("select", { "aria-label": "Lead" }, h("option", { value: "" }, "No lead"), org.members.map((m) => h("option", { value: m.bot, selected: project?.lead === m.bot }, m.title)));
-  const status = h("select", { "aria-label": "Status" }, (project ? ["planning", "active", "paused", "done"] : ["active", "planning"]).map((s) => h("option", { value: s, selected: (project?.status ?? "active") === s }, PROJECT_STATUS_WORDS[s])));
-  const doneWhen = h("textarea", { rows: 2, placeholder: "e.g. Ten shops stock the new line and reorder once", "aria-label": "Done when" }, project?.doneWhen ?? "");
-  const due = h("input", { type: "date", value: project?.due ?? "", "aria-label": "Due" });
-  const got = await libDialog(project ? "Edit the project" : "New project", h("div", { class: "composeform" }, h("label", {}, "Project", title), h("label", {}, "About", about), h("label", {}, "Done when", doneWhen), h("div", { class: "row" }, h("label", { class: "grow" }, "Due", due), h("label", { class: "grow" }, "Status", status)), h("div", { class: "row" }, h("label", { class: "grow" }, "Goal", forGoal), h("label", { class: "grow" }, "Led by", lead)), h("p", { class: "note small" }, "A project is one folder for a body of work: its tasks, its chats and its own memory. Tasks in it serve its goal, and its lead is the natural owner of its tasks.")), [[project ? "Save" : "Start the project", () => ({ title: title.value.trim(), description: about.value.trim(), doneWhen: doneWhen.value.trim(), due: due.value || null, goal: forGoal.value || null, lead: lead.value || null, status: status.value }), true]]);
-  if (!got) return;
-  await attempt(async () => {
-    const saved = project ? await api("PATCH", `projects/${project.id}`, got) : await api("POST", "projects", got);
-    ui.projects = null;
-    await loadSpaces().catch(() => {});
-    if (state.view === "projects") return projectsView();
-    if (state.view === "project") return projectView();
-    if (!project && state.view !== "tasks") return go("project", saved.id);
-    ui.tasksMode = "goals";
-    await refreshTasks(true);
-  }, ui.tasksCol ?? ui.body);
-}
-
 // ---------- projects: one folder for a body of work ----------
-const PROJECT_STATUS_WORDS = { planning: "Planning", active: "Active", paused: "Paused", done: "Done" };
+export const PROJECT_STATUS_WORDS = { planning: "Planning", active: "Active", paused: "Paused", done: "Done" };
 const HEALTH_WORDS = { "on-track": ["On track", "ok"], "at-risk": ["At risk", "warnline"], "off-track": ["Off track", "badline"] };
 const healthTag = (p) => (p.health ? h("span", { class: `tag ${HEALTH_WORDS[p.health][1]}`, title: p.healthWhy || "Nothing is late or stuck" }, HEALTH_WORDS[p.health][0]) : null);
 
 /** Every project as a card, grouped by status. */
-async function projectsView() {
+export async function projectsView() {
   ui.body.className = "body";
   ui.log = null;
   const col = h("div", { class: "col page simplepage wide" });
@@ -11908,7 +8743,7 @@ async function projectsView() {
 }
 
 /** One project: its header, then Overview, Tasks and Chats. */
-async function projectView() {
+export async function projectView() {
   ui.body.className = "body";
   ui.log = null;
   const col = h("div", { class: "projectspage" });
