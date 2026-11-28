@@ -210,21 +210,36 @@ function patchRow(d: DatabaseSync, tbl: string, row: string, values: Record<stri
   d.prepare("update ws_rows set data = ?, updated_by = ?, updated_at = ? where id = ?").run(JSON.stringify({ ...parse<Record<string, Value>>(r.data, {}), ...values }), by, now(), row);
 }
 
-/** Text as CSV fields: commas, quotes and line breaks inside a value are kept. */
+/** What separates the fields of a list saved as text: a comma, or a semicolon or tab where the first line has more of those. */
+function separatorOf(text: string): string {
+  const first = text.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, "");
+  const count = (ch: string) => first.split(ch).length - 1;
+  return [",", ";", "\t"].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ",");
+}
+
+/**
+ * Text as CSV fields: separators, quotes and line breaks inside a value are kept. Spreadsheets in some countries
+ * save with semicolons, and some tools with tabs, so the separator is read off the first line. A quote that is
+ * opened and never closed is refused: it would otherwise swallow every line after it into one field.
+ */
 export function parseCsv(text: string): string[][] {
   const out: string[][] = [];
   let row: string[] = [];
   let cell = "";
   let quoted = false;
+  let opened = 0;
+  let line = 1;
   const s = text.replace(/^﻿/, "");
+  const sep = separatorOf(s);
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
+    if (ch === "\n") line++;
     if (quoted) {
       if (ch === '"' && s[i + 1] === '"') (cell += '"'), i++;
       else if (ch === '"') quoted = false;
       else cell += ch;
-    } else if (ch === '"' && !cell) quoted = true;
-    else if (ch === ",") (row.push(cell), (cell = ""));
+    } else if (ch === '"' && !cell) (quoted = true), (opened = line);
+    else if (ch === sep) (row.push(cell), (cell = ""));
     else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && s[i + 1] === "\n") i++;
       row.push(cell);
@@ -233,6 +248,7 @@ export function parseCsv(text: string): string[][] {
       cell = "";
     } else cell += ch;
   }
+  if (quoted) throw new Error(`Line ${opened} of the file opens a quote (") that is never closed, so the rest cannot be read. Fix that line and try again.`);
   if (cell || row.length) (row.push(cell), out.push(row));
   return out.filter((r) => r.some((c) => c.trim()));
 }

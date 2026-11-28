@@ -2,7 +2,7 @@
 // Layout: a top bar (repository, command box, spending, settings) over a body
 // that each view fills: home base, a quest, a bot, chats, and the other pages.
 import { renderMarkdown } from "/markdown.js";
-import { NAMES, ago, basename, costWords, dueWords, money, officeDay, ordinal, plainStep, shortWhen, when } from "/words.js";
+import { NAMES, ago, basename, costWords, dueWords, importWords, money, officeDay, ordinal, plainStep, shortWhen, when } from "/words.js";
 
 const app = document.getElementById("app");
 const state: any = {
@@ -158,6 +158,9 @@ function toast(text, action = null) {
 }
 
 
+// A failure nobody was waiting on is written to the console, where a problem report can pick it up, not lost.
+window.addEventListener("unhandledrejection", (e) => console.error("Talqava: something failed in the background:", e.reason));
+
 // ---------- sign-in ----------
 async function showLogin() {
   state.source?.close();
@@ -272,18 +275,26 @@ async function loadQuests() {
 }
 
 async function refreshList() {
-  try {
-    state.convs = await api("GET", "conversations");
-  } catch {}
-  // Chats and tasks together, for the one list of sessions.
-  try {
-    state.sessions = await api("GET", "sessions");
-  } catch {}
+  // Chats, and chats and tasks together for the one list of sessions: asked for side by side, not one after the other.
+  await Promise.all([
+    api("GET", "conversations").then((convs) => (state.convs = convs)).catch(() => {}),
+    api("GET", "sessions").then((sessions) => (state.sessions = sessions)).catch(() => {}),
+  ]);
 }
 
 let ticks = 0;
+let ticking = false;
+/** The regular look for news. A look that is still going when the next is due is not joined by a second one. */
 async function tick() {
-  if (document.hidden) return;
+  if (document.hidden || ticking) return;
+  ticking = true;
+  try {
+    await look();
+  } finally {
+    ticking = false;
+  }
+}
+async function look() {
   ticks++;
   const before = questSignature();
   await loadQuests();
@@ -722,7 +733,7 @@ async function contactsView() {
       const csv = await file.text();
       await attempt(async () => {
         const r = await api("POST", "contacts/import", { csv });
-        toast(`${r.added} added${r.skipped ? `, ${r.skipped} left out (no name, or already here)` : ""}.`);
+        toast(importWords(r));
         await again();
       }, col);
     });
@@ -744,7 +755,7 @@ async function contactsView() {
       pick("Remove Contacts from Apps", () => confirm("Remove Contacts from your apps?\n\nYour people, companies and notes are kept. Add Contacts again and they are all there.") && attempt(async () => ((state.config = await api("PUT", "settings", { apps: (state.config?.apps ?? []).filter((x) => x !== "contacts") })), go("apps")))),
     ),
   );
-  const tabBtn = (key, label, n) => h("button", { class: `chip ${c.tab === key ? "on" : ""}`, "aria-pressed": String(c.tab === key), onclick: () => ((c.tab = key), drawList()) }, `${label} ${n}`);
+  const tabBtn = (key, label, n) => h("button", { class: `chip ${c.tab === key ? "on" : ""}`, "aria-pressed": String(c.tab === key), onclick: () => ((c.tab = key), again()) }, `${label} ${n}`);
   const list = h("div", {});
   const personRow = (p) =>
     h(
@@ -787,8 +798,10 @@ async function contactsView() {
     const p = page.person;
     const f = fields(p);
     f.form.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => act(() => api("PATCH", `contacts/people/${p.id}`, f.read()))));
-    const note = h("textarea", { rows: 3, placeholder: "What was said, what was agreed, what to do next…", "aria-label": "A note about them" });
-    const save = () => note.value.trim() && act(() => api("POST", `contacts/people/${p.id}/notes`, { text: note.value }));
+    // A note being written is kept while the rest of the page redraws, and cleared once it is saved.
+    const note = h("textarea", { rows: 3, placeholder: "What was said, what was agreed, what to do next…", "aria-label": "A note about them" }, c.draft?.id === p.id ? c.draft.text : "");
+    note.addEventListener("input", () => (c.draft = { id: p.id, text: note.value }));
+    const save = () => note.value.trim() && act(async () => (await api("POST", `contacts/people/${p.id}/notes`, { text: note.value }), (c.draft = null)));
     const menu = h("details", { class: "automenu taskmenu" }, h("summary", { "aria-label": `More for ${p.name}`, title: "More" }, "⋯"));
     menu.append(h("div", { class: "automenulist" }, h("button", { class: "plain danger", onclick: () => confirm(`Remove ${p.name} from Contacts?\n\nThe notes about them are removed too.`) && ((c.open = null), act(() => api("DELETE", `contacts/people/${p.id}`))) }, "Remove from Contacts")));
     fill(
@@ -11786,8 +11799,10 @@ async function drawTaskPanel(id) {
           )
         : h("span", { class: "row" }, ownerBot ? keycap(ownerBot, 20, "", ownerBot.type) : null, t.ownerName);
   const parent = t.parent ? ui.tasks?.find((x) => x.id === t.parent) : null;
-  const comment = h("textarea", { rows: 3, placeholder: t.status === "review" ? "What should change? Sending it back wakes the agent." : "Write a note for the agent…", "aria-label": "Comment" });
-  const sendComment = () => comment.value.trim() && act(async () => (await api("POST", `work/${id}/comment`, { text: comment.value }), (comment.value = "")));
+  const comment = h("textarea", { rows: 3, placeholder: t.status === "review" ? "What should change? Sending it back wakes the agent." : "Write a note for the agent…", "aria-label": "Comment" }, ui.taskDraft?.id === id ? ui.taskDraft.text : "");
+  // A comment being written is kept while the panel redraws (a change of priority redraws it), and cleared when sent.
+  comment.addEventListener("input", () => (ui.taskDraft = { id, text: comment.value }));
+  const sendComment = () => comment.value.trim() && act(async () => (await api("POST", `work/${id}/comment`, { text: comment.value }), (comment.value = ""), (ui.taskDraft = null)));
   comment.addEventListener("keydown", (e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && sendComment());
   const reportText = quest?.said;
   const open = t.status !== "done" && t.status !== "cancelled";

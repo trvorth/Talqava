@@ -1,0 +1,116 @@
+// The running app, asked the way a browser asks: files of the page are kept and squeezed, odd requests are refused
+// cleanly, Contacts answers over the web, and the slow pages stay quick.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+
+const port = 20000 + Math.floor(Math.random() * 20000);
+const base = `http://127.0.0.1:${port}`;
+let child: ChildProcess;
+const call = (method: string, route: string, body?: unknown, headers: Record<string, string> = {}) =>
+  fetch(`${base}/api/${route}`, { method, headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), origin: base, ...headers }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+
+before(async () => {
+  child = spawn(process.execPath, [path.join(import.meta.dirname, "../../src/local/main.ts")], { env: { ...process.env, PORT: String(port), TALQAVA_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "talqava-running-")), TALQAVA_PASSWORD: "" }, stdio: "ignore" });
+  for (let i = 0; i < 300; i++) {
+    await new Promise((r) => setTimeout(r, 200));
+    if (await fetch(`${base}/api/state`).then((r) => r.ok, () => false)) return;
+  }
+  throw new Error("the app did not start within a minute");
+});
+after(() => void child?.kill());
+
+test("a file of the page is sent squeezed, and an unchanged one is answered with a few bytes", async () => {
+  const plain = await fetch(`${base}/app.js`, { headers: { "accept-encoding": "identity" } });
+  assert.equal(plain.status, 200);
+  assert.equal(plain.headers.get("cache-control"), "no-cache");
+  const tag = plain.headers.get("etag");
+  assert.ok(tag, "the file carries a tag the browser can ask about");
+  const code = Buffer.from(await plain.arrayBuffer());
+  assert.match(code.toString("utf8").slice(0, 400), /Talqava|import /);
+
+  // Asked with the tag it already has, the browser is told nothing changed.
+  const again = await fetch(`${base}/app.js`, { headers: { "if-none-match": tag! } });
+  assert.equal(again.status, 304);
+  assert.equal((await again.arrayBuffer()).byteLength, 0);
+
+  // The squeezed copy is the same file, at well under half the size. (node:http, so nothing unpacks it for us.)
+  const http = await import("node:http");
+  const squeezed = await new Promise<{ encoding: string | undefined; body: Buffer }>((resolve, reject) =>
+    http.get(`${base}/app.js`, { headers: { "accept-encoding": "gzip" } }, (res) => {
+      const parts: Buffer[] = [];
+      res.on("data", (d) => parts.push(d)).on("end", () => resolve({ encoding: res.headers["content-encoding"], body: Buffer.concat(parts) }));
+    }).on("error", reject),
+  );
+  assert.equal(squeezed.encoding, "gzip");
+  assert.ok(squeezed.body.length < code.length / 2, `squeezed ${squeezed.body.length} of ${code.length}`);
+  assert.deepEqual(zlib.gunzipSync(squeezed.body), code);
+
+  // A TypeScript file is never handed over as it is, and nothing outside the page's folder is reachable.
+  assert.equal((await fetch(`${base}/app.ts`)).status, 404);
+  assert.equal((await fetch(`${base}/..%2Fpackage.json`)).status, 404);
+});
+
+test("a request whose body is not an object, or that comes from another site, is refused cleanly", async () => {
+  for (const body of ["null", "[1,2]", '"words"', "7"]) {
+    const res = await call("PUT", "settings", body);
+    assert.equal(res.status, 400, `body ${body}`);
+    assert.match((await res.json()).error, /JSON object/);
+  }
+  assert.equal((await call("PUT", "settings", "{not json")).status, 400);
+  // A page in a sandboxed frame says its origin is "null": refused like any other site, not a crash.
+  assert.equal((await call("GET", "state", undefined, { origin: "null" })).status, 403);
+  assert.equal((await call("GET", "state", undefined, { origin: "https://elsewhere.example" })).status, 403);
+});
+
+test("text sent in pieces arrives whole, accents and all", async () => {
+  // Long enough to travel in several pieces, with letters of more than one byte throughout.
+  const note = "Café Ünal: señor Peña a commandé 12 crèmes brûlées. ".repeat(4000);
+  const added = await (await call("POST", "contacts/people", { name: "Zoë Müller" })).json();
+  assert.equal(added.name, "Zoë Müller");
+  // A note is cut at 4,000 characters; what is kept must match the start exactly, with no broken letters.
+  const saved = await (await call("POST", `contacts/people/${added.id}/notes`, { text: note })).json();
+  assert.equal(saved.text, note.slice(0, 4000).trim());
+  assert.ok(!saved.text.includes("�"), "no letter was broken where two pieces met");
+});
+
+test("Contacts over the web: add, find, change, note, bring in a list, remove", async () => {
+  const dana = await (await call("POST", "contacts/people", { name: "Dana Reyes", email: "dana@bakery.example", company: "Reyes Bakery" })).json();
+  assert.equal(dana.companyName, "Reyes Bakery");
+  assert.equal((await call("POST", "contacts/people", { name: "Twin", email: "DANA@bakery.example" })).status, 400);
+  assert.equal((await call("POST", "contacts/people", {})).status, 400);
+  const all = await (await call("GET", "contacts")).json();
+  assert.ok(all.people.some((p: { name: string }) => p.name === "Dana Reyes"));
+  assert.equal(all.companies.length, 1);
+  const changed = await (await call("PATCH", `contacts/people/${dana.id}`, { role: "Owner" })).json();
+  assert.equal(changed.role, "Owner");
+  await call("POST", `contacts/people/${dana.id}/notes`, { text: "Asked for the price list." });
+  assert.equal((await (await call("GET", `contacts/people/${dana.id}`)).json()).notes.length, 1);
+  assert.deepEqual(await (await call("POST", "contacts/import", { csv: "name,email\nAva Lin,ava@mill.example\n" })).json(), { added: 1, skipped: 0, noName: 0, already: 0, badEmail: 0 });
+  assert.equal((await call("GET", "contacts/people/0000000000000000")).status, 400);
+  assert.equal((await call("DELETE", `contacts/people/${dana.id}`)).status, 200);
+  assert.equal((await call("DELETE", `contacts/people/${dana.id}`)).status, 400);
+});
+
+test("apps: only known ones can be added, and removing one keeps its records", async () => {
+  const added = await (await call("PUT", "settings", { apps: ["contacts", "nonsense"] })).json();
+  assert.deepEqual(added.apps, ["contacts"]);
+  const removed = await (await call("PUT", "settings", { apps: [] })).json();
+  assert.deepEqual(removed.apps, []);
+  assert.ok((await (await call("GET", "contacts")).json()).people.length > 0, "the people are still there");
+});
+
+test("the team and the catalogue answer quickly once read", async () => {
+  // The first ask reads some eighty files; after that they are read again only when one changes.
+  await call("GET", "orgs");
+  await call("GET", "marketplace");
+  const started = performance.now();
+  for (let i = 0; i < 5; i++) await (await call("GET", "orgs")).json();
+  const each = (performance.now() - started) / 5;
+  assert.ok(each < 400, `asking for the team took ${Math.round(each)} ms each time; it took about 1,400 before the files were kept`);
+});

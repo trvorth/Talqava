@@ -17,6 +17,8 @@ export interface CrewProblem {
   problem: string;
 }
 
+const parsedBots = new Map<string, { stamp: string; bot: Bot }>();
+
 function readFolder(folder: string, source: BotSource, bots: Map<string, Bot>, problems: CrewProblem[]) {
   let names: string[];
   try {
@@ -29,7 +31,11 @@ function readFolder(folder: string, source: BotSource, bots: Map<string, Bot>, p
     try {
       const stat = fs.lstatSync(file);
       if (!stat.isFile() || stat.size > 50_000) throw new Error("not a small, ordinary file.");
-      const bot = parseBot(name.replace(/\.ya?ml$/, ""), fs.readFileSync(file, "utf8"), source);
+      // An agent's file is read again only when it changes: the team is asked for on almost every page.
+      const stamp = `${source}:${stat.mtimeMs}:${stat.size}`;
+      let had = parsedBots.get(file);
+      if (had?.stamp !== stamp) parsedBots.set(file, (had = { stamp, bot: parseBot(name.replace(/\.ya?ml$/, ""), fs.readFileSync(file, "utf8"), source) }));
+      const bot = structuredClone(had.bot);
       bots.set(bot.id, bot);
     } catch (err) {
       problems.push({ file, problem: (err as Error).message });
