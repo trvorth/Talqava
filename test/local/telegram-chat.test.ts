@@ -8,6 +8,15 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 
+/** Waits while something is still so. A wait that runs out says so and fails the test: it never passes silently. */
+async function waitWhile(still: () => boolean | Promise<boolean>, ms: number) {
+  const end = Date.now() + ms * 2;
+  while (await still()) {
+    if (Date.now() > end) throw new Error(`still waiting after ${ms * 2} ms for: ${String(still).slice(0, 200)}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
 process.env.TALQAVA_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "talqava-telegram-"));
 let T: typeof import("../../src/local/telegram-chat.ts");
 let store: typeof import("../../src/local/store.ts");
@@ -120,7 +129,7 @@ test("while the app runs it listens for messages, hands each over once, and move
   sent.length = 0;
   waiting.push({ update_id: 500, message: from(42, "Good morning") }, { update_id: 501, message: from(42, "And the weather?") });
   const listening = T.startTelegram(async (_c, text) => ({ conversation: "conv-3", reply: `Heard: ${text}` }));
-  for (let i = 0; i < 100 && sent.length < 2; i++) await new Promise((r) => setTimeout(r, 20));
+  await waitWhile(async () => sent.length < 2, 2000);
   await new Promise((r) => setTimeout(r, 120));
   listening.stop();
   assert.deepEqual(sent.map((s) => s.text), ["Heard: Good morning", "Heard: And the weather?"], "each message is answered once, in order");
