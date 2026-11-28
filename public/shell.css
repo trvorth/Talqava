@@ -40,11 +40,6 @@
 .rail .railitem.on::before { display: none; }
 .rail .railitem.on .ico { color: var(--text); }
 .rail .railitem:active { transform: scale(0.96); }
-/* New: the one filled button on the rail. */
-.rail .railitem.railnew { background: var(--accent); color: var(--on-accent); margin-bottom: 6px; }
-.rail .railitem.railnew:hover, .rail .railitem.railnew.on { background: var(--accent); color: var(--on-accent); filter: brightness(1.08); }
-.rail .railitem.railnew .ico { color: var(--on-accent); }
-.rail .railsep { width: 24px; height: 1px; background: var(--line); margin: 4px 0; }
 /* What needs you, as a number on the Inbox icon. */
 .rail .railitem .count { position: absolute; top: -3px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font: 600 10px/16px var(--sans); text-align: center; background: var(--warn, #ffb020); color: #0a0a0a; box-shadow: none; }
 /* Each icon says what it is when pointed at or reached with the keyboard. */
@@ -323,8 +318,6 @@ td.autonum .autoby { display: block; }
 .rail .railitem .raillabel { font: 500 11px/14px var(--sans); white-space: nowrap; }
 .rail .railitem.on { color: var(--text); }
 /* New is a plain button here: the green is kept for the one thing to do on the page. */
-.rail .railitem.railnew, .rail .railitem.railnew:hover, .rail .railitem.railnew.on { background: var(--panel); color: var(--text); border: 1px solid var(--line); filter: none; margin-bottom: 4px; }
-.rail .railitem.railnew .ico { color: var(--text); }
 .rail .railitem .count { top: 2px; right: 14px; }
 
 .simplepage { max-width: 860px; margin: 0 auto; gap: 24px; padding-bottom: 48px; }
@@ -478,7 +471,7 @@ details.agentmore > * + * { margin-top: 10px; }
    the code face is for code, and for figures that line up in a column.
    ===================================================================== */
 .label, .acctlabel, .modelgroup, .sidelabel, .memnote .mlabel, .listlabel, .grouplabel, .dhead, .repoline, .receipt h3, .rtotals span, .rmark,
-.frow.fheadrow, .posrow.head, .whychain .whykind, .taskpri, .guidekicker, .briefmark, .inboxkind, .autotable th, .briefstate, .teamhead .st {
+.frow.fheadrow, .posrow.head, .whychain .whykind, .taskpri, .guidekicker, .briefmark, .inboxkind, .autotable th, .briefstate {
   text-transform: none; letter-spacing: 0; font-family: var(--sans);
 }
 .label, .acctlabel, .modelgroup, .sidelabel, .listlabel, .grouplabel, .guidekicker { font-size: 12.5px; font-weight: 600; }
@@ -542,3 +535,15 @@ button.plain.apptile:hover { border-color: var(--line2); }
 .addapp .taskfacts { grid-template-columns: 120px minmax(0, 1fr); align-items: start; }
 .contactspage { display: flex; flex-direction: column; gap: 14px; }
 .contactspage .simplechips { margin: 0; }
+
+/* The two bars at the top are the same on every page: the search bar, then (where a place has parts) one row of tabs.
+   Neither may be squeezed by the page under it, which is what clipped the selected tab. */
+.main > .top, .main > .areatabs { flex: none; }
+.areatabs { min-height: 48px; padding: 0 20px; gap: 6px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.areatab, .appback { font-size: 13.5px; line-height: 20px; padding: 5px 12px; min-height: 32px; border-radius: 999px; }
+.areatab { color: var(--soft); border: 1px solid transparent; }
+.areatab:hover, .appback:hover { background: var(--surface-hover); color: var(--text); }
+.areatab.on { background: var(--raised); border-color: var(--line); color: var(--text); font-weight: 600; }
+.appback { color: var(--muted); }
+.appsep { color: var(--muted); padding: 0; }
+@media (max-width: 720px) { .areatabs { padding: 0 10px; } }

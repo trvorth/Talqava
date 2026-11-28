@@ -139,7 +139,7 @@ body::before {
 .top { border-bottom: 1px solid var(--glass-line); position: relative; z-index: 5; }
 .side, .logcol { border-color: var(--glass-line); }
 
-.palette ul, dialog, .menu, .popover, .chatactions {
+.palette ul, dialog, .menu {
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
@@ -195,20 +195,20 @@ input:focus, select:focus, textarea:focus { border-color: color-mix(in srgb, var
 :root[data-theme="light"] input, :root[data-theme="light"] select, :root[data-theme="light"] textarea { box-shadow: none; }
 
 /* ---------- surfaces: translucent cards that lift when they can be clicked ---------- */
-.card, .mcard, .mfeat, .irow, .stat, .facts, .instructions, .qcard, .core-card, .groupframe, .suggestbox, .startpanel, .suggestcard, .teamcard, .report, .memnote, .banner, .readbody, .orgx .panel, .orgside {
+.card, .mcard, .mfeat, .stat, .facts, .instructions, .qcard, .core-card, .groupframe, .suggestbox, .startpanel, .suggestcard, .report, .memnote, .banner, .readbody, .orgx .panel {
   border-color: var(--glass-line);
   box-shadow: var(--shadow-s), var(--glass-hi);
 }
-.card, .mcard, .mfeat, .irow, .stat, .facts, .qcard, .core-card, .groupframe, .suggestcard, .teamcard { background: var(--panel); border-radius: var(--r-l); }
-.mcard, .mfeat, .qcard, .teambot, .onode, .suggestcard, .teamcard, .groupframe, .person, .additem {
+.card, .mcard, .mfeat, .stat, .facts, .qcard, .core-card, .groupframe, .suggestcard { background: var(--panel); border-radius: var(--r-l); }
+.mcard, .mfeat, .qcard, .suggestcard, .groupframe, .person, .additem {
   transition: transform var(--t2) var(--ease), box-shadow var(--t2) var(--ease), border-color var(--t2) var(--ease), background var(--t2) var(--ease);
 }
-.mcard:hover, .mfeat:hover, .qcard:hover, .suggestcard:hover, .teamcard:hover {
+.mcard:hover, .mfeat:hover, .qcard:hover, .suggestcard:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-m), var(--glass-hi);
 }
 /* A gradient edge on what is selected or dropped onto. */
-.groupframe.on, .onode.on, .suggestbox, .startpanel, .dropover {
+.groupframe.on, .suggestbox, .startpanel, .dropover {
   position: relative;
 }
 .groupframe.on::after, .suggestbox::after, .startpanel::after, .dropover::after {
@@ -221,12 +221,10 @@ input:focus, select:focus, textarea:focus { border-color: color-mix(in srgb, var
 .startpanel { border-style: solid; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 
 /* Counts and labels */
-.pill.solid.loud, .mpill.on, .chip.rec, .wiznum, .youmark, .istep.done .istepmark { background: var(--grad-accent); border-color: transparent; color: var(--on-accent); }
+.pill.solid.loud, .mpill.on, .wiznum, .youmark, .istep.done .istepmark { background: var(--grad-accent); border-color: transparent; color: var(--on-accent); }
 .mlabel, .pill { transition: background var(--t2) var(--ease); }
 
 /* The inbox */
-.mailrow { transition: background var(--t2) var(--ease), box-shadow var(--t2) var(--ease); }
-.mailrow.open { background: var(--grad-soft), var(--panel); box-shadow: inset 3px 0 0 var(--accent); }
 .msg.user { background: var(--grad-soft), var(--raised); border-color: var(--glass-line); border-radius: 16px 16px 6px 16px; }
 .compose { border-color: var(--glass-line); background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .compose textarea { background: var(--field); border-radius: var(--r-l); }
@@ -247,12 +245,12 @@ dialog::backdrop { background: var(--scrim); -webkit-backdrop-filter: blur(6px);
 .body.enter > *:nth-child(3) { animation-delay: 80ms; }
 @keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 /* Lists arrive in a short cascade. */
-.body.enter :is(.mcard, .qcard, .groupframe, .mailrow, .irow, .suggestcard, .teamcard, .stat, .auditrow) { animation: page-in var(--t3) var(--ease) both; }
-.body.enter :is(.mcard, .qcard, .groupframe, .mailrow, .irow, .suggestcard, .teamcard, .stat, .auditrow):nth-child(2) { animation-delay: 30ms; }
-.body.enter :is(.mcard, .qcard, .groupframe, .mailrow, .irow, .suggestcard, .teamcard, .stat, .auditrow):nth-child(3) { animation-delay: 60ms; }
-.body.enter :is(.mcard, .qcard, .groupframe, .mailrow, .irow, .suggestcard, .teamcard, .stat, .auditrow):nth-child(4) { animation-delay: 90ms; }
-.body.enter :is(.mcard, .qcard, .groupframe, .mailrow, .irow, .suggestcard, .teamcard, .stat, .auditrow):nth-child(5) { animation-delay: 120ms; }
-.body.enter :is(.mcard, .qcard, .groupframe, .mailrow, .irow, .suggestcard, .teamcard, .stat, .auditrow):nth-child(n + 6) { animation-delay: 150ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow) { animation: page-in var(--t3) var(--ease) both; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(2) { animation-delay: 30ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(3) { animation-delay: 60ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(4) { animation-delay: 90ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(5) { animation-delay: 120ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(n + 6) { animation-delay: 150ms; }
 
 /* ---------- the brand video: welcome and empty screens ---------- */
 .hero { position: relative; overflow: hidden; isolation: isolate; border-radius: var(--r-xl); }
