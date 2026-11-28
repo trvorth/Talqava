@@ -3,6 +3,7 @@ import { contacts } from "./contacts.ts";
 import { pageFile } from "./static.ts";
 import { HttpError, refused } from "./refusals.ts";
 import { rightTry, tooManyTries, wrongTry } from "./signin-limit.ts";
+import { passwordSessions } from "./password-sessions.ts";
 import { forgetFound } from "./tool-discovery.ts";
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -463,9 +464,6 @@ const passwordKey = (password: string) => crypto.scryptSync(password, `talqava-s
 let ownKey: Buffer | null = null;
 /** The key of the password this app was started with, worked out once. */
 const ownPasswordKey = () => (ownKey ??= passwordKey(PASSWORD));
-const sessionToken = () => crypto.createHmac("sha256", getConfig().sessionSecret).update("session:").update(ownPasswordKey()).digest("hex");
-/** Compares two texts without giving away, by how long it takes, where they differ. */
-const sameText = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 const cookieOf = (req: IncomingMessage) => new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([a-f0-9]+)`).exec(req.headers.cookie || "")?.[1];
 /** The person a request comes from, once people are set up; null otherwise or when not signed in. */
@@ -474,8 +472,7 @@ const personOf = (req: IncomingMessage): Person | null => (people.enabled() ? pe
 function signedIn(req: IncomingMessage): boolean {
   if (people.enabled()) return Boolean(personOf(req));
   if (!PASSWORD) return true;
-  const cookie = cookieOf(req);
-  return Boolean(cookie) && sameText(cookie!, sessionToken());
+  return passwordSessions.has(cookieOf(req));
 }
 
 // Without a password the page only answers to this machine's own address, and
@@ -1091,6 +1088,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
   }
   if (route === "POST logout") {
     people.signOut(cookieOf(req));
+    passwordSessions.end(cookieOf(req));
     return send(res, 200, { ok: true }, sessionCookie("", 0));
   }
   if (route === "POST login") {
@@ -1102,8 +1100,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
       throw new HttpError(401, "Wrong password.");
     }
     rightTry();
-    const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
-    return send(res, 200, { ok: true }, { "set-cookie": `${SESSION_COOKIE}=${sessionToken()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}` });
+    return send(res, 200, { ok: true }, sessionCookie(passwordSessions.start(), passwordSessions.seconds));
   }
   if (route === "GET integrations" && parts[1] === "openrouter" && parts[2] === "callback") {
     // OpenRouter sends the person's browser back here after they approve. The browser may not be signed in to

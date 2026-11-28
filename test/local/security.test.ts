@@ -17,7 +17,7 @@ test("tags are stripped until none can form from the pieces", async () => {
   assert.equal(stripTags("no tags"), "no tags");
 });
 
-test("with a password set, nothing is served without signing in, and only the right password signs in", { timeout: 60_000 }, async () => {
+test("with a password set, nothing is served without signing in, and only the right password signs in", { timeout: 120_000 }, async () => {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, [path.join(import.meta.dirname, "../../src/local/main.ts")], {
     env: { ...process.env, PORT: String(port), TALQAVA_PASSWORD: "correct horse battery", TALQAVA_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "talqava-signin-")), TALQAVA_GITHUB_API: "http://127.0.0.1:9" },
@@ -43,6 +43,15 @@ test("with a password set, nothing is served without signing in, and only the ri
     // A cookie that is nearly right, or of another length, is refused.
     assert.equal((await fetch(`${base}/api/state`, { headers: { cookie: `${cookie.slice(0, -1)}${cookie.endsWith("0") ? "1" : "0"}` } })).status, 401);
     assert.equal((await fetch(`${base}/api/state`, { headers: { cookie: `${cookie.split("=")[0]}=abc` } })).status, 401);
+    // Each sign-in is a session of its own, and signing out ends that one at once, not the others.
+    const second = (await login("correct horse battery")).headers.get("set-cookie")!.split(";")[0];
+    assert.notEqual(second, cookie);
+    assert.equal((await fetch(`${base}/api/logout`, { method: "POST", headers: { "content-type": "application/json", origin: base, cookie }, body: "{}" })).status, 200);
+    assert.equal((await fetch(`${base}/api/state`, { headers: { cookie } })).status, 401, "the signed-out session no longer works");
+    assert.equal((await fetch(`${base}/api/state`, { headers: { cookie: second } })).status, 200, "the other session still does");
+    // Ten wrong passwords pause sign-in for everyone for a minute, the right password included.
+    for (let i = 0; i < 10; i++) await login(`wrong ${i}`);
+    assert.equal((await login("correct horse battery")).status, 429);
   } finally {
     child.kill();
   }
