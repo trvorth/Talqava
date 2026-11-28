@@ -209,7 +209,7 @@ async function showLogin() {
         }, form);
       },
     },
-    h("div", { class: "brand", role: "img", "aria-label": "Talqava" }, brandLogo({ mark: 48, word: 18 })),
+    h("div", { class: "brand", role: "img", "aria-label": "Talqava Office" }, brandLogo({ mark: 48, word: 18 })),
     how.sso ? h("a", { class: "button primary ssobutton", href: "/api/sso/start" }, "Sign in with your company account") : null,
     how.sso ? h("p", { class: "note small" }, how.ssoOnly ? "Passwords are switched off. The owner can still sign in with theirs below." : "Or sign in with your email and password:") : null,
     how.people ? email : null,
@@ -233,7 +233,7 @@ async function boot() {
   } catch {
     return;
   }
-  document.title = "Talqava";
+  document.title = "Talqava Office";
   state.me = await api("GET", "me").catch(() => null);
   if (state.me?.mustSetUpSecondStep) state.view = "security";
   if (!state.config.projects.includes(state.project)) state.project = "";
@@ -682,7 +682,7 @@ const COMMANDS: [string, () => void][] = [
   ["Create an agent", () => go("bot", "new")],
   ["Organization", () => go("team")],
   ["Add someone to the team", () => go("market")],
-  ["Office", () => go("office")],
+  ["All files", () => go("office")],
   ["Documents", () => go("docs")],
   ["Sheets", () => go("sheets")],
   ["Slides", () => go("slides")],
@@ -9516,7 +9516,7 @@ function showWelcome() {
   const point = (where, about) => h("li", {}, h("b", {}, where), ` ${about}`);
   fill(
     dialog,
-    h("h3", {}, "Welcome to Talqava"),
+    h("h3", {}, "Welcome to Talqava Office"),
     h("p", {}, "You ask, your team of AI agents does the work, and anything that sends, changes or deletes waits for your yes."),
     h(
       "ul",

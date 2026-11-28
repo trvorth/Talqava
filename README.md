@@ -2,7 +2,7 @@
   <img src="desktop/assets/icon.svg" width="88" height="88" alt="Talqava logo">
 </p>
 
-<h1 align="center">Talqava</h1>
+<h1 align="center">Talqava Office</h1>
 
 <p align="center"><strong>Run your organization with AI agents.</strong><br>
 An open-source operating layer for businesses, startups and operations, that sits on top of any AI model.</p>

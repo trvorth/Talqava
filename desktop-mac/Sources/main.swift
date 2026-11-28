@@ -9,7 +9,8 @@ import ServiceManagement
 import UniformTypeIdentifiers
 import WebKit
 
-let appName = "Talqava"
+// The app is Talqava Office; Talqava is the family name. File and folder names keep the short name.
+let appName = "Talqava Office"
 let firstPort = 8788 // 8787 is left for the web version, so both can run at once
 let host = "127.0.0.1"
 
@@ -381,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       item("Show \(appName)", #selector(showWindow), "1"),
     ])
     add("Help", [
-      item("Talqava User Guide", #selector(showGuide), "?"),
+      item("Talqava Office User Guide", #selector(showGuide), "?"),
       .separator(),
       docItem("Terms of Use", "terms"), docItem("Privacy Policy", "privacy"), docItem("Acceptable Use Policy", "acceptable-use"), docItem("Licence", "license"), docItem("Third-party Notices", "notices"),
       .separator(),

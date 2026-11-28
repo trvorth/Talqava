@@ -1,6 +1,6 @@
-# Office: Documents, Sheets and Notes
+# Files: Documents, Sheets and Notes
 
-Office is where you and your agents write things that are not procedures: letters, proposals and reports under **Documents**, budgets and forecasts that calculate under **Sheets**, and quick notes, meeting notes and ideas under **Notes**. Everything stays on this computer.
+Files is where you and your agents write things that are not procedures: letters, proposals and reports under **Documents**, budgets and forecasts that calculate under **Sheets**, and quick notes, meeting notes and ideas under **Notes**. Everything stays on this computer.
 
 ## What you'll see
 
