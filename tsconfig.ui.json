@@ -9,7 +9,7 @@
       "dom.iterable"
     ],
     "noEmit": true,
-    "strict": false,
+    "strict": true,
     "noImplicitAny": false,
     "erasableSyntaxOnly": true,
     "skipLibCheck": true,
@@ -81,7 +81,10 @@
       "/messages.js": [
         "./public/messages.ts"
       ]
-    }
+    },
+    "noUnusedLocals": true,
+    "noFallthroughCasesInSwitch": true,
+    "allowUnreachableCode": false
   },
   "include": [
     "public/*.ts"

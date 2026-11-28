@@ -100,7 +100,7 @@ function whoPicker(current = "") {
 }
 
 /** Adds a schedule, or changes one. */
-function scheduleForm(col, job = null, done) {
+function scheduleForm(col, job: any = null, done) {
   const name = h("input", { placeholder: "e.g. Morning news digest", value: job?.name ?? "", maxlength: 80 });
   const when = whenPicker(job?.schedule ?? "0 9 * * 1-5");
   // Opened from a position's panel, a new automation starts out belonging to that position.

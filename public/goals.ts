@@ -87,7 +87,7 @@ export function drawGoals() {
 }
 
 /** Adds a goal, or edits one (`g`). */
-export async function goalDialog(g = null) {
+export async function goalDialog(g: any = null) {
   const org = activeOrg();
   const title = h("input", { value: g?.title ?? "", maxlength: 160, placeholder: "e.g. 40 wholesale customers", "aria-label": "Goal" });
   const target = h("input", { type: "number", step: "any", value: g?.target ?? "", placeholder: "e.g. 40", "aria-label": "Target" });
@@ -96,7 +96,7 @@ export async function goalDialog(g = null) {
   const due = h("input", { type: "date", value: g?.due ?? "", "aria-label": "By" });
   const group = h("select", { "aria-label": "For" }, h("option", { value: "" }, "The whole organization"), (org.groups ?? []).map((x) => h("option", { value: x.id, selected: g?.group === x.id }, x.name)));
   const extra = g ? h("div", { class: "row" }, h("button", { class: "small", type: "button", onclick: () => (dialogChoice = "drop") }, g.status === "dropped" ? "Make it active" : "Drop this goal"), h("button", { class: "small danger", type: "button", onclick: () => (dialogChoice = "remove") }, "Remove")) : null;
-  let dialogChoice = null;
+  let dialogChoice: any = null;
   const body = h("div", { class: "composeform" }, h("label", {}, "Goal", title), h("div", { class: "row" }, h("label", { class: "grow" }, "Target", target), h("label", { class: "grow" }, "Now at", current), h("label", { class: "grow" }, "Counted in", unit)), h("div", { class: "row" }, h("label", { class: "grow" }, "By", due), h("label", { class: "grow" }, "For", group)), h("p", { class: "note small" }, "Make it measurable if you can: a number to reach and a date. Agents are told the goal each task serves."), extra);
   if (extra) extra.addEventListener("click", (e) => e.target.closest("button") && body.closest("dialog")?.querySelector(".row.end button.primary")?.click());
   const got = await libDialog(g ? "Edit the goal" : "New goal", body, [[g ? "Save" : "Set the goal", () => ({ title: title.value.trim(), target: target.value === "" ? null : Number(target.value), current: current.value === "" ? null : Number(current.value), unit: unit.value.trim(), due: due.value || null, group: group.value || null }), true]]);
@@ -114,7 +114,7 @@ export async function goalDialog(g = null) {
 }
 
 /** Adds a project under a goal, or edits one. */
-export async function projectDialog({ project = null, goal = null } = {}) {
+export async function projectDialog({ project = null, goal = null }: any = {}) {
   const org = activeOrg();
   const title = h("input", { value: project?.title ?? "", maxlength: 160, placeholder: "e.g. Wholesale outreach in the north of town", "aria-label": "Project" });
   const about = h("textarea", { rows: 3, placeholder: "What it covers (optional)", "aria-label": "About" }, project?.description ?? "");

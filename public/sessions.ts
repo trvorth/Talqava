@@ -10,7 +10,7 @@ import { loadMail, mailMessages, markOf } from "/mailbox.js";
 import { micButton } from "/speech.js";
 import { ago, money } from "/words.js";
 
-export function conversationPane({ tools = false } = {}) {
+export function conversationPane({ tools = false }: any = {}) {
   ui.log = h("div", { class: "col" });
   ui.scroll = h("div", { class: "scroll" }, ui.log);
   ui.input = h("textarea", { rows: 1, placeholder: `Message ${speaker()}…` });
@@ -307,7 +307,7 @@ function modelPicker() {
   const name = () => fill(button, h("span", { class: "modelbtnname" }, parts(state.config.model).name), h("span", { class: "modelbtnmore", "aria-hidden": "true" }, "⌄"));
   name();
   // Every model of every connected service, fetched once when the list is first opened.
-  let all = null;
+  let all: any = null;
   const load = async () =>
     (all ??= (
       await Promise.all(
@@ -491,7 +491,7 @@ function syncPin() {
 
 export function renderChatList(force = false) {
   if (!ui.chatSide || state.view !== "chat") return;
-  if (!force && ui.chatSide.contains(document.activeElement) && document.activeElement.matches("input, select")) return; // not while the person is choosing or typing
+  if (!force && ui.chatSide.contains(document.activeElement) && document.activeElement?.matches("input, select")) return; // not while the person is choosing or typing
   if (!force && ui.chatSide.querySelector(".sessmenu[open]")) return; // nor while a session's menu is open
   // One list of sessions: every chat and every task you started, newest first. Each can be pinned, renamed and archived.
   const all = (state.sessions ?? state.convs.map((c) => ({ ...c, kind: "chat", state: c.needsApproval ? "waiting" : c.running ? "working" : "idle" }))).filter((x) => (x.space || "") === state.space || x.kind === "task");
@@ -574,7 +574,7 @@ export async function submit() {
     const mention = /^@([\w-]+)\s+([\s\S]+)$/.exec(text);
     const bot = mention ? bots.find((b) => b.id === mention[1].toLowerCase() || b.name.toLowerCase().replace(/\s+/g, "-").startsWith(mention[1].toLowerCase()) || b.name.toLowerCase().startsWith(mention[1].toLowerCase())) : null;
     if (mention && !bot) return toast(`Nobody on your team is called “${mention[1]}”. Open Team to see their names, or ask without the @.`);
-    if (bot) return (ui.input.value = ""), sendQuest(bot, mention[2].trim());
+    if (bot) return (ui.input.value = ""), sendQuest(bot, mention![2].trim());
   }
   await attempt(async () => {
     if (!state.convId) {

@@ -13,7 +13,7 @@ import { officeDay, shortWhen, when } from "/words.js";
 
 // A tree of pages on the left; a page on the right, edited in place and saved as you type. Agents read pages,
 // file their results as pages, and suggest changes that wait here (and in the inbox) for the owner.
-let editorModule = null;
+let editorModule: any = null;
 // The page editor is one bundled file (see public/vendor/editor.LICENSES.txt); it has no types of its own.
 const EDITOR_FILE: string = "/vendor/editor.js";
 const loadEditor = () => (editorModule ??= import(EDITOR_FILE));
@@ -61,7 +61,7 @@ export async function workspaceView() {
 }
 
 /** A new page, under `parent` (or at the top), opened with its title ready to type. */
-async function newPage(parent = null, title = "") {
+async function newPage(parent: any = null, title = "") {
   await attempt(async () => {
     const page = await api("POST", "workspace/pages", { parent, title: title || "Untitled" });
     if (parent) ui.ws.collapsed.delete(parent);
@@ -253,7 +253,7 @@ async function renderWsPage(col, id) {
 
   // ----- saving as you type -----
   let rev = page.rev;
-  let timer = null;
+  let timer: any = null;
   let saving = Promise.resolve();
   const status = h("span", { class: "wsstatus note small" }, "Saved");
   const conflict = h("div");
@@ -556,7 +556,7 @@ function attachmentsPart(page, id, col) {
   const remove = (f) => confirm(`Remove “${f.name}” from this ${page.kind === "note" ? "note" : "document"}? The file is deleted.`) && attempt(async () => (await api("DELETE", `workspace/pages/${id}/attachments/${f.id}`), openPage(id)), col);
   // A voice memo: recorded here with this computer's microphone and kept with the note. It is sent nowhere.
   const recordNote = h("p", { class: "note small", hidden: true, role: "status" });
-  let recorder = null;
+  let recorder: any = null;
   const recordButton = h("button", { class: "small", onclick: () => (recorder ? recorder.stop() : record()) }, "Record a voice memo");
   const record = () =>
     attempt(async () => {
@@ -776,7 +776,7 @@ function slideChart(pageId, title) {
       if (page.kind !== "sheet") throw new Error("not a sheet");
       const file = eng.parseFile(page.markdown);
       const want = String(title ?? "").trim().toLowerCase();
-      let found = null;
+      let found: any = null;
       file.sheets.forEach((sh, tab) => sh.charts.forEach((ch) => (found ??= !want || String(ch.title ?? "").trim().toLowerCase() === want ? { ch, tab } : null)));
       if (!found) return fill(box, h("p", { class: "note small" }, want ? `The sheet “${page.title}” has no chart called “${title}”.` : `The sheet “${page.title}” has no chart yet.`));
       fill(box, h("figcaption", {}, h("b", {}, found.ch.title || "Chart"), h("span", { class: "note small" }, `, from ${page.title}`)), chartPicture(eng, found.ch.type, chartPoints(eng, eng.compute(file), found.tab, found.ch.range)));
@@ -908,7 +908,7 @@ async function renderDeck(col, id) {
   let slides = parseDeck(page.markdown);
   let at = Math.min(ui.ws.slide?.[id] ?? 0, slides.length - 1);
   let rev = page.rev;
-  let timer = null;
+  let timer: any = null;
   const status = h("span", { class: "wsstatus note small" }, "Saved");
   const save = async () => {
     clearTimeout(timer);
@@ -1371,7 +1371,7 @@ export async function officeView() {
       aside ? h("p", { class: "note small" }, `${aside} sheet${aside === 1 ? " or presentation is" : "s and presentations are"} set aside and not listed. Switch on Sheets and Slides under Settings › Labs to see ${aside === 1 ? "it" : "them"}.`) : null,
     ];
   };
-  let timer = null;
+  let timer: any = null;
   q.addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
@@ -1571,7 +1571,7 @@ async function renderSheet(col, id) {
 
   // ----- saving as you type -----
   let rev = page.rev;
-  let timer = null;
+  let timer: any = null;
   let saving = Promise.resolve();
   const status = h("span", { class: "wsstatus note small", role: "status" }, "Saved");
   const conflict = h("div");
@@ -2246,7 +2246,7 @@ function waitingChangesSection() {
 /** Security › Directory sync: the company's identity provider adds people and switches them off, with a token made here. */
 function directorySection() {
   const box = h("section", { class: "isec" }, h("h2", {}, "Directory sync"));
-  const draw = async (shown = null) => {
+  const draw = async (shown: any = null) => {
     let d;
     try {
       d = await api("GET", "people/directory");

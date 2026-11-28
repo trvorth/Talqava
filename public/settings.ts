@@ -18,7 +18,7 @@ import { shortWhen, when } from "/words.js";
 export function aiModelsSection(col) {
   const box = h("div", { class: "aimodels" }, h("p", { class: "note" }, "Loading the AI services…"));
   col.append(box);
-  let g = null;
+  let g: any = null;
   const refresh = async () => {
     g = await api("GET", "gateway").catch(() => null);
     state.config = await api("GET", "state").catch(() => state.config);
