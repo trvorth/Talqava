@@ -4,7 +4,11 @@ What changed in Talqava, newest first. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
-Everything so far, on the way to the first release (0.1.0).
+Nothing yet.
+
+## 0.1.0 (preview), 29 November 2026
+
+The first preview release, with an unsigned Mac app for Apple-chip Macs: [release notes and download](https://github.com/Talqava/Talqava/releases/tag/v0.1.0).
 
 ### Talqava Office
 

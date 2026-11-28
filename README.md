@@ -47,7 +47,7 @@ Talqava Office does seven jobs.
 
 ### The Mac app
 
-A downloadable Mac app is on its way; watch the [releases](https://github.com/Talqava/Talqava/releases). Until then you can build it yourself in a few minutes (see [The Mac app, built yourself](#the-mac-app-built-yourself)) or run Talqava Office in your browser with the one-line install below.
+Download the preview for Apple-chip Macs from the [latest release](https://github.com/Talqava/Talqava/releases). It is not yet signed by Apple, so macOS stops it the first time; the release page has the four steps to open it. You can also build it yourself in a few minutes (see [The Mac app, built yourself](#the-mac-app-built-yourself)) or run Talqava Office in your browser with the one-line install below.
 
 ### Install it (macOS and Linux)
 
@@ -147,7 +147,7 @@ npm install
 ./desktop-mac/build.sh
 ```
 
-The app is written to `desktop-mac/dist/Talqava.app`. Copy it to your Applications folder to use it. It keeps its data in `~/Library/Application Support/Talqava`. A copy you build yourself runs on the Mac that built it; a download for everyone needs Apple's signature, which is on its way.
+The app is written to `desktop-mac/dist/Talqava.app`. Copy it to your Applications folder to use it. It keeps its data in `~/Library/Application Support/Talqava`. A copy you build yourself opens without a warning on the Mac that built it. The download on the releases page is the same app, not yet signed by Apple.
 
 **Windows and Linux (not yet tried by a person).** The older `desktop` folder builds a Windows installer (`npm run dist:win`) and a Linux AppImage (`npm run dist:linux`), each on its own kind of computer. The **Desktop builds** workflow on GitHub builds both and checks that the packaged app's server starts. On Windows, the agents' shell tool needs [Git for Windows](https://git-scm.com). If you try one, please [tell us how it went](https://github.com/Talqava/Talqava/issues/20).
 
