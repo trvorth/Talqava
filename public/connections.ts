@@ -2,11 +2,11 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { KINDS, activeOrg, api, app, attempt, fill, go, h, lab, loadCrew, look, page, remember, renderTop, state, tick, toast, tokens, ui } from "/app.js";
-import { add } from "/messages.js";
-import { connect } from "/sessions.js";
+import { activeOrg, api, attempt, fill, h, lab, loadCrew, remember, renderTop, state, toast, ui } from "/app.js";
+
+
 import { aiModelsSection } from "/settings.js";
-import { money, shortWhen, when } from "/words.js";
+import { money, shortWhen } from "/words.js";
 
 // The outside tools agents work with, filed by category. Git is the first:
 // repositories agents may work on, each task in a branch and copy of its own.

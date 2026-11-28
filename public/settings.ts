@@ -2,13 +2,13 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { LABS, NEON, api, app, applyAccent, attempt, boot, currentAccent, fill, go, h, lab, look, needsKey, page, renderAreaTabs, renderSide, renderTop, state, swatches, toast, tokens, ui } from "/app.js";
-import { within } from "/workdesk.js";
+import { LABS, NEON, api, applyAccent, attempt, boot, currentAccent, fill, go, h, lab, needsKey, page, renderAreaTabs, renderSide, renderTop, state, swatches, toast, ui } from "/app.js";
+
 import { usesCard } from "/tasks.js";
-import { connect } from "/sessions.js";
+
 import { showLegal } from "/workspace.js";
-import { agentName } from "/mailbox.js";
-import { money, shortWhen, when } from "/words.js";
+
+import { shortWhen, when } from "/words.js";
 
 /**
  * AI models: every AI service Talqava can use, in one place. Pick a service, paste its key,

@@ -1,26 +1,26 @@
 // The Talqava window. No framework: small helpers that build DOM nodes.
 // Layout: a top bar (repository, command box, spending, settings) over a body
 // that each view fills: home base, a quest, a bot, chats, and the other pages.
-import { add, setRunning, summarize } from "/messages.js";
+import { setRunning, summarize } from "/messages.js";
 import { homeView, openCoreQuest, peopleView, renderHome } from "/workdesk.js";
 import { botView } from "/agent.js";
 import { projectView, projectsView } from "/projects.js";
-import { TASK_STATUS_WORDS, createTask, newTaskDialog, openTask, refreshTasks, tasksView } from "/tasks.js";
-import { chatBotOf, chatView, connect, conversationPane, openNeed, renderChatList, sessionsView, speaker, submit } from "/sessions.js";
+import { createTask, openTask, refreshTasks, tasksView } from "/tasks.js";
+import { chatView, connect, conversationPane, renderChatList, sessionsView, submit } from "/sessions.js";
 import { docsView, guideFor, notesView, officeView, openPage, securityView, setupView, setupWanted, sheetsView, showGuide, showWelcome, slidesView, workspaceView } from "/workspace.js";
 import { integrationsView } from "/connections.js";
-import { aiModelsSection, settingsView } from "/settings.js";
+import { settingsView } from "/settings.js";
 import { drawGoals, goalDialog, projectDialog } from "/goals.js";
 import { teamView } from "/organization.js";
-import { LABEL_WORDS, agentName, answerProposal, inboxView, loadMail, loadPageSuggestions, mailMessages, markOf, renderInbox, syncInboxCount } from "/mailbox.js";
-import { libraryView, micButton, speechReady, toPlainSound, writeOut } from "/speech.js";
-import { loadMarket, marketBotView, marketView, packPreview } from "/marketplace.js";
+import { LABEL_WORDS, inboxView, loadPageSuggestions, mailMessages, renderInbox, syncInboxCount } from "/mailbox.js";
+import { libraryView } from "/speech.js";
+import { marketBotView, marketView } from "/marketplace.js";
 import { skillsView } from "/skills.js";
 import { memoryView } from "/memory.js";
-import { briefingEdit, jobsView, usageView } from "/schedules.js";
-import { renderMarkdown } from "/markdown.js";
+import { jobsView, usageView } from "/schedules.js";
+
 import { appOf, appsView, contactsView, hasApp } from "/apps.js";
-import { NAMES, ago, basename, costWords, dueWords, money, officeDay, ordinal, plainStep, shortWhen, when } from "/words.js";
+import { NAMES, basename, money, plainStep, shortWhen, when } from "/words.js";
 
 export const app = document.getElementById("app");
 export const state: any = {

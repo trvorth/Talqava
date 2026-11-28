@@ -2,13 +2,13 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, app, attempt, botStyle, fill, go, h, heroVideo, icon, keycap, libDialog, loadCrew, loadOrgs, loadSpaces, look, mood, needsKey, page, refreshList, remember, roleLine, roleOf, sendQuest, setSpace, spaceName, state, toast, ui } from "/app.js";
-import { add, onEvent, setRunning } from "/messages.js";
-import { TASK_IDEAS, departmentOf, navFooter, within } from "/workdesk.js";
+import { activeOrg, api, attempt, botStyle, fill, go, h, heroVideo, icon, keycap, libDialog, loadCrew, loadOrgs, loadSpaces, needsKey, refreshList, roleLine, roleOf, sendQuest, setSpace, spaceName, state, toast, ui } from "/app.js";
+import { onEvent, setRunning } from "/messages.js";
+import { TASK_IDEAS, departmentOf, navFooter } from "/workdesk.js";
 import { newTaskDialog } from "/tasks.js";
 import { loadMail, mailMessages, markOf } from "/mailbox.js";
 import { micButton } from "/speech.js";
-import { ago, money, when } from "/words.js";
+import { ago, money } from "/words.js";
 
 export function conversationPane({ tools = false } = {}) {
   ui.log = h("div", { class: "col" });

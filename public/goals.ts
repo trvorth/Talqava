@@ -2,10 +2,10 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, attempt, fill, go, h, libDialog, loadSpaces, page, state, ui } from "/app.js";
+import { activeOrg, api, attempt, fill, go, h, libDialog, loadSpaces, state, ui } from "/app.js";
 import { PROJECT_STATUS_WORDS, projectView, projectsView } from "/projects.js";
 import { drawBoard, newTaskDialog, refreshTasks, tasksHead } from "/tasks.js";
-import { dueWords, when } from "/words.js";
+import { dueWords } from "/words.js";
 
 /** "12 of 40 customers" for a goal with a target, or "" without one. */
 const goalProgress = (g) => (g.target != null ? `${g.current ?? 0} of ${g.target}${g.unit ? ` ${g.unit}` : ""}` : "");

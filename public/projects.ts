@@ -2,11 +2,11 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { api, attempt, fill, go, h, icon, lab, loadSpaces, page, setSpace, state, ui } from "/app.js";
+import { api, attempt, fill, go, h, icon, lab, loadSpaces, setSpace, state, ui } from "/app.js";
 import { TASK_STATUS_WORDS, newTaskDialog, openTask } from "/tasks.js";
 import { openPage } from "/workspace.js";
 import { projectDialog } from "/goals.js";
-import { ago, dueWords, money, officeDay, when } from "/words.js";
+import { ago, dueWords, money, officeDay } from "/words.js";
 
 export const PROJECT_STATUS_WORDS = { planning: "Planning", active: "Active", paused: "Paused", done: "Done" };
 const HEALTH_WORDS = { "on-track": ["On track", "ok"], "at-risk": ["At risk", "warnline"], "off-track": ["Off track", "badline"] };

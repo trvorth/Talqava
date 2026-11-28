@@ -2,11 +2,11 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, attempt, botStyle, fill, go, h, inboxItems, isLive, keycap, lab, loadCrew, loadOrgs, loadQuests, modelChip, mood, ownTasks, page, paletteHint, remember, renderTop, roleOf, standing, startTask, state, ui, updateCard } from "/app.js";
-import { add, stepWords } from "/messages.js";
+import { activeOrg, api, attempt, botStyle, fill, go, h, inboxItems, isLive, keycap, lab, loadCrew, loadOrgs, loadQuests, modelChip, mood, ownTasks, paletteHint, remember, renderTop, roleOf, standing, startTask, state, ui, updateCard } from "/app.js";
+import { stepWords } from "/messages.js";
 import { newTaskDialog } from "/tasks.js";
 import { openNeed } from "/sessions.js";
-import { NAMES, ago, basename, money, plainStep, shortWhen, when } from "/words.js";
+import { NAMES, basename, money, plainStep, shortWhen } from "/words.js";
 
 export function homeView() {
   ui.body.className = "body three";

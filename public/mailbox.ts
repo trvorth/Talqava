@@ -2,11 +2,11 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, app, attempt, botStyle, fill, go, h, handoverCard, inboxItems, isLive, keycap, libDialog, loadCrew, loadOrgs, loadQuests, look, ownTasks, page, planCard, refreshList, renderRecent, roleOf, seenUpdates, state, toast, ui, whyChain } from "/app.js";
-import { add, approvalAsk, stepWords } from "/messages.js";
+import { activeOrg, api, attempt, botStyle, fill, go, h, handoverCard, inboxItems, isLive, keycap, libDialog, loadCrew, loadOrgs, loadQuests, ownTasks, planCard, refreshList, renderRecent, roleOf, seenUpdates, state, toast, ui, whyChain } from "/app.js";
+import { approvalAsk, stepWords } from "/messages.js";
 import { departmentOf } from "/workdesk.js";
 import { openTask } from "/tasks.js";
-import { connect, renderOverview } from "/sessions.js";
+import { renderOverview } from "/sessions.js";
 import { diffText, openPage } from "/workspace.js";
 import { briefingEdit } from "/schedules.js";
 import { renderMarkdown } from "/markdown.js";

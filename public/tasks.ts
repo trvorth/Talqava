@@ -2,13 +2,13 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, attempt, botStyle, fill, go, h, icon, keycap, lab, libDialog, look, mood, needsDialog, page, renderAreaTabs, state, ui } from "/app.js";
-import { needRow } from "/workdesk.js";
+import { activeOrg, api, attempt, botStyle, fill, go, h, icon, keycap, lab, libDialog, needsDialog, renderAreaTabs, state, ui } from "/app.js";
+
 import { openNeed } from "/sessions.js";
 import { settingsView } from "/settings.js";
 import { drawGoals, goalDialog } from "/goals.js";
 import { renderMarkdown } from "/markdown.js";
-import { ago, money, ordinal, shortWhen, when } from "/words.js";
+import { ago, money, ordinal, shortWhen } from "/words.js";
 
 // Every task of the organization, as lasting work: To do (waiting its turn in its agent's queue), Working, Needs you,
 // To review and Done. Each agent works its queue one task at a time, most important first. A task opens in a panel

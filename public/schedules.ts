@@ -2,8 +2,8 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, app, attempt, fill, go, h, libDialog, page, state, toast, tokens, ui } from "/app.js";
-import { add } from "/messages.js";
+import { activeOrg, api, attempt, fill, go, h, libDialog, page, state, toast, ui } from "/app.js";
+
 import { costWords, money, when } from "/words.js";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

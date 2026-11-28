@@ -2,8 +2,8 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, app, attempt, boot, fill, flags, go, h, icon, keycap, lab, libDialog, loadCrew, loadOrgs, look, needsKey, page, remember, showLogin, startTask, state, tabOf, tick, toast, ui } from "/app.js";
-import { add } from "/messages.js";
+import { activeOrg, api, attempt, boot, fill, flags, go, h, keycap, lab, libDialog, loadCrew, loadOrgs, needsKey, page, showLogin, startTask, state, toast, ui } from "/app.js";
+
 import { byGroup, cap, within } from "/workdesk.js";
 import { TASK_STATUS_WORDS, newTaskDialog, openTask } from "/tasks.js";
 import { connect, speaker } from "/sessions.js";
@@ -11,7 +11,7 @@ import { loadPageSuggestions } from "/mailbox.js";
 import { speechReady, toPlainSound, writeOut } from "/speech.js";
 import { packPreview } from "/marketplace.js";
 import { renderMarkdown } from "/markdown.js";
-import { money, officeDay, shortWhen, when } from "/words.js";
+import { officeDay, shortWhen, when } from "/words.js";
 
 // A tree of pages on the left; a page on the right, edited in place and saved as you type. Agents read pages,
 // file their results as pages, and suggest changes that wait here (and in the inbox) for the owner.

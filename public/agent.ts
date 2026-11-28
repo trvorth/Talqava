@@ -2,9 +2,9 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { POWER_NAMES, SYMBOLS, TINTS, api, attempt, fill, go, h, keycap, legendOf, loadCrew, look, remember, roleLine, state, swatches, tileOf, ui } from "/app.js";
+import { POWER_NAMES, SYMBOLS, TINTS, api, attempt, fill, go, h, keycap, legendOf, loadCrew, remember, roleLine, state, tileOf, ui } from "/app.js";
 import { cap } from "/workdesk.js";
-import { money, when } from "/words.js";
+import { money } from "/words.js";
 
 export function botView() {
   ui.body.className = "body questview";

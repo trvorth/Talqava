@@ -15,7 +15,9 @@ const lines = (file: string) => read(file).split("\n").length;
 
 /** The most lines each file may have. Only ever lowered. */
 const LIMITS: Record<string, number> = {
-  "public/app.ts": 12_000,
+  "public/app.ts": 1_950,
+  // The Files screens came out of app.ts whole; they are next to be split by kind of file.
+  "public/workspace.ts": 3_010,
   "src/local/server.ts": 1_650,
 };
 

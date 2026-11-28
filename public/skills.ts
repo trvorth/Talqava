@@ -3,7 +3,7 @@
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
 import { api, attempt, fill, h, knowledgeParts, page, state, toast } from "/app.js";
-import { when } from "/words.js";
+
 
 /** Writes a new skill, or changes one: its name, when it is for, and its steps. */
 function skillDialog(existing = null) {
