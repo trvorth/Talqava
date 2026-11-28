@@ -157,13 +157,27 @@ function toast(text, action = null) {
 }
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never");
+/** When something happened, as a person would say it: "just now", "10 minutes ago", "yesterday", "on Tuesday", "12 Nov". */
+const ago = (iso) => {
+  if (!iso) return "";
+  const then = new Date(iso);
+  const mins = Math.round((Date.now() - then.getTime()) / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} minute${mins === 1 ? "" : "s"} ago`;
+  const days = Math.round((new Date(new Date().toDateString()).getTime() - new Date(then.toDateString()).getTime()) / 86_400_000);
+  if (days === 0) return `${Math.round(mins / 60)} hour${Math.round(mins / 60) === 1 ? "" : "s"} ago`;
+  if (days === 1) return "yesterday";
+  if (days < 7) return `on ${then.toLocaleDateString("en-GB", { weekday: "long" })}`;
+  return then.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(then.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+};
 const shortWhen = (iso) => {
   if (!iso) return "";
   const d = new Date(iso);
   const today = new Date().toDateString() === d.toDateString();
   return today ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
 };
-const money = (n) => `$${n < 0.1 && n > 0 ? n.toFixed(3) : n.toFixed(2)}`;
+// Money as it is said: two places; a third only below one cent, where two would read as nothing.
+const money = (n) => `$${n < 0.01 && n > 0 ? n.toFixed(3) : n.toFixed(2)}`;
 const basename = (p) => String(p).split(/[\\/]/).filter(Boolean).pop() || p;
 
 // ---------- sign-in ----------
@@ -1600,7 +1614,7 @@ async function peopleView() {
         { class: "card personcard" },
         h("button", { class: "plain personhead", onclick: () => go("bot", bot.id), title: "Open this agent's page: its instructions, abilities and limits" }, keycap(bot, 44, waiting ? "waiting" : q ? "working" : "", bot.type), h("span", { class: "personname" }, h("b", {}, role?.title || bot.title || bot.name), h("span", { class: "persondept", style: `color:${colour}` }, departmentOf(bot.id)))),
         h("p", { class: "note small personnow" }, now),
-        h("div", { class: "row personend" }, h("span", { class: "projfigures grow" }, `${done.length} done this week${spent >= 0.005 ? ` · ${money(spent)}` : ""}`), waiting ? h("button", { class: "small", onclick: () => openNeed({ quest: q.id }) }, "Answer") : h("button", { class: "small", onclick: () => newTaskDialog({ owner: bot.id }) }, "Give a task")),
+        h("div", { class: "row personend" }, h("span", { class: "projfigures grow" }, `${done.length} done this week${spent >= 0.005 ? `, ${money(spent)}` : ""}`), waiting ? h("button", { class: "small", onclick: () => openNeed({ quest: q.id }) }, "Answer") : h("button", { class: "small", onclick: () => newTaskDialog({ owner: bot.id }) }, "Give a task")),
       );
     };
     const all = quests.filter((x) => Date.parse(x.updatedAt ?? x.createdAt) > week);
@@ -1668,7 +1682,7 @@ function renderCrewColumn() {
   };
   fill(ui.crewCol, 
     orgs.length > 1 ? h("label", { class: "sidelabel" }, "Organization", orgPick) : null,
-    h("div", { class: "side-head" }, h("h2", { class: "label" }, `${orgs.length > 1 ? "" : `${org.name || "Organization"} · `}${bots.length} agent${bots.length === 1 ? "" : "s"} · ${new Set<any>(bots.map((b) => departmentOf(b.id))).size} department${new Set<any>(bots.map((b) => departmentOf(b.id))).size === 1 ? "" : "s"}`), h("button", { class: "plain small", onclick: () => go("team"), title: "The org chart, departments and budgets" }, "Chart →")),
+    h("div", { class: "side-head" }, h("h2", { class: "label" }, `${orgs.length > 1 ? "" : `${org.name || "Organization"} · `}${bots.length} agent${bots.length === 1 ? "" : "s"} · ${new Set<any>(bots.map((b) => departmentOf(b.id))).size} department${new Set<any>(bots.map((b) => departmentOf(b.id))).size === 1 ? "" : "s"}`), h("button", { class: "plain small", onclick: () => go("team"), title: "The org chart, departments and budgets" }, "Chart")),
     fromRepo ? h("div", { class: "note small", style: "padding: 0 8px" }, ".crew/ in this repo") : null,
     ...byDepartment(bots).flatMap(([group, members]) => [h("div", { class: "grouplabel" }, `${group} · ${members.length}`), ...members.map(member)]),
     all.length > bots.length ? h("p", { class: "note small", style: "padding: 6px 8px 0" }, `${all.length - bots.length} more agent${all.length - bots.length === 1 ? " is" : "s are"} on your team but not in this organization. `, h("button", { class: "plain link", onclick: () => go("team") }, "Add them on the chart")) : null,
@@ -1841,7 +1855,7 @@ function renderBoard() {
       stat("Spent this week", money(spent), weekAll.length ? `${money(spent / weekAll.length)} a task on average` : "Estimated from list prices"),
     ),
     needs.length
-      ? h("section", { class: "worksec" }, h("div", { class: "row" }, h("h2", { class: "grow" }, "Waiting on you"), h("button", { class: "plain small", onclick: () => go("inbox") }, "Open inbox →")), h("div", { class: "cards" }, needs.filter((n) => n.kind === "approval").map((n) => questCard(n.q))), h("div", { class: "needlist" }, needs.filter((n) => n.kind !== "approval").map(needRow)))
+      ? h("section", { class: "worksec" }, h("div", { class: "row" }, h("h2", { class: "grow" }, "Waiting on you"), h("button", { class: "plain small", onclick: () => go("inbox") }, "Open the Inbox")), h("div", { class: "cards" }, needs.filter((n) => n.kind === "approval").map((n) => questCard(n.q))), h("div", { class: "needlist" }, needs.filter((n) => n.kind !== "approval").map(needRow)))
       : null,
     quietBoard ? null : h(
       "section",
@@ -1851,12 +1865,12 @@ function renderBoard() {
     ),
     ((results) =>
       results.length
-        ? h("section", { class: "worksec" }, h("div", { class: "row" }, h("h2", { class: "grow" }, "Latest results"), h("button", { class: "plain small", onclick: () => go("inbox") }, "All updates →")), h("div", { class: "updates" }, results.map((q) => updateCard(q, { compact: true }))))
+        ? h("section", { class: "worksec" }, h("div", { class: "row" }, h("h2", { class: "grow" }, "Latest results"), h("button", { class: "plain small", onclick: () => go("inbox") }, "All updates")), h("div", { class: "updates" }, results.map((q) => updateCard(q, { compact: true }))))
         : null)(ownTasks().filter((q) => !isLive(q)).slice(0, 3)),
     quietBoard ? null : h(
       "section",
       { class: "worksec" },
-      h("div", { class: "row" }, h("h2", { class: "grow" }, `Departments this week · ${activeOrg().name || "your organization"}`), h("button", { class: "plain small", onclick: () => go("team") }, "Organization →")),
+      h("div", { class: "row" }, h("h2", { class: "grow" }, `Departments this week · ${activeOrg().name || "your organization"}`), h("button", { class: "plain small", onclick: () => go("team") }, "Organization")),
       h("p", { class: "note insight" }, insight),
       h(
         "div",
@@ -2090,7 +2104,7 @@ function updateCard(q, { compact = false } = {}) {
       doing ? h("div", { class: "unow" }, h("i", { class: "dot", "aria-hidden": "true" }), doing) : null,
       parts ? h("div", { class: "uparts" }, parts) : null,
       words ? h("div", { class: `uwords ${compact ? "short" : ""}` }, compact ? words.slice(0, 220) + (words.length > 220 ? "…" : "") : words) : live ? null : h("div", { class: "uwords muted" }, "It left no report."),
-      h("div", { class: "ufoot" }, h("button", { class: "plain small", onclick: (e) => (e.stopPropagation(), (state.openReceipt = q.id), go("quest", q.id)) }, "See the receipt →")),
+      h("div", { class: "ufoot" }, h("button", { class: "plain small", onclick: (e) => (e.stopPropagation(), (state.openReceipt = q.id), go("quest", q.id)) }, "See the receipt")),
     ),
   );
 }
@@ -2164,7 +2178,7 @@ function mailMessages() {
     else if (n.kind === "check") out.push({ id: `need:check:${q.id}`, kind: "need", need: n, q, bot: q.bot, subject: `Did not pass its check: ${q.title}`, snippet: "The result did not pass its check. Open the task to see why.", at: q.updatedAt, activityAt: q.updatedAt, label: "failed" });
     else if (n.kind === "failed") out.push({ id: `need:failed:${q.id}`, kind: "need", need: n, q, bot: q.bot, subject: `Could not finish: ${q.title}`, snippet: q.note || "The task failed.", at: q.updatedAt, activityAt: q.updatedAt, label: "failed" });
     else if (n.kind === "budget") out.push({ id: `need:budget:${q.id}`, kind: "need", need: n, q, bot: q.bot, subject: `Stopped at its budget: ${q.title}`, snippet: "Reply “continue” to keep going.", at: q.updatedAt, activityAt: q.updatedAt, label: "failed" });
-    else if (n.kind === "chat") out.push({ id: `need:chat:${n.c.id}`, kind: "need", need: n, bot: null, subject: "A chat is waiting for your approval", snippet: n.c.title, at: n.c.updatedAt ?? MONTH_START(), activityAt: n.c.updatedAt ?? MONTH_START(), label: "needs" });
+    else if (n.kind === "chat") out.push({ id: `need:chat:${n.c.id}`, kind: "need", need: n, bot: null, subject: "A chat is waiting for you to allow a step", snippet: n.c.title, at: n.c.updatedAt ?? MONTH_START(), activityAt: n.c.updatedAt ?? MONTH_START(), label: "needs" });
     else if (n.kind === "monthly") out.push({ id: `need:monthly:${n.bot.id}:${MONTH_START().slice(0, 7)}`, kind: "need", need: n, bot: n.bot, subject: "I have reached my monthly budget", snippet: `${money(n.bot.month.spent)} of ${money(n.bot.month.limit)}. I start no new work until you raise it.`, at: MONTH_START(), activityAt: MONTH_START(), label: "needs" });
     else if (n.kind === "auto") out.push({ id: `need:auto:${n.j.id}:${n.j.last.at}`, kind: "need", need: n, bot: null, subject: n.j.last.outcome === "skipped" ? `${n.j.name} was left out this time` : `${n.j.name} did not work`, snippet: n.j.last.words, at: n.j.last.at, activityAt: n.j.last.at, label: "failed" });
     else if (n.kind === "service") out.push({ id: `need:service:${n.p.id}:${n.p.problem.slice(0, 40)}`, kind: "need", need: n, bot: null, subject: `${n.p.name} is not working`, snippet: n.p.problem, at: new Date().toISOString(), activityAt: new Date().toISOString(), label: "needs" });
@@ -2618,7 +2632,7 @@ function readMail(m) {
     const n = m.need;
     if (n.kind === "approval") {
       const a = n.approval;
-      const decide = (decision) => act(() => api("POST", `conversations/${q.id}/approvals/${a.id}`, { decision }));
+      const decide = (decision) => act(() => api("POST", `conversations/${q.id}/approvals/${a.id}`, { decision }), decision === "deny" ? "Not allowed. The agent has been told." : decision === "always" ? "Allowed, and for the rest of this task." : "Allowed. The agent carries on.");
       fill(body, h("p", {}, `For “${q.title}”:`), approvalAsk(a, { who: roleOf(q.bot.id)?.title || q.bot.name, bot: q.bot, decide, extra: h("button", { class: "plain link small", onclick: () => go("quest", q.id) }, "Open the task") }));
     } else if (n.kind === "plan") fill(body, planCard(q, () => act(async () => {})), h("button", { class: "plain small", onclick: () => go("quest", q.id) }, "Open the task"));
     else if (n.kind === "asking") {
@@ -2628,7 +2642,7 @@ function readMail(m) {
         h("div", { class: "md readreport" }, q.said ? renderMarkdown(q.said) : h("p", {}, q.note || "I need something from you before I start.")),
         answer,
         q.grant?.length ? h("div", { class: "banner" }, h("b", {}, "One press fixes this. "), `Let the ${q.bot.title || q.bot.name} ${q.grant.map((g) => g.words).join(", and ")}. `, h("button", { class: "small primary", onclick: () => act(() => api("POST", `conversations/${q.id}/grant`), "Switched on. The task has started.") }, "Allow and start")) : null,
-        h("div", { class: "row" }, h("button", { class: "primary", onclick: () => answer.value.trim() && act(() => api("POST", `conversations/${q.id}/messages`, { text: answer.value.trim() })) }, "Send and start"), h("button", { class: "plain", onclick: () => go("quest", q.id) }, "Open the task")),
+        h("div", { class: "row" }, h("button", { class: "primary", onclick: () => (answer.value.trim() ? act(() => api("POST", `conversations/${q.id}/messages`, { text: answer.value.trim() }), "Sent. The task has started.") : (toast("Type your answer first."), answer.focus())) }, "Send and start"), h("button", { class: "plain", onclick: () => go("quest", q.id) }, "Open the task")),
       );
     } else if (n.kind === "taskreview") {
       const why = h("textarea", { rows: 3, placeholder: "What should change? Sending it back wakes the agent.", "aria-label": "What should change" });
@@ -2639,12 +2653,12 @@ function readMail(m) {
         h(
           "div",
           { class: "row" },
-          h("button", { class: "primary", onclick: () => act(() => api("POST", `work/${n.t.id}/accept`)) }, "Accept"),
-          h("button", { onclick: () => why.value.trim() && act(() => api("POST", `work/${n.t.id}/comment`, { text: why.value.trim() })) }, "Send back with this comment"),
+          h("button", { class: "primary", onclick: () => act(() => api("POST", `work/${n.t.id}/accept`), "Accepted. The task is done.") }, "Accept"),
+          h("button", { onclick: () => (why.value.trim() ? act(() => api("POST", `work/${n.t.id}/comment`, { text: why.value.trim() }), "Sent back with your comment.") : (toast("Say what should change, then send it back."), why.focus())) }, "Send back with this comment"),
           h("button", { class: "plain", onclick: () => go("quest", q.id) }, "Open the task"),
         ),
       );
-    } else if (n.kind === "chat") fill(body, h("p", {}, `The chat “${n.c.title}” is waiting for you to approve a step.`), h("button", { class: "primary", onclick: () => go("chat", n.c.id) }, "Open the chat"));
+    } else if (n.kind === "chat") fill(body, h("p", {}, `The chat “${n.c.title}” is waiting for you to allow a step.`), h("button", { class: "primary", onclick: () => go("chat", n.c.id) }, "Open the chat"));
     else if (n.kind === "monthly") fill(body, h("p", {}, `I have spent ${money(n.bot.month.spent)} of my ${money(n.bot.month.limit)} monthly budget, so I won't start new work until you raise it or the month turns.`), h("button", { class: "primary", onclick: () => go("bot", n.bot.id) }, "Raise my budget"));
     else if (n.kind === "auto") fill(body, h("p", {}, n.j.last.outcome === "skipped" ? `The automation “${n.j.name}” did not run at its time. ${n.j.last.words}` : `The automation “${n.j.name}” ran but did not work: ${n.j.last.words}`), h("p", { class: "note small" }, "The next one runs at its usual time. You can also run it now from Automations."), h("button", { class: "primary", onclick: () => ((ui.autoTab = "runs"), go("jobs")) }, "Open the run history"));
     else if (n.kind === "service") fill(body, h("p", {}, `${n.p.name} stopped working: ${n.p.problem}`), h("p", { class: "note small" }, n.p.integration ? "Agents cannot use it until it is fixed. Make a new key in the service and connect again; the account keeps its settings." : "Tasks on its models will fail, or go to a backup model if you set one, until it is fixed. A new key usually fixes it."), h("button", { class: "primary", onclick: () => ((ui.integration = n.p.integration ?? "ai-models"), go("integrations")) }, n.p.integration ? "Open the connection" : "Open AI models"));
@@ -4684,7 +4698,7 @@ async function integrationsView() {
     .map((i) => {
       const mark = INTEGRATION_MARKS[i.id] ? integrationMark(i.id) : h("span", { class: "packicon conn", "aria-hidden": "true" }, i.name[0].toUpperCase());
       const inside = [h("div", { class: "ihead" }, mark, h("div", { class: "grow" }, h("b", {}, i.name), h("div", { class: "by" }, i.status)), h("span", { class: `chip ${STATE_WORDS[i.state][1]}` }, STATE_WORDS[i.state][0])), h("p", { class: "mdesc" }, i.summary)];
-      const node = i.state === "coming" ? h("article", { class: "icard coming" }, ...inside) : h("button", { class: "icard", onclick: () => attempt(() => open(i), col) }, ...inside, h("span", { class: "ilink" }, i.state === "connected" ? "Manage →" : i.connector ? "See what it can do →" : "Set up →"));
+      const node = i.state === "coming" ? h("article", { class: "icard coming" }, ...inside) : h("button", { class: "icard", onclick: () => attempt(() => open(i), col) }, ...inside, h("span", { class: "ilink" }, i.state === "connected" ? "Manage" : i.connector ? "See what it can do" : "Set up"));
       return { i, node, words: `${i.name} ${i.summary} ${i.category}`.toLowerCase() };
     });
   const sections = list.categories.map((c) => ({ c, mine: cards.filter((x) => x.i.category === c), node: null })).filter((x) => x.mine.length);
@@ -6311,7 +6325,7 @@ async function renderReceipt(q) {
             l.calls?.length ? stepsTable(l.calls) : null,
             l.pages?.length ? h("div", { class: "rpages" }, h("span", { class: "label" }, "Workspace pages"), l.pages.map((p) => h("button", { class: "plain small", onclick: () => openPage(p.page) }, `${p.title} (${p.how.map((x) => ({ read: "read", found: "found", changed: "changed", suggested: "suggested a change", filed: "saved here" })[x] ?? x).join(", ")})`))) : null,
             l.said ? h("div", { class: "rsaid" }, h("span", { class: "label" }, "Its report"), l.said) : null,
-            l.id !== q.id ? h("button", { class: "plain small", onclick: () => go("quest", l.id) }, "Open this part →") : null,
+            l.id !== q.id ? h("button", { class: "plain small", onclick: () => go("quest", l.id) }, "Open this part") : null,
           ),
         ),
       ),
@@ -6761,8 +6775,8 @@ async function sessionsView() {
         "button",
         { class: "plain simplerowmain", onclick: () => open(x), title: x.title },
         who ? keycap(who, 36, mood, who.type) : h("span", { class: "simpletile", "aria-hidden": "true" }, icon("chat")),
-        h("span", { class: "simplewords" }, h("b", {}, x.pinned ? `★ ${x.title}` : x.title), h("span", { class: "note small" }, [who ? who.title || who.name : "Your assistant", x.scheduled ? "an automation" : "", when(x.updatedAt)].filter(Boolean).join(" · "))),
-        h("span", { class: `simplestate ${tone}` }, x.cost >= 0.005 && !tone ? `${words} · ${money(x.cost)}` : words),
+        h("span", { class: "simplewords" }, h("b", {}, x.pinned ? `★ ${x.title}` : x.title), h("span", { class: "note small" }, `${who ? who.title || who.name : "Your assistant"}${x.scheduled ? ", by itself on its schedule" : ""}, ${ago(x.updatedAt)}`)),
+        h("span", { class: `simplestate ${tone}` }, x.cost >= 0.005 && !tone ? `${words}, ${money(x.cost)}` : words),
       ),
       x.state === "waiting" ? h("button", { class: "small", onclick: () => openNeed(x.kind === "task" ? { quest: x.id } : { chat: x.id }) }, "Review") : null,
       menu,
@@ -6780,7 +6794,7 @@ async function sessionsView() {
     const earlier = shown.filter((x) => !x.pinned && new Date(x.updatedAt).toDateString() !== today).slice(0, 80);
     const archived = all.filter((x) => x.archived);
     const group = (label, xs) => (xs.length ? h("section", { class: "simplegroup" }, h("h2", { class: "simplelabel" }, label), h("div", { class: "simplecard" }, xs.map(row))) : null);
-    const chip = (id, label) => h("button", { class: `simplechip ${f === id ? "on" : ""}`, "aria-pressed": String(f === id), onclick: () => ((ui.sessFilter = id), draw()) }, `${label} · ${live.filter(is[id]).length}`);
+    const chip = (id, label) => h("button", { class: `simplechip ${f === id ? "on" : ""}`, "aria-pressed": String(f === id), onclick: () => ((ui.sessFilter = id), draw()) }, `${label} ${live.filter(is[id]).length}`);
     fill(
       list,
       needsLine(),
@@ -6788,7 +6802,7 @@ async function sessionsView() {
       group("Today", now),
       group("Earlier", earlier),
       live.length ? (shown.length ? null : h("p", { class: "note" }, "Nothing here right now.")) : h("p", { class: "note" }, state.space ? `Nothing in ${spaceName(state.space)} yet. Ask for something above to start.` : "Nothing yet. Ask for something above to start your first session."),
-      archived.length ? h("button", { class: "plain link small", onclick: () => ((ui.showArchived = !ui.showArchived), draw()) }, ui.showArchived ? "Hide archived sessions" : `Show archived sessions · ${archived.length}`) : null,
+      archived.length ? h("button", { class: "plain link small", onclick: () => ((ui.showArchived = !ui.showArchived), draw()) }, ui.showArchived ? "Hide archived sessions" : `Show ${archived.length} archived session${archived.length === 1 ? "" : "s"}`) : null,
       ui.showArchived ? group("Archived", archived) : null,
     );
   };
@@ -8248,7 +8262,7 @@ function settingsView() {
   const planFirst = select([["leads", "Tasks I give to a lead: plan first, for my approval"], ["all", "Every task I give: plan first, for my approval"], ["never", "Never: start straight away"]], c.planFirst ?? "leads");
   const mode = select(
     [
-      ["ask", "Ask me before commands, file changes and API writes"],
+      ["ask", "Ask me before it runs a command, changes a file or sends anything"],
       ["auto", "Run everything without asking"],
     ],
     c.approvalMode,
@@ -9252,7 +9266,7 @@ const slideFace = (x, n, total) => h("div", { class: "slideface" }, h("h2", {}, 
 function presentDeck(slides, from = 0) {
   let at = from;
   const stage = h("div", { class: "present", tabindex: "0", role: "dialog", "aria-label": "Presentation" });
-  const draw = () => fill(stage, slideFace(slides[at], at + 1, slides.length), h("div", { class: "presentbar" }, h("button", { class: "plain", onclick: (e) => (e.stopPropagation(), move(-1)) }, "← Back"), h("button", { class: "plain", onclick: (e) => (e.stopPropagation(), move(1)) }, "Next →"), h("button", { class: "plain", onclick: (e) => (e.stopPropagation(), leave()) }, "Close (Esc)")));
+  const draw = () => fill(stage, slideFace(slides[at], at + 1, slides.length), h("div", { class: "presentbar" }, h("button", { class: "plain", onclick: (e) => (e.stopPropagation(), move(-1)) }, "← Back"), h("button", { class: "plain", onclick: (e) => (e.stopPropagation(), move(1)) }, "Next"), h("button", { class: "plain", onclick: (e) => (e.stopPropagation(), leave()) }, "Close (Esc)")));
   const move = (by) => ((at = Math.max(0, Math.min(slides.length - 1, at + by))), draw());
   const leave = () => (document.fullscreenElement && document.exitFullscreen().catch(() => {}), stage.remove());
   stage.addEventListener("keydown", (e) => (["ArrowRight", " ", "PageDown", "Enter"].includes(e.key) ? (e.preventDefault(), move(1)) : ["ArrowLeft", "PageUp", "Backspace"].includes(e.key) ? (e.preventDefault(), move(-1)) : e.key === "Escape" ? leave() : null));
@@ -11531,10 +11545,10 @@ function drawTaskList() {
   };
   const goingRow = (t) => {
     const [words, tone] = t.status === "working" ? ["Working now", "ok"] : t.status === "paused" ? ["Paused", ""] : ["Waiting its turn", ""];
-    return h("div", { class: `simplerow ${ui.taskOpen === t.id ? "on" : ""}` }, h("button", { class: "plain simplerowmain", onclick: () => open(t), title: t.title }, tile(t, t.status === "working" ? "working" : ""), h("span", { class: "simplewords" }, h("b", {}, t.title), h("span", { class: "note small" }, [t.ownerName, t.status === "working" ? `started ${when(t.updatedAt)}` : t.queue ? `number ${t.queue} on their list` : "next on their list"].filter(Boolean).join(" · "))), h("span", { class: `simplestate ${tone}` }, words)));
+    return h("div", { class: `simplerow ${ui.taskOpen === t.id ? "on" : ""}` }, h("button", { class: "plain simplerowmain", onclick: () => open(t), title: t.title }, tile(t, t.status === "working" ? "working" : ""), h("span", { class: "simplewords" }, h("b", {}, t.title), h("span", { class: "note small" }, `${t.ownerName}, ${t.status === "working" ? `started ${ago(t.updatedAt)}` : t.status === "paused" ? "paused" : t.queue > 1 ? `number ${t.queue} on their list` : "next on their list"}`)), h("span", { class: `simplestate ${tone}` }, words)));
   };
-  const doneRow = (t) => h("div", { class: "simplerow" }, h("button", { class: "plain simplerowmain done", onclick: () => open(t), title: t.title }, h("span", { class: "simpletick", "aria-hidden": "true" }, "✓"), h("span", { class: "simplewords" }, h("span", {}, t.title)), h("span", { class: "simplestate" }, [t.ownerName, t.cost >= 0.005 ? money(t.cost) : ""].filter(Boolean).join(" · "))));
-  const group = (label, list, row, cls = "", more = null) => h("section", { class: "simplegroup" }, h("h2", { class: `simplelabel ${cls}` }, `${label} · ${list.length}`), h("div", { class: "simplecard" }, list.length ? list.map(row) : h("p", { class: "note small simpleempty" }, "Nothing."), more));
+  const doneRow = (t) => h("div", { class: "simplerow" }, h("button", { class: "plain simplerowmain done", onclick: () => open(t), title: t.title }, h("span", { class: "simpletick", "aria-hidden": "true" }, "✓"), h("span", { class: "simplewords" }, h("span", {}, t.title)), h("span", { class: "simplestate" }, [t.ownerName, t.cost >= 0.005 ? money(t.cost) : ""].filter(Boolean).join(", "))));
+  const group = (label, list, row, cls = "", more = null) => h("section", { class: "simplegroup" }, h("h2", { class: `simplelabel ${cls}` }, `${label} (${list.length})`), h("div", { class: "simplecard" }, list.length ? list.map(row) : h("p", { class: "note small simpleempty" }, "Nothing."), more));
   const few = ui.taskDoneAll ? done : done.slice(0, 3);
   fill(
     col,
@@ -11545,7 +11559,7 @@ function drawTaskList() {
       { class: "simplelist simpletasks" },
       needs.length ? group("Needs you", needs, needRow, "needs") : h("p", { class: "note simplecalm" }, "Nothing needs you right now."),
       group("Being worked on", going, goingRow),
-      done.length ? h("section", { class: "simplegroup" }, h("h2", { class: "simplelabel" }, `Done this week · ${done.length}`), h("div", { class: "simplecard" }, few.map(doneRow), done.length > 3 ? h("button", { class: "plain link small simplemore", onclick: () => ((ui.taskDoneAll = !ui.taskDoneAll), drawTaskList()) }, ui.taskDoneAll ? "Show fewer" : `Show the other ${done.length - 3}`) : null)) : null,
+      done.length ? h("section", { class: "simplegroup" }, h("h2", { class: "simplelabel" }, `Done this week (${done.length})`), h("div", { class: "simplecard" }, few.map(doneRow), done.length > 3 ? h("button", { class: "plain link small simplemore", onclick: () => ((ui.taskDoneAll = !ui.taskDoneAll), drawTaskList()) }, ui.taskDoneAll ? "Show fewer" : `Show the other ${done.length - 3}`) : null)) : null,
       h("p", { class: "note small" }, "Prefer columns, or looking for an older task? ", h("button", { class: "plain link", onclick: () => ((ui.tasksMode = "board"), drawTasks()) }, "Show as a board"), ", where you can also search."),
     ),
   );
@@ -11975,7 +11989,7 @@ async function projectsView() {
       "article",
       { class: `card projcard st-${p.status}` },
       h("div", { class: "projcardhead" }, h("h2", {}, p.title), h("p", { class: "note small" }, p.goalTitle ? `Goal: ${p.goalTitle}` : p.description ? String(p.description).split("\n")[0].slice(0, 140) : "No goal written down yet.")),
-      h("div", { class: "projprogress" }, h("span", { class: "projbar", role: "img", "aria-label": total ? `${p.tasks.done} of ${total} tasks done` : "No tasks yet" }, h("i", { style: `width:${total ? (p.tasks.done / total) * 100 : 0}%` })), h("span", { class: "projfigures" }, [total ? `${p.tasks.done} of ${total} task${total === 1 ? "" : "s"} done` : "No tasks yet", p.cost >= 0.005 ? `${money(p.cost)} ${done ? "in all" : "so far"}` : null, p.due ? `due ${new Date(`${p.due}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : null].filter(Boolean).join(" · "))),
+      h("div", { class: "projprogress" }, h("span", { class: "projbar", role: "img", "aria-label": total ? `${p.tasks.done} of ${total} tasks done` : "No tasks yet" }, h("i", { style: `width:${total ? (p.tasks.done / total) * 100 : 0}%` })), h("span", { class: "projfigures" }, [total ? `${p.tasks.done} of ${total} task${total === 1 ? "" : "s"} done` : "No tasks yet", p.cost >= 0.005 ? `${money(p.cost)} ${done ? "in all" : "so far"}` : null, p.due ? `due ${new Date(`${p.due}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : null].filter(Boolean).join(", "))),
       h("p", { class: "note small projstands" }, stands),
       h("div", { class: "row projcardend" }, h("span", { class: "note small grow" }, (p.team ?? []).slice(0, 3).join(", ") || (p.leadName ? p.leadName : "Nobody on it yet")), h("button", { class: "small", onclick: () => go("project", p.id) }, "Open")),
     );
@@ -11987,7 +12001,7 @@ async function projectsView() {
     col,
     h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, "Projects"), h("p", { class: "lead" }, "A project keeps the tasks, files and chats for one piece of work together.")), h("button", { class: "primary", onclick: () => projectDialog() }, "New project")),
     h("div", { class: "projgrid" }, open.map(card), start),
-    finished.length ? h("button", { class: "plain link small", onclick: () => ((ui.projectsDone = !ui.projectsDone), projectsView()) }, ui.projectsDone ? "Hide finished projects" : `Show finished projects · ${finished.length}`) : null,
+    finished.length ? h("button", { class: "plain link small", onclick: () => ((ui.projectsDone = !ui.projectsDone), projectsView()) }, ui.projectsDone ? "Hide finished projects" : `Show ${finished.length} finished project${finished.length === 1 ? "" : "s"}`) : null,
     ui.projectsDone && finished.length ? h("div", { class: "projgrid" }, finished.map(card)) : null,
     data.goals.length || lab("goals") ? h("p", { class: "note small" }, "Goals, and which projects serve them, are under ", h("button", { class: "plain link", onclick: () => ((ui.tasksMode = "goals"), go("tasks")) }, "Tasks › Goals"), ".") : null,
   );
