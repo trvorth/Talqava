@@ -23,6 +23,12 @@
       ],
       "/words.js": [
         "./public/words.ts"
+      ],
+      "/apps.js": [
+        "./public/apps.ts"
+      ],
+      "/app.js": [
+        "./public/app.ts"
       ]
     }
   },
