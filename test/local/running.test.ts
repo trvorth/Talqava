@@ -114,3 +114,38 @@ test("the team and the catalogue answer quickly once read", async () => {
   const each = (performance.now() - started) / 5;
   assert.ok(each < 400, `asking for the team took ${Math.round(each)} ms each time; it took about 1,400 before the files were kept`);
 });
+
+test("every page's data can be asked for on a new installation, and answers with data, not a fault", async () => {
+  // What each page asks for when it opens. On an empty installation each must answer 200 with JSON.
+  const pages = ["state", "me", "login", "orgs", "crew", "marketplace", "conversations", "sessions", "quests", "work", "goals", "jobs", "inbox", "usage", "spaces", "guardrails", "sensitivity", "security-center", "audit", "contacts", "guide", "legal", "quest-templates", "speech", "library", "workspace/office", "workspace/office-templates", "gateway/problems"];
+  const bad: string[] = [];
+  for (const page of pages) {
+    const res = await call("GET", page);
+    const body = await res.text();
+    let json = true;
+    try {
+      JSON.parse(body);
+    } catch {
+      json = false;
+    }
+    if (res.status !== 200 || !json) bad.push(`${page}: ${res.status}${json ? "" : " (not JSON)"} ${body.slice(0, 80)}`);
+  }
+  assert.deepEqual(bad, []);
+  // An address that is not a page's is refused, not a fault.
+  assert.equal((await call("GET", "no-such-page")).status, 404);
+});
+
+test("goals and projects over the web: made, listed, changed, and refused when they make no sense", async () => {
+  const goal = await (await call("POST", "goals", { title: "40 wholesale customers", target: 40, current: 12, unit: "customers" })).json();
+  assert.equal(goal.title, "40 wholesale customers");
+  assert.equal((await call("POST", "goals", { title: "  " })).status, 400);
+  const project = await (await call("POST", "projects", { title: "Spring menu launch", description: "Prices, posts and the supplier list." })).json();
+  const id = project.id ?? project.project?.id;
+  assert.ok(id, "a new project comes back with its id");
+  const listed = await (await call("GET", "goals")).json();
+  assert.ok(listed.goals.some((g: { title: string }) => g.title === "40 wholesale customers"));
+  assert.ok(listed.projects.some((p: { title: string }) => p.title === "Spring menu launch"));
+  assert.equal((await call("PATCH", `goals/${goal.id}`, { current: 15 })).status, 200);
+  assert.equal((await (await call("GET", "goals")).json()).goals.find((g: { id: string }) => g.id === goal.id).current, 15);
+  assert.equal((await call("GET", "projects/0000000000000000")).status, 400);
+});

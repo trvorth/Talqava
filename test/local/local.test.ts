@@ -8,6 +8,15 @@ import type { Conversation, ToolResult } from "../../src/core/index.ts";
 import { startMockApi, say, call } from "../mock-api.ts";
 import type { Reply } from "../mock-api.ts";
 
+/** Waits while something is still so. A wait that runs out says so and fails the test: it never passes silently. */
+async function waitWhile(still: () => boolean | Promise<boolean>, ms: number) {
+  const end = Date.now() + ms * 2;
+  while (await still()) {
+    if (Date.now() > end) throw new Error(`still waiting after ${ms * 2} ms for: ${String(still).slice(0, 200)}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
 const script: Reply[] = [];
 let mock: Awaited<ReturnType<typeof startMockApi>>;
 let store: typeof import("../../src/local/store.ts");
@@ -284,7 +293,7 @@ test("a task handed to a bot runs on its own, and its report comes back into the
   assert.equal(child().bot.id, "pip");
   assert.equal(child().depth, 1);
   // Wait for Pip to finish and for its report to be delivered and answered.
-  for (let i = 0; i < 150 && !(child().parent!.delivered && !app.engine.isRunning(chat.id) && store.conversations.get(chat.id)!.messages.length >= 6); i++) await new Promise((r) => setTimeout(r, 50));
+  await waitWhile(async () => !(child().parent!.delivered && !app.engine.isRunning(chat.id) && store.conversations.get(chat.id)!.messages.length >= 6), 7500);
   const messages = store.conversations.get(chat.id)!.messages;
   const report = messages.find((m) => typeof m.content === "string" && m.content.startsWith("[Report from Research Analyst"))!;
   assert.match(String(report.content), /Find the answer to the question/);
@@ -450,7 +459,7 @@ test("an agent's question to a colleague is answered on a small budget, and the 
   const child = () => quests.questStore.list().find((q) => q.parent?.id === chat.id)!;
   assert.equal(child().bot.id, "qa-tester");
   assert.equal(child().kind, "question");
-  for (let i = 0; i < 150 && !(child().parent!.delivered && !app.engine.isRunning(chat.id) && store.conversations.get(chat.id)!.messages.length >= 6); i++) await new Promise((r) => setTimeout(r, 50));
+  await waitWhile(async () => !(child().parent!.delivered && !app.engine.isRunning(chat.id) && store.conversations.get(chat.id)!.messages.length >= 6), 7500);
   const messages = store.conversations.get(chat.id)!.messages;
   const reply = messages.find((m) => typeof m.content === "string" && m.content.startsWith("[Report from QA Engineer"))!;
   assert.match(String(reply.content), /answered\]/);
@@ -588,7 +597,7 @@ test("work is requested across departments and a decision is escalated to a lead
   assert.equal(decision.bot.id, "head-of-finance");
   // A head who reports to the owner is told to put the decision to the owner.
   assert.match(String(await tools.escalateTool.run({ issue: "Budget is short for the quarter.", options: "Cut; borrow.", recommendation: "Cut." }, asBot("head-of-finance", store.conversations.create({ bot: "head-of-finance" }).id))), /Needs your decision/);
-  for (let i = 0; i < 100 && quests.questStore.list().some((q) => q.parent?.id === chat.id && (q.status === "running" || !q.parent.delivered)); i++) await new Promise((r) => setTimeout(r, 50));
+  await waitWhile(async () => quests.questStore.list().some((q) => q.parent?.id === chat.id && (q.status === "running" || !q.parent.delivered)), 5000);
 });
 
 test("examples differ in size, copying never shrinks a chart, and Git reports its repositories", async () => {
@@ -1063,7 +1072,7 @@ test("a task that is waiting on its own hand-offs is not reported upward as fini
   const root = await quests.quests.start({ bot: leadBot, text: "Review the sign-up flow as a team." });
   const all = () => quests.questStore.list().filter((q) => (q.root ?? q.id) === root.id);
   const settled = () => all().length >= 3 && all().every((q) => q.status !== "running" && q.status !== "waiting" && (!q.parent || q.parent.delivered)) && !app.engine.isRunning(root.id);
-  for (let i = 0; i < 300 && !settled(); i++) await new Promise((r) => setTimeout(r, 50));
+  await waitWhile(async () => !settled(), 15000);
   mock.route = undefined;
   store.saveConfig({ planFirst: planning });
   assert.ok(settled(), `the chain finished: ${all().map((q) => `${q.bot.id}:${q.status}:${q.parent?.delivered}`).join(" ")}`);
@@ -1096,13 +1105,13 @@ test("a task may ask three colleagues at most, never the same question twice, an
   // A fourth is refused, whoever it is for.
   await assert.rejects(Promise.resolve(tools.askTool.run({ to: names[3], question: "Who approved the new pricing page copy?" }, ctx)), /already asked 3 colleagues/);
   assert.equal(quests.questStore.list().filter((q) => q.parent?.id === chat.id && q.kind === "question").length, 3);
-  for (let i = 0; i < 200 && quests.questStore.list().some((q) => q.parent?.id === chat.id && (q.status === "running" || !q.parent.delivered)); i++) await new Promise((r) => setTimeout(r, 50));
+  await waitWhile(async () => quests.questStore.list().some((q) => q.parent?.id === chat.id && (q.status === "running" || !q.parent.delivered)), 10000);
 
   // The shared budget: once a task and its hand-offs have cost the budget for one task, nothing more is handed on.
   const leadBot = (await import("../../src/local/crew.ts")).findBot("lead-developer");
   script.push(say("Started."));
   const root = await quests.quests.start({ bot: leadBot, text: "A task whose budget is about to be used up." });
-  for (let i = 0; i < 100 && app.engine.isRunning(root.id); i++) await new Promise((r) => setTimeout(r, 50));
+  await waitWhile(async () => app.engine.isRunning(root.id), 5000);
   const conversation = store.conversations.get(root.id)!;
   store.conversations.save({ ...conversation, usage: { ...conversation.usage, cost: quests.chainBudget() + 0.01 } }, { touch: false });
   assert.equal(quests.chainOver(root.id), true);
@@ -1118,7 +1127,7 @@ test("a task about the repository gets the only connected one; an agent is told 
   store.saveConfig({ projects: ["/somewhere/alpha-app", "/somewhere/beta-site"] });
   script.push(say("ok"));
   const none = await quests.quests.start({ bot: leadBot, text: "Review our repository." });
-  for (let i = 0; i < 100 && app.engine.isRunning(none.id); i++) await new Promise((r) => setTimeout(r, 50));
+  await waitWhile(async () => app.engine.isRunning(none.id), 5000);
   const spec = await tools.localRunSpec(app.jobs)(store.conversations.get(none.id)!);
   assert.match(spec.system, /No repository is attached to this task\. The owner has connected alpha-app, beta-site/);
   assert.match(spec.system, /Every step costs the owner money/);
@@ -1142,7 +1151,7 @@ test("a task about the repository gets the only connected one; an agent is told 
   // A model the owner chose for one task (a briefing's) is the one that task uses, in place of the agent's own.
   script.push(say("ok"));
   const chosen = await quests.quests.start({ bot: leadBot, text: "Morning news.", direct: true, model: store.getConfig().model });
-  for (let i = 0; i < 100 && app.engine.isRunning(chosen.id); i++) await new Promise((r) => setTimeout(r, 50));
+  await waitWhile(async () => app.engine.isRunning(chosen.id), 5000);
   assert.equal(quests.questStore.get(chosen.id)!.modelOverride, store.getConfig().model);
   assert.equal(quests.questStore.get(none.id)!.modelOverride, undefined);
 });
@@ -1360,19 +1369,19 @@ test("before starting, an agent checks it has what the task needs, asks the owne
     // The owner's reply starts the task, with the task, the questions and the answer all in front of the agent.
     script.push(say("Done: prices for Canada compared."));
     await app.engine.startRun(asked.id, "Canada, please.");
-    for (let i = 0; i < 50 && quests.questStore.get(asked.id)?.status !== "done"; i++) await new Promise((r) => setTimeout(r, 20));
+    await waitWhile(async () => quests.questStore.get(asked.id)?.status !== "done", 1000);
     assert.equal(quests.questStore.get(asked.id)?.status, "done");
     assert.equal(quests.questStore.get(asked.id)?.note, undefined);
     // Ready: it starts at once.
     script.push(say('{"ready": true, "missing": [], "questions": [], "plan": "Write it"}'), say("Here is the summary."));
     const started = await quests.quests.start({ bot, text: "Summarize our refund policy." });
-    for (let i = 0; i < 50 && quests.questStore.get(started.id)?.status !== "done"; i++) await new Promise((r) => setTimeout(r, 20));
+    await waitWhile(async () => quests.questStore.get(started.id)?.status !== "done", 1000);
     assert.equal(quests.questStore.get(started.id)?.status, "done");
     // A muddled answer never blocks work.
     script.push(say("I am not sure what you mean."), say("Done anyway."));
     const muddled = await quests.quests.start({ bot, text: "Tidy the notes." });
     assert.notEqual(muddled.status, "asking");
-    for (let i = 0; i < 50 && quests.questStore.get(muddled.id)?.status === "running"; i++) await new Promise((r) => setTimeout(r, 20));
+    await waitWhile(async () => quests.questStore.get(muddled.id)?.status === "running", 1000);
 
     // The activity log has the task, the check, the question, the run and its cost; secrets never appear in it.
     const log = readAudit({ limit: 200 }).entries;
@@ -1453,7 +1462,7 @@ test("an agent that lacks an ability the task needs says so, and one press switc
     assert.deepEqual(pressed.data.powers, ["memory", "web"]);
     const now = crew.findBot("news-reader");
     assert.deepEqual([now.powers, now.group, now.monthly, now.instructions.trim(), now.approvals], [["memory", "web"], "Research", 9, "Write the morning digest.", saved.approvals]);
-    for (let i = 0; i < 50 && quests.questStore.get(asked.id)?.status !== "done"; i++) await new Promise((r) => setTimeout(r, 20));
+    await waitWhile(async () => quests.questStore.get(asked.id)?.status !== "done", 1000);
     const done = quests.questStore.get(asked.id)!;
     assert.deepEqual([done.status, done.grant, done.bot.powers], ["done", undefined, ["memory", "web"]]);
     assert.equal((await post(`conversations/${asked.id}/grant`)).status, 409, "nothing is waiting any more");
@@ -1586,7 +1595,7 @@ test("a group stops at its monthly budget: work is charged to the group its agen
     assert.deepEqual(q.charge, { org: org.id, group: finance.id });
     assert.deepEqual(quests.whyOf(q).map((s) => s.kind), ["mission", "goal", "task"]);
     assert.match(quests.whyPrompt(q), /mission: Keep the books straight[\s\S]*Finance group's purpose: Close every month within five days[\s\S]*Your task: Reconcile November/);
-    for (let i = 0; i < 100 && quests.questStore.get(q.id)!.status === "running"; i++) await new Promise((r) => setTimeout(r, 50));
+    await waitWhile(async () => quests.questStore.get(q.id)!.status === "running", 5000);
   } finally {
     orgs.remove(org.id);
   }
@@ -2214,7 +2223,7 @@ test("a schedule with an agent becomes a task in its queue; without one, or if t
     assert.equal(runs[0].conversationId, chat.conversationId);
     // The history says how a run turned out, not only that it began: working while it runs, done once it has ended.
     const outcome = async () => (await call("GET", "jobs/runs")).data.filter((r: { job: string }) => r.job === job.id)[0];
-    for (let i = 0; i < 100 && (await outcome()).outcome === "working"; i++) await new Promise((r) => setTimeout(r, 50));
+    await waitWhile(async () => (await outcome()).outcome === "working", 5000);
     assert.deepEqual([(await outcome()).outcome, (await outcome()).words], ["done", "Finished."]);
 
     // Its own limit for the month: once its runs have cost that much, a run that comes up on its timer is left out, and says so.
@@ -2379,7 +2388,7 @@ test("a task that stops leaves a hand-over note on the task, Try again picks up 
     const item = work.create(org, { title: "Close November", description: "Close the November books and report.", owner: "head-of-finance", createdBy: "owner" });
     await work.schedule();
     const questId = work.get(org, item.id).quest!;
-    for (let i = 0; i < 100 && quests.quests.isRunning(questId); i++) await new Promise((r) => setTimeout(r, 30));
+    await waitWhile(async () => quests.quests.isRunning(questId), 3000);
     await new Promise((r) => setTimeout(r, 200));
     const stopped = quests.questStore.get(questId)!;
     assert.equal(stopped.status, "budget");
@@ -2395,7 +2404,7 @@ test("a task that stops leaves a hand-over note on the task, Try again picks up 
     crewMod.saveBot(lead.id, { ...lead, budget: { steps: 5, spend: 0.5 } });
     script.push(say("Closed November: all accounts reconciled."));
     await work.retry(org, item.id);
-    for (let i = 0; i < 100 && quests.quests.isRunning(questId); i++) await new Promise((r) => setTimeout(r, 30));
+    await waitWhile(async () => quests.quests.isRunning(questId), 3000);
     const asked = JSON.stringify(mock.requests.at(-1)!.body.messages.at(-1));
     assert.match(asked, /Carry on with this task from where it stopped/);
     assert.match(asked, /Hand-over note from your last run\. Stopped:/);
@@ -2521,7 +2530,7 @@ test("plans for approval: a lead plans first with look-up tools only, the owner 
   const org0 = orgs.create("Plan Co", "Sell bread to cafés.", "custom");
   const before = store.getConfig().planFirst;
   const wait = async (id: string) => {
-    for (let i = 0; i < 150 && quests.quests.isRunning(id); i++) await new Promise((r) => setTimeout(r, 30));
+    await waitWhile(async () => quests.quests.isRunning(id), 4500);
     await new Promise((r) => setTimeout(r, 120));
   };
   const toolsSent = () => mock.requests.at(-1)!.body.tools.map((t: { name: string }) => t.name) as string[];

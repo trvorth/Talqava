@@ -8,6 +8,15 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 
+/** Waits while something is still so. A wait that runs out says so and fails the test: it never passes silently. */
+async function waitWhile(still: () => boolean | Promise<boolean>, ms: number) {
+  const end = Date.now() + ms * 2;
+  while (await still()) {
+    if (Date.now() > end) throw new Error(`still waiting after ${ms * 2} ms for: ${String(still).slice(0, 200)}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "talqava-speech-"));
 process.env.TALQAVA_DATA_DIR = data;
 let S: typeof import("../../src/local/speech.ts");
@@ -93,7 +102,7 @@ test("without the speech program this copy of Talqava says so; with it, the mode
 test("a downloaded model that is not the file whisper.cpp lists is thrown away", async () => {
   S.fetchModel("tiny");
   assert.throws(() => S.fetchModel("base"), /already being downloaded/);
-  for (let i = 0; i < 100 && !S.speechStatus().download?.problem; i++) await new Promise((r) => setTimeout(r, 20));
+  await waitWhile(async () => !S.speechStatus().download?.problem, 2000);
   assert.match(S.speechStatus().download!.problem!, /checksum differs/);
   assert.deepEqual(fs.readdirSync(path.join(data, "speech")).filter((f) => f.startsWith("ggml-")), [], "nothing is kept, not even a part");
   assert.equal(S.speechStatus().state, "needs-model");
