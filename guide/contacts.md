@@ -25,8 +25,8 @@ Contacts is an app for the people your business deals with: customers, leads and
 
 **Bring in a list**
 1. Press **⋯**, then **Bring in a list from a file**.
-2. Choose a CSV file. Its first line names the columns: name, email, phone, company. A spreadsheet can save one with "Save as CSV".
-3. Lines with no name, or with an email already in Contacts, are left out, and you are told how many.
+2. Choose a CSV file. Its first line names the columns: name, email, phone, company. A spreadsheet can save one with "Save as CSV"; files that use semicolons or tabs between the columns work too, and so do the column names address books use ("First Name", "Last Name", "E-mail Address", "Job Title").
+3. Lines with no name, or with an email already in Contacts, are left out, and you are told how many of each. An email address that does not look right is left blank, and the person is still brought in.
 
 **Write a note about someone**
 1. Open the person.

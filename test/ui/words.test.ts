@@ -1,7 +1,7 @@
 // How the screens say things: times, money and what an agent did. These are the first tests of the screens' own code.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ago, basename, costWords, dueWords, money, ordinal, plainStep } from "../../public/words.ts";
+import { ago, basename, costWords, dueWords, importWords, money, ordinal, plainStep } from "../../public/words.ts";
 
 test("a time is said the way a person would say it", () => {
   const now = new Date("2026-11-27T15:00:00"); // a Friday
@@ -58,4 +58,10 @@ test("a step of the work is said in plain words, never as a command or a full ad
   assert.equal(plainStep("team_memory"), "Used team memory");
   // Nothing an agent typed is ever shown whole.
   assert.ok(!plainStep("bash", { command: "curl https://secret.example/token" }).includes("secret"));
+});
+
+test("bringing in a list says how many came in and why any were left out", () => {
+  assert.equal(importWords({ added: 12 }), "12 added.");
+  assert.equal(importWords({ added: 3, noName: 1, already: 2 }), "3 added; left out: 1 had no name, 2 were already here.");
+  assert.equal(importWords({ added: 1, badEmail: 1 }), "1 added. 1 email address did not look right and was left blank.");
 });

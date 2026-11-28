@@ -19,6 +19,8 @@ export function memoryTool(memory: MemoryStore): Tool {
       query: { type: "string", description: "For search: a few words about what you are looking for." },
     },
     required: ["action"],
+    // Remembering is the agent's own note-taking; removing what was remembered asks first.
+    needsApproval: (input) => input.action === "remove",
     async run(input, { conversation }) {
       const space = conversation?.space;
       const named = async (id?: string) => (id ? ((await memory.spaceName?.(id)) ?? "this project") : "General");
@@ -91,6 +93,8 @@ export function scheduleTool(jobs: JobBook): Tool {
       id: { type: "string", description: "For delete: the job id." },
     },
     required: ["action"],
+    // Work that runs later with no one watching, and removing work the owner set up, both ask first. Looking does not.
+    needsApproval: (input) => input.action !== "list",
     async run(input) {
       if (input.action === "create") {
         const job = await jobs.create(input);

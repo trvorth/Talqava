@@ -101,7 +101,11 @@ function load(): Store {
   try {
     const raw = JSON.parse(fs.readFileSync(file(), "utf8")) as Partial<Store>;
     store = { people: Array.isArray(raw.people) ? raw.people : [], sessions: Array.isArray(raw.sessions) ? raw.sessions : [], settings: { ...store.settings, ...(raw.settings ?? {}) } };
-  } catch {}
+  } catch (err) {
+    // No file yet means nobody is set up. A file that is there and cannot be read must never be taken for that:
+    // it would let anyone in as the owner, and the next save would wipe every account.
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`The file of people and sign-ins could not be read, so nobody is let in until it is repaired or restored from a backup: ${file()} (${(err as Error).message})`);
+  }
   cache = store;
   cachedFrom = file();
   return store;

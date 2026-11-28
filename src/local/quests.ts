@@ -249,10 +249,38 @@ const questFile = (id: string) => {
 };
 const journalFile = (id: string) => path.join(JOURNAL_DIR(), `${id}.jsonl`);
 
+const stampOf = (file: string) => ((st) => `${st.mtimeMs}:${st.size}`)(fs.statSync(file));
+
 export class QuestStore {
+  /**
+   * Each task as last read, kept while its file is unchanged. The page asks for the list every two seconds and a
+   * task's cost is added up over everything handed on from it, so without this every file was read many times a second.
+   */
+  #kept = new Map<string, { stamp: string; quest: Quest }>();
+  /** The whole list, held for the length of one `together` call. */
+  #all: Quest[] | null = null;
+
+  #read(id: string): Quest | null {
+    const file = questFile(id);
+    let stamp: string;
+    try {
+      stamp = stampOf(file);
+    } catch {
+      this.#kept.delete(file);
+      return null;
+    }
+    const had = this.#kept.get(file);
+    if (had?.stamp === stamp) return had.quest;
+    const quest = readJson<Quest | null>(file, null);
+    if (quest) this.#kept.set(file, { stamp, quest });
+    return quest;
+  }
+
+  /** A copy of the task, so a caller may change it freely before saving. */
   get(id: string): Quest | null {
     try {
-      return readJson<Quest | null>(questFile(id), null);
+      const quest = this.#read(id);
+      return quest ? structuredClone(quest) : null;
     } catch {
       return null;
     }
@@ -261,10 +289,14 @@ export class QuestStore {
   save(quest: Quest) {
     fs.mkdirSync(QUEST_DIR(), { recursive: true });
     quest.updatedAt = new Date().toISOString();
-    writeJson(questFile(quest.id), quest);
+    const file = questFile(quest.id);
+    writeJson(file, quest);
+    this.#kept.set(file, { stamp: stampOf(file), quest: structuredClone(quest) });
+    this.#all = null;
   }
 
   list(): Quest[] {
+    if (this.#all) return this.#all;
     let names: string[] = [];
     try {
       names = fs.readdirSync(QUEST_DIR()).filter((name) => name.endsWith(".json"));
@@ -275,9 +307,25 @@ export class QuestStore {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  /**
+   * Runs `work` with the list of tasks read once and shared by everything inside it. For work that only looks
+   * (summaries, totals): the tasks it is given must not be changed.
+   */
+  together<T>(work: () => T): T {
+    if (this.#all) return work();
+    this.#all = this.list();
+    try {
+      return work();
+    } finally {
+      this.#all = null;
+    }
+  }
+
   remove(id: string) {
     fs.rmSync(questFile(id), { force: true });
     fs.rmSync(journalFile(id), { force: true });
+    this.#kept.delete(questFile(id));
+    this.#all = null;
   }
 }
 

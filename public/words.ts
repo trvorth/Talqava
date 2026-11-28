@@ -62,6 +62,13 @@ export function costWords(c: CostEstimate | null | undefined, { short = false } 
   return `About ${money(c.perRun)} each time, about ${money(month)} a month ${c.from === "history" ? "(from its past runs)" : "(estimate)"}`;
 }
 
+/** What bringing in a list did, in a sentence: how many came in, and why any were left out. */
+export function importWords(r: { added: number; noName?: number; already?: number; badEmail?: number }): string {
+  const left = [r.noName ? `${r.noName} had no name` : "", r.already ? `${r.already} ${r.already === 1 ? "was" : "were"} already here` : ""].filter(Boolean);
+  const mail = r.badEmail ? ` ${r.badEmail} email address${r.badEmail === 1 ? " did" : "es did"} not look right and ${r.badEmail === 1 ? "was" : "were"} left blank.` : "";
+  return `${r.added} added${left.length ? `; left out: ${left.join(", ")}` : ""}.${mail}`;
+}
+
 /** Short names for an agent's built-in tools. */
 export const NAMES: Record<string, string> = { bash: "Command", str_replace_based_edit_tool: "Files", web_search: "Web search", web_fetch: "Read page", http_request: "Web service", memory: "Memory", skill: "Skill", schedule: "Schedule", browser: "Browser", conversation_search: "Search chats", code_execution: "Calculation", assign_task: "Handed off" };
 

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import { parseBot } from "../core/index.ts";
-import { loadCrew, personalDir } from "./crew.ts";
+import { forgetAgents, loadCrew, personalDir } from "./crew.ts";
 import { orgs } from "./orgs.ts";
 import { addMarketBot, loadMarketplace } from "./marketplace.ts";
 import { audit } from "./audit.ts";
@@ -122,6 +122,7 @@ export function importOrg(text: unknown): { org: ReturnType<typeof orgs.active>;
     orgs.update(org.id, { philosophy: o.philosophy, approvalLimit: o.approvalLimit ?? undefined, industry: o.industry });
     fs.mkdirSync(personalDir(), { recursive: true });
     for (const [id, file] of bring) fs.writeFileSync(path.join(personalDir(), `${id}.yaml`), file, { mode: 0o600 });
+    forgetAgents();
     const now = new Map(loadCrew().bots.map((b) => [b.id, b]));
     for (const p of positions) if (!now.has(p.agent)) addMarketBot(p.agent);
     orgs.replaceChart(org.id, {

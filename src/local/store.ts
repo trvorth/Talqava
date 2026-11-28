@@ -60,6 +60,9 @@ export function writeJson(file: string, value: unknown, mode = 0o600) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode });
   fs.renameSync(tmp, file);
+  // What is kept of the settings is dropped whenever they are written: two saves of the same length in the same
+  // instant leave the file looking unchanged, and the second must not be missed.
+  if (configKept?.file === file) configKept = null;
 }
 
 export const newId = () => crypto.randomBytes(8).toString("hex");
@@ -177,8 +180,25 @@ const DEFAULTS: Config = {
   sessionSecret: "",
 };
 
+/** The settings file as last read, kept while the file is unchanged: settings are asked for many times per request. */
+let configKept: { file: string; stamp: string; raw: Partial<Config> } | null = null;
+function readConfigFile(): Partial<Config> {
+  const file = CONFIG_FILE();
+  let stamp: string;
+  try {
+    const st = fs.statSync(file);
+    stamp = `${st.mtimeMs}:${st.size}`;
+  } catch {
+    configKept = null;
+    return {};
+  }
+  if (configKept?.file !== file || configKept.stamp !== stamp) configKept = { file, stamp, raw: readJson<Partial<Config>>(file, {}) };
+  // A copy, so a caller that changes what it was given never changes what is kept.
+  return structuredClone(configKept.raw);
+}
+
 export function getConfig(): Config {
-  const cfg = { ...DEFAULTS, ...readJson<Partial<Config>>(CONFIG_FILE(), {}) };
+  const cfg = { ...DEFAULTS, ...readConfigFile() };
   // Settings from before providers existed name a Claude model on its own.
   if (!cfg.model.includes("/")) cfg.model = `anthropic/${cfg.model}`;
   if (!cfg.providers.some((p) => p.kind === "anthropic")) cfg.providers = [DEFAULT_PROVIDERS[0], ...cfg.providers];
@@ -268,6 +288,8 @@ class FileConversations implements ConversationStore {
   save(conversation: Conversation, { touch = true } = {}) {
     if (touch) conversation.updatedAt = new Date().toISOString();
     writeJson(convFile(conversation.id), conversation);
+    // Its line in the list is worked out again: a save is never missed, whatever the file's time says.
+    this.#rows.delete(`${conversation.id}.json`);
   }
 
   create(extra: Partial<Conversation> = {}): Conversation {
@@ -291,14 +313,41 @@ class FileConversations implements ConversationStore {
     fs.rmSync(convFile(id), { force: true });
   }
 
+  /** The few facts the list shows about each conversation, kept while its file is unchanged. */
+  #rows = new Map<string, { stamp: string; row: ReturnType<FileConversations["summary"]> }>();
+
   list() {
-    return fs
-      .readdirSync(CONV_DIR)
-      .filter((f) => f.endsWith(".json"))
-      .map((f) => readJson<Conversation | null>(path.join(CONV_DIR, f), null))
-      .filter((c): c is Conversation => Boolean(c))
-      .map(({ id, title, createdAt, updatedAt, source, space, pinned, bot, archived, lastError, usage }) => ({ id, title, createdAt, updatedAt, source, space, pinned: Boolean(pinned), bot, archived: Boolean(archived), failed: Boolean(lastError), cost: usage?.cost ?? 0 }))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const seen = new Set<string>();
+    const rows = [];
+    for (const f of fs.readdirSync(CONV_DIR)) {
+      if (!f.endsWith(".json")) continue;
+      const file = path.join(CONV_DIR, f);
+      try {
+        const st = fs.statSync(file);
+        const stamp = `${st.mtimeMs}:${st.size}`;
+        let had = this.#rows.get(f);
+        if (had?.stamp !== stamp) {
+          const conversation = readJson<Conversation | null>(file, null);
+          if (!conversation) continue;
+          had = { stamp, row: this.summary(conversation) };
+          this.#rows.set(f, had);
+        }
+        seen.add(f);
+        rows.push({ ...had.row });
+      } catch (err) {
+        // One file that cannot be read must not take the whole list with it.
+        if (!this.#warned.has(f)) console.error(`Talqava: left a conversation out of the list: ${(err as Error).message}`);
+        this.#warned.add(f);
+      }
+    }
+    for (const f of this.#rows.keys()) if (!seen.has(f)) this.#rows.delete(f);
+    return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  #warned = new Set<string>();
+
+  summary(conversation: Conversation) {
+    return [conversation]
+      .map(({ id, title, createdAt, updatedAt, source, space, pinned, bot, archived, lastError, usage }) => ({ id, title, createdAt, updatedAt, source, space, pinned: Boolean(pinned), bot, archived: Boolean(archived), failed: Boolean(lastError), cost: usage?.cost ?? 0 }))[0];
   }
 
   /** Message texts of each conversation, kept while its file is unchanged, so searching many chats stays quick. */

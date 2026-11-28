@@ -220,6 +220,8 @@ export function teamMemoryTool(who: (conversationId: string) => { id: string; na
       query: { type: "string", description: "For search: a few words about what you are looking for." },
     },
     required: ["action"],
+    // Removing something the organization remembers asks the owner first.
+    needsApproval: (input) => input.action === "remove",
     async run(input, { conversation }) {
       const org = orgs.active();
       const me = who(conversation.id);

@@ -1,7 +1,7 @@
 // Web server of the local edition: serves the chat page and the small JSON API behind it.
 import { contacts } from "./contacts.ts";
+import { pageFile } from "./static.ts";
 import { forgetFound } from "./tool-discovery.ts";
-import { stripTypeScriptTypes } from "node:module";
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import fs from "node:fs";
@@ -128,17 +128,6 @@ const LEGAL_DOCS = [
   { id: "approved-licenses", title: "Approved licence list", file: "legal/APPROVED_LICENSES.md" },
   { id: "notices", title: "Third-party notices", file: "THIRD_PARTY_NOTICES.md" },
 ];
-
-const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".webm": "video/webm",
-  ".jpg": "image/jpeg",
-  ".png": "image/png",
-  ".woff2": "font/woff2",
-};
 
 // The local edition wires the shared core to file storage and local tools.
 export const jobs = new JobBook(jobStore);
@@ -502,7 +491,13 @@ function checkOrigin(req: IncomingMessage) {
   const host = (req.headers.host || "").replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
   if (!PASSWORD && !people.enabled() && !LOCAL_HOSTS.has(host)) throw new HttpError(403, "Open this page as http://localhost.");
   const origin = req.headers.origin;
-  if (origin && new URL(origin).host !== req.headers.host) throw new HttpError(403, "Cross-site request refused.");
+  if (!origin) return;
+  // A page in a sandboxed frame, or opened from a file, says "null": that is another site too.
+  let from = "";
+  try {
+    from = new URL(origin).host;
+  } catch {}
+  if (from !== req.headers.host) throw new HttpError(403, "Cross-site request refused.");
 }
 
 // ---------- helpers ----------
@@ -519,47 +514,32 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
 
 async function readBody(req: IncomingMessage): Promise<any> {
   if (!/^application\/json/.test(req.headers["content-type"] || "")) throw new HttpError(415, "Send JSON.");
-  let raw = "";
+  // The pieces are joined as bytes before being read as text, so a letter split across two pieces stays whole.
+  const pieces: Buffer[] = [];
+  let size = 0;
   for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > 2_000_000) throw new HttpError(413, "Too large.");
+    const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += piece.length;
+    if (size > 2_000_000) throw new HttpError(413, "Too large.");
+    pieces.push(piece);
   }
+  let body: unknown;
   try {
-    return JSON.parse(raw || "{}");
+    body = JSON.parse(Buffer.concat(pieces).toString("utf8") || "{}");
   } catch {
     throw new HttpError(400, "Invalid JSON.");
   }
+  // Every route reads fields off the body, so anything that is not an object is refused here, once.
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError(400, "Send a JSON object.");
+  return body;
 }
 
-/**
- * The page's own code is written in TypeScript (public/app.ts) and has no build step: when the browser asks for
- * app.js, the types are taken out here, the way Node does for the server's own files. The result is kept until
- * the file changes. A TypeScript file is never handed over as it is.
- */
-const pageCode = new Map<string, { stamp: number; code: Buffer }>();
-function codeFor(source: string): Buffer {
-  const stamp = fs.statSync(source).mtimeMs;
-  const had = pageCode.get(source);
-  if (had?.stamp === stamp) return had.code;
-  const code = Buffer.from(stripTypeScriptTypes(fs.readFileSync(source, "utf8")));
-  pageCode.set(source, { stamp, code });
-  return code;
-}
-
-function serveStatic(res: ServerResponse, urlPath: string) {
-  const file = path.join(PUBLIC, urlPath === "/" ? "index.html" : urlPath);
-  if (!file.startsWith(PUBLIC + path.sep) || file.endsWith(".ts")) throw new HttpError(404, "Not found.");
-  const written = file.endsWith(".js") && !fs.existsSync(file) ? `${file.slice(0, -3)}.ts` : "";
-  if (written && fs.existsSync(written)) {
-    return send(res, 200, codeFor(written), { "content-type": TYPES[".js"], "content-security-policy": "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" });
-  }
-  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    throw new HttpError(404, "Not found.");
-  }
-  send(res, 200, fs.readFileSync(file), {
-    "content-type": TYPES[path.extname(file)] || "application/octet-stream",
-    "content-security-policy": "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
-  });
+/** Sends a file of the page; how it is kept, squeezed and checked is in static.ts. */
+function serveStatic(req: IncomingMessage, res: ServerResponse, urlPath: string) {
+  const found = pageFile(PUBLIC, urlPath, req.headers);
+  if (!found) throw new HttpError(404, "Not found.");
+  if (found.status === 304) return void res.writeHead(304, { ...found.headers, "x-content-type-options": "nosniff" }).end();
+  send(res, 200, found.body, found.headers);
 }
 
 function conversationOr404(id: string) {
@@ -1601,7 +1581,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
 
   if (parts[0] === "quests") {
     const [, id, action] = parts;
-    if (!id && req.method === "GET") return send(res, 200, questStore.list().map(questSummary));
+    if (!id && req.method === "GET") return send(res, 200, questStore.together(() => questStore.list().map(questSummary)));
     if (!id && req.method === "POST") {
       // With no repository chosen and exactly one connected, that one is meant: a task about "our repository" should find it.
       const onlyOne = !body.project && body.project !== "" && getConfig().projects.length === 1 ? getConfig().projects[0] : null;
@@ -2467,7 +2447,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
       return;
     }
     if (req.method !== "GET") throw new HttpError(405, "Method not allowed.");
-    return serveStatic(res, url.pathname);
+    return serveStatic(req, res, url.pathname);
   } catch (err) {
     const status = err instanceof HttpError ? err.status : 500;
     if (status === 500) console.error(err);

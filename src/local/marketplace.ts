@@ -95,6 +95,17 @@ const lines = (value: unknown) => (Array.isArray(value) ? value.map((v) => Strin
 
 /** Every bot in the marketplace, in name order. A file that cannot be read is left out and reported. */
 export function loadMarketplace(): { bots: MarketBot[]; problems: string[] } {
+  // The catalogue is some eighty files; they are read again only when one of them changes.
+  let stamp = "";
+  try {
+    stamp = fs.readdirSync(MARKET_DIR).filter((name) => /\.ya?ml$/.test(name)).sort().map((name) => ((st) => `${name}:${st.mtimeMs}:${st.size}`)(fs.statSync(path.join(MARKET_DIR, name)))).join("|");
+  } catch {}
+  if (marketKept?.stamp !== stamp) marketKept = { stamp, value: readMarketplace() };
+  return structuredClone(marketKept.value);
+}
+let marketKept: { stamp: string; value: { bots: MarketBot[]; problems: string[] } } | null = null;
+
+function readMarketplace(): { bots: MarketBot[]; problems: string[] } {
   const bots: MarketBot[] = [];
   const problems: string[] = [];
   let names: string[] = [];

@@ -52,7 +52,10 @@ export interface Person {
 type Row = Record<string, string | number | null>;
 const ready = new WeakSet<DatabaseSync>();
 const now = () => new Date().toISOString();
-const text = (value: unknown, max: number) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const plain = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : "");
+const text = (value: unknown, max: number) => plain(value).replace(/\s+/g, " ").trim().slice(0, max);
+/** Two names are the same whatever their capitals, accented letters included. */
+const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
 function db(orgId: string): DatabaseSync {
   const d = openOrgDb(orgId);
@@ -129,7 +132,9 @@ export const contacts = {
 
   /** People nobody has written about for this many days: who to get back in touch with. */
   quiet(org: Org, days: number): Person[] {
-    const before = new Date(Date.now() - Math.max(1, days) * 86400_000).toISOString();
+    // Between a day and a hundred years: anything else is not a length of time.
+    const span = Math.min(36_500, Math.max(1, Math.floor(Number(days)) || 30));
+    const before = new Date(Date.now() - span * 86400_000).toISOString();
     return this.people(org).filter((p) => p.lastTouch < before).sort((a, b) => a.lastTouch.localeCompare(b.lastTouch));
   },
 
@@ -149,7 +154,7 @@ export const contacts = {
     const wanted = text(value, 120);
     if (!wanted) return null;
     const d = db(org.id);
-    const known = d.prepare("select id from companies where id = ? or name = ? collate nocase").get(wanted, wanted) as unknown as { id: string } | undefined;
+    const known = this.companies(org).find((c) => c.id === wanted || same(c.name, wanted));
     if (known) return known.id;
     const id = newId();
     d.prepare("insert into companies (id, name, created_at, updated_at) values (?, ?, ?, ?)").run(id, wanted, now(), now());
@@ -199,7 +204,7 @@ export const contacts = {
 
   addNote(org: Org, id: string, body: unknown, by: By = OWNER): PersonNote {
     const who = this.person(org, id).person;
-    const words = String(body ?? "").trim().slice(0, 4000);
+    const words = plain(body).trim().slice(0, 4000);
     if (!words) throw new Error("Write the note first.");
     const note = { id: newId(), text: words, by: by.id, byName: by.name, at: now() };
     db(org.id).prepare("insert into people_notes (id, person, body, by, by_name, at) values (?, ?, ?, ?, ?, ?)").run(note.id, who.id, note.text, note.by, note.byName, note.at);
@@ -212,7 +217,8 @@ export const contacts = {
     if (!was) throw new Error("There is no such company in Contacts.");
     const name = input.name === undefined ? was.name : text(input.name, 120);
     if (!name) throw new Error("A company needs a name.");
-    db(org.id).prepare("update companies set name = ?, website = ?, about = ?, updated_at = ? where id = ?").run(name, input.website === undefined ? was.website : text(input.website, 200), input.about === undefined ? was.about : String(input.about ?? "").trim().slice(0, 2000), now(), was.id);
+    if (this.companies(org).some((c) => c.id !== was.id && same(c.name, name))) throw new Error(`There is already a company called ${name}.`);
+    db(org.id).prepare("update companies set name = ?, website = ?, about = ?, updated_at = ? where id = ?").run(name, input.website === undefined ? was.website : text(input.website, 200), input.about === undefined ? was.about : plain(input.about).trim().slice(0, 2000), now(), was.id);
     record(OWNER, `Changed the company “${name}” in Contacts`);
     return this.companies(org).find((c) => c.id === was.id)!;
   },
@@ -228,29 +234,48 @@ export const contacts = {
   },
 
   /**
-   * Brings in people from a list saved as CSV. The first line names the columns; name, email, phone, company and
-   * role are recognised in any order. A line with no name, or with an email already in Contacts, is left out and counted.
+   * Brings in people from a list saved as text (CSV; commas, semicolons or tabs). The first line names the columns;
+   * the usual names for a name, email, phone, company and job are recognised in any order, as spreadsheets and
+   * address books write them. A line with no name, or with an email already in Contacts, is left out and counted.
+   * An email that does not look right is dropped and the person is still brought in.
    */
-  importCsv(org: Org, csv: unknown): { added: number; skipped: number } {
-    const rows = parseCsv(String(csv ?? ""));
+  importCsv(org: Org, csv: unknown): { added: number; skipped: number; noName: number; already: number; badEmail: number } {
+    const rows = parseCsv(plain(csv));
     if (rows.length < 2) throw new Error("That file has no people in it. The first line should name the columns: name, email, phone, company.");
-    const head = rows[0].map((h) => h.trim().toLowerCase());
-    const at = (...names: string[]) => head.findIndex((h) => names.some((n) => h === n || h.startsWith(n)));
-    const col = { name: at("name", "full name", "contact"), first: at("first"), last: at("last"), email: at("email", "e-mail"), phone: at("phone", "mobile", "tel"), company: at("company", "organization", "organisation", "business"), role: at("role", "title", "job") };
+    const head = rows[0].map((h) => h.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " "));
+    // The first of these names that a column is called exactly: "job title" before "title", so "Mr." is not a job.
+    const at = (...names: string[]) => names.map((n) => head.indexOf(n)).find((i) => i >= 0) ?? -1;
+    const col = {
+      name: at("name", "full name", "fullname", "display name", "contact name", "contact"),
+      first: at("first name", "firstname", "given name", "first"),
+      last: at("last name", "lastname", "family name", "surname", "last"),
+      email: at("email", "e mail", "email address", "e mail address", "e mail 1 value", "email 1 value", "primary email"),
+      phone: at("phone", "phone number", "mobile", "mobile phone", "telephone", "tel", "phone 1 value", "business phone"),
+      company: at("company", "company name", "organization", "organisation", "organization name", "organization 1 name", "business"),
+      role: at("job title", "role", "position", "organization 1 title", "title"),
+    };
     if (col.name < 0 && col.first < 0) throw new Error("That file has no column called name. The first line should name the columns: name, email, phone, company.");
-    let added = 0;
-    let skipped = 0;
+    const known = new Set(this.people(org).map((p) => p.email).filter(Boolean));
+    const count = { added: 0, skipped: 0, noName: 0, already: 0, badEmail: 0 };
     for (const r of rows.slice(1)) {
       const pick = (i: number) => (i >= 0 ? (r[i] ?? "") : "");
-      const name = col.name >= 0 ? pick(col.name) : `${pick(col.first)} ${pick(col.last)}`;
-      try {
-        this.addPerson(org, { name, email: pick(col.email), phone: pick(col.phone), company: pick(col.company), role: pick(col.role) });
-        added++;
-      } catch {
-        skipped++;
+      const name = text(col.name >= 0 ? pick(col.name) : `${pick(col.first)} ${pick(col.last)}`, 120);
+      let email = text(pick(col.email), 200).toLowerCase();
+      if (!name) {
+        count.noName++;
+        continue;
       }
+      if (email && known.has(email)) {
+        count.already++;
+        continue;
+      }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) (email = ""), count.badEmail++;
+      this.addPerson(org, { name, email, phone: pick(col.phone), company: pick(col.company), role: pick(col.role) });
+      if (email) known.add(email);
+      count.added++;
     }
-    return { added, skipped };
+    count.skipped = count.noName + count.already;
+    return count;
   },
 };
 
