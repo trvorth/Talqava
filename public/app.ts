@@ -369,13 +369,14 @@ const LABS = [
   ["templates", "The full marketplace", "Ready-made teams, company templates, playbooks and every agent by category, where Add someone shows a short list."],
   ["git", "Git repositories", "Let agents work on code in repositories on this computer, under Connections."],
   ["goals", "Goals", "Measurable goals for the organization and each group, and which projects serve them, under Tasks."],
+  ["projects", "Projects", "A card for each piece of work, with its tasks, files and chats kept together, as a tab of Tasks."],
   ["desk", "Work in progress page", "The older control-room page under Team: every running task, the week's figures by department, and ready-made tasks."],
   ["chart", "Organization chart views", "The extra views of who reports to whom: the chart, the list, access and the organization's memory."],
 ];
 const lab = (id) => (state.config?.labs ?? []).includes(id);
 /** Pages that belong to a set-aside part. */
-const LAB_VIEWS = { sheets: "office", slides: "office", home: "desk" };
-const viewShown = (view) => !LAB_VIEWS[view] || lab(LAB_VIEWS[view]);
+const LAB_VIEWS = { sheets: "office", slides: "office", home: "desk", projects: "projects" };
+const viewShown = (view) => !LAB_VIEWS[view] || lab(LAB_VIEWS[view]) || (view === "projects" && Boolean(state.projectsInUse));
 /**
  * Pages that are part of one place and have no tab of their own: documents, notes, workspace pages and the library
  * are all reached from Files, which lists them together. Their own pages still open, with Files marked as where you are.
@@ -3438,7 +3439,7 @@ function renderOrg() {
       h("p", { class: "note small" }, "One readable file with the chart and the agents you made or edited. No keys, tasks, memory or library files."),
       h("div", { class: "row wrap" }, h("button", { class: "small", onclick: () => dialogDone("export") }, "Export this organization"), h("button", { class: "small", onclick: () => dialogDone("import") }, "Import an organization…")),
       h("div", { class: "label", style: "margin-top: 10px" }, "Other organizations"),
-      h("div", { class: "row wrap" }, h("button", { class: "small", onclick: () => dialogDone("new") }, "New organization"), h("button", { class: "small danger", onclick: () => dialogDone("clear") }, "Start over (empty chart)"), state.orgs.orgs.length > 1 ? h("button", { class: "small danger", onclick: () => dialogDone("delete") }, "Delete this organization") : null),
+      h("div", { class: "row wrap" }, lab("org") || state.orgs.orgs.length > 1 ? h("button", { class: "small", onclick: () => dialogDone("new") }, "New organization") : null, h("button", { class: "small danger", onclick: () => dialogDone("clear") }, "Start over (empty chart)"), state.orgs.orgs.length > 1 ? h("button", { class: "small danger", onclick: () => dialogDone("delete") }, "Delete this organization") : null),
     );
     let dialogDone;
     const choice = await new Promise<any>((resolve) => {
@@ -4664,6 +4665,10 @@ async function integrationsView() {
   // Git repositories are set aside unless switched on under Labs, or already in use.
   const all = list.integrations.filter((i) => i.id !== "git" || lab("git") || i.state === "connected");
   const count = (state) => all.filter((i) => (state === "available" ? i.state === "needs-setup" || i.state === "unavailable" : i.state === state)).length;
+  // In view to begin with: the AI model, and the eight services most owners connect. What is already connected is
+  // always shown. The rest, and the settings for connecting by hand, are under More services.
+  const CORE = new Set(["ai-models", "service:gmail", "service:googlecalendar", "service:outlook", "service:googledrive", "service:onedrive", "service:slack", "wordpress", "telegram"]);
+  const inView = (i) => CORE.has(i.id) || i.state === "connected";
   const SHOW = [
     ["all", `All (${all.length - count("coming")})`],
     ["connected", `Connected (${count("connected")})`],
@@ -4687,6 +4692,7 @@ async function integrationsView() {
   const none = h("p", { class: "note", role: "status", hidden: true }, "Nothing matches. Any service that offers a connector (an MCP server) can be added by hand under Connectors and AI apps.");
   const search = h("input", { type: "search", class: "isearch", placeholder: "Search for a service, such as Asana or email", "aria-label": "Search integrations", value: ui.integrationSearch ?? "" });
   const showPills = h("div", { class: "pills", role: "group", "aria-label": "Show" });
+  const moreBox = h("div", { class: "imore" });
   // The kinds of service are one menu beside the search box; the list below is already set out under the same headings.
   const catPick = h("select", { class: "icatpick", "aria-label": "Kind of service" });
   catPick.addEventListener("change", () => ((ui.integrationCategory = catPick.value), apply()));
@@ -4694,7 +4700,8 @@ async function integrationsView() {
     const q = (ui.integrationSearch ?? "").trim().toLowerCase();
     const show = ui.integrationShow ?? "all";
     const cat = ui.integrationCategory ?? "All";
-    const fits = (x) => (!q || q.split(/\s+/).every((w) => x.words.includes(w))) && (show === "all" ? Boolean(q) || x.i.state !== "coming" : (show === "available" ? x.i.state === "needs-setup" || x.i.state === "unavailable" : x.i.state === show));
+    const wide = Boolean(q) || Boolean(ui.integrationMore) || cat !== "All" || show !== "all";
+    const fits = (x) => (wide || inView(x.i)) && (!q || q.split(/\s+/).every((w) => x.words.includes(w))) && (show === "all" ? Boolean(q) || x.i.state !== "coming" : (show === "available" ? x.i.state === "needs-setup" || x.i.state === "unavailable" : x.i.state === show));
     let any = false;
     for (const sec of sections) {
       let seen = false;
@@ -4707,6 +4714,8 @@ async function integrationsView() {
       any = any || seen;
     }
     none.hidden = any;
+    const rest = all.filter((i) => i.state !== "coming" && !inView(i)).length;
+    fill(moreBox, rest && !q && cat === "All" && show === "all" ? h("button", { class: "plain link small", onclick: () => ((ui.integrationMore = !ui.integrationMore), apply()) }, ui.integrationMore ? "Show only the main services" : `More services · ${rest}`) : null);
     fill(showPills, SHOW.map(([id, words]) => h("button", { class: `mpill ${id === show ? "on" : ""}`, "aria-pressed": String(id === show), onclick: () => ((ui.integrationShow = id), apply()) }, words)));
     fill(catPick, ["All", ...sections.map((x) => x.c)].map((c) => h("option", { value: c, selected: c === cat }, c === "All" ? "Every kind" : c)));
   };
@@ -4724,6 +4733,7 @@ async function integrationsView() {
     showPills,
     none,
     ...sections.map((x) => x.node),
+    moreBox,
     h("p", { class: "note" }, "A service that is planned but not built yet shows up when you search for it. Any service that offers a connector (an MCP server) can already be added under ", h("button", { class: "plain link", onclick: () => ((ui.integration = "mcp"), again()) }, "Connectors and AI apps"), "."),
   );
   apply();
@@ -5524,9 +5534,10 @@ async function marketView() {
   fill(ui.body, h("main", { class: "center" }, col));
   const [market] = await Promise.all([attempt(loadMarket, col), state.orgs ? null : loadOrgs().catch(() => {})]);
   if (!market || state.view !== "market") return;
-  const bots = market.bots;
-  const byId = new Map<any, any>(bots.map((b) => [b.id, b]));
   const onTeam = (b) => activeOrg().members.some((m) => m.bot === b.id);
+  const code = lab("git") || (state.config?.projects ?? []).length > 0;
+  const bots = market.bots.filter((b) => code || b.listing.category !== "Engineering" || onTeam(b));
+  const byId = new Map<any, any>(bots.map((b) => [b.id, b]));
   const search = h("input", { type: "search", placeholder: "Find another job, such as lawyer, fundraising or developer", "aria-label": "Find a job", value: ui.marketSearch || "" });
   const grid = h("div", { class: "persongrid" });
   const more = h("div", { class: "addmore" });
@@ -11280,7 +11291,7 @@ async function drawTables(box, pageId) {
     box,
     data.tables.length ? h("h3", {}, "Tables") : null,
     data.tables.map(one),
-    h(
+    !lab("office") && !data.tables.length ? null : h(
       "div",
       { class: "row wrap" },
       h("button", { class: "small", onclick: () => run(() => api("POST", "workspace/tables", { page: pageId, name: "New table", columns: [{ name: "Name", type: "text" }, { name: "Status", type: "choice", options: ["To do", "Doing", "Done"] }, { name: "Owner", type: "person" }, { name: "Due", type: "date" }, { name: "Amount", type: "number" }] })) }, "+ Add a table"),
@@ -11489,6 +11500,9 @@ async function refreshTasks(full = false) {
   ui.pausedAgents = data.pausedAgents ?? [];
   ui.goals = planned.goals;
   ui.projects = planned.projects;
+  // A project with tasks in it is in use, so its tab stays even while Projects is set aside.
+  const used = (planned.projects ?? []).some((x) => x.tasks?.total > 0);
+  if (used !== Boolean(state.projectsInUse)) (state.projectsInUse = used), renderAreaTabs();
   if (ui.tasksMode === "goals") return drawGoals();
   drawTasks();
   // The open task's panel follows along, unless the owner is typing in it.

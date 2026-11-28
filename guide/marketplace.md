@@ -6,7 +6,7 @@
 
 - **A short list of twelve jobs** nearly every small business has: an assistant to you, a bookkeeper, marketing, sales, customer support, operations, research, a writer, a scheduler, purchasing, people and hiring, and technology.
 - A card for each: the job, the group it belongs to, one sentence on what it does, and **Add**. An agent already on your team says **On your team**.
-- **A search box** to find any other job, such as lawyer, fundraising or developer.
+- **A search box** to find any other job, such as lawyer or fundraising. Agents for building software are listed only when Git repositories is switched on under Settings › Labs, or a repository is connected.
 - **Show all**, at the bottom, lists every agent. **Make an agent of your own** opens a blank one.
 
 **Add** puts the agent on your team straight away: it appears under **Team › People** and can be given a task. You are shown what it may do first, and asked to confirm.
