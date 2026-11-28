@@ -369,6 +369,7 @@ const AREAS = {
   // Team is who does the work and what they know. What they know is one tab, Knowledge, with two parts: what is
   // remembered (Memory) and how things are done (Skills).
   team: { name: "Team", views: [["people", "People"], ["home", "Work in progress"], ["memory", "What they know"]], also: { market: "people", team: "people", quest: "home", bot: "people", marketbot: "market", skills: "memory" } },
+  contacts: { name: "Contacts", views: [["contacts", "Contacts"]] },
   files: { name: "Files", views: [["office", "All files"], ["docs", "Documents"], ["sheets", "Sheets"], ["slides", "Slides"], ["notes", "Notes"], ["workspace", "Workspace"], ["library", "Library"]] },
   more: { name: "Account", views: [["integrations", "Connections"], ["security", "Security"], ["audit", "Activity log"], ["usage", "Usage"], ["settings", "Settings"]] },
 };
@@ -459,6 +460,8 @@ const ICONS = {
   guide: '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>',
   // A megaphone, drawn for Talqava: product news.
   news: "M3.5 8.5v3H6l6 3.5V5L6 8.5zM6 11.5l1 4h2M14.5 8a2.5 2.5 0 0 1 0 4",
+  // A card with a person on it: Contacts.
+  contacts: "M4 4.5h12v11H4zM10 8.2a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM7 14c.5-1.2 1.6-1.8 3-1.8s2.5.6 3 1.8",
   // Four tiles: the apps.
   apps: "M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z",
   library: "M3.5 6A1.5 1.5 0 0 1 5 4.5h3l1.5 2H15A1.5 1.5 0 0 1 16.5 8v6A1.5 1.5 0 0 1 15 15.5H5A1.5 1.5 0 0 1 3.5 14zM7 10.5h6M7 12.8h4",
@@ -497,7 +500,7 @@ function renderRail() {
       item("sessions", "Home", v === "sessions" || v === "chat" || v === "setup" || (v === "quest" && ui.questFrom === "sessions"), "start"),
       item(lastIn("tasks"), "Tasks", area === "tasks", "tasks"),
       item("people", "Team", area === "team", "team"),
-      item("apps", "Apps", v === "apps" || area === "files", "apps"),
+      item("apps", "Apps", v === "apps" || Boolean(appOf(v)), "apps"),
     ),
     h(
       "div",
@@ -619,7 +622,7 @@ function renderBody() {
   state.source = null;
   ui.log = null;
   ui.body.className = "body";
-  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView };
+  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView };
   (views[state.view] || homeView)();
 }
 
@@ -680,9 +683,161 @@ function renderSpent() {
  * and the connections around them. Files is the first, and comes with Office. Each entry says who made it and
  * under what licence, as every app will before it is added.
  */
-const APPS = [{ id: "files", name: "Files", full: "Talqava Files", about: "Documents, notes, pages and the files you bring from your computer.", glyph: "office", view: "office", maker: "Talqava", licence: "MIT", comes: true }];
+const APPS: any[] = [
+  { id: "files", area: "files", name: "Files", full: "Talqava Files", about: "Documents, notes, pages and the files you bring from your computer.", glyph: "office", view: "office", maker: "Talqava", licence: "MIT", comes: true },
+  { id: "contacts", area: "contacts", name: "Contacts", full: "Talqava Contacts", about: "Your customers, leads and suppliers, and the notes about them.", glyph: "contacts", view: "contacts", maker: "Talqava", licence: "MIT", keeps: "Names, email addresses, phone numbers, companies and notes, on this computer.", uses: "Nothing outside this computer.", team: "Your agents may look people up. Adding someone, changing them or writing a note waits for your yes." },
+];
 /** The app a page belongs to, if any. */
-const appOf = (view) => (areaOf(view) === "files" ? APPS[0] : null);
+const appOf = (view) => APPS.find((a) => a.area === areaOf(view)) ?? null;
+
+/** Whether the owner has this app: it came with Office, or they added it. */
+const hasApp = (id) => APPS.some((a) => a.id === id && (a.comes || (state.config?.apps ?? []).includes(id)));
+
+/** Adding an app: what it keeps, what it may use, and who made it, before anything changes. */
+async function addApp(a) {
+  const yes = await libDialog(
+    `Add ${a.name}?`,
+    h("div", { class: "addapp" }, h("p", {}, a.about), h("dl", { class: "taskfacts" }, h("dt", {}, "What it keeps"), h("dd", {}, a.keeps), h("dt", {}, "What it may use"), h("dd", {}, a.uses), h("dt", {}, "Your team"), h("dd", {}, a.team), h("dt", {}, "Made by"), h("dd", {}, `${a.maker}, ${a.licence} licence`))),
+    [["Add", () => true, true]],
+  );
+  if (!yes) return;
+  await attempt(async () => {
+    state.config = await api("PUT", "settings", { apps: [...(state.config?.apps ?? []), a.id] });
+    toast(`${a.name} is added.`);
+    go(a.view);
+  });
+}
+
+/** Contacts: people and companies, and the notes about them. One list, one record at the right, one green button. */
+async function contactsView() {
+  ui.body.className = "body";
+  ui.log = null;
+  ui.contacts ??= { tab: "people", q: "", open: null };
+  const c = ui.contacts;
+  const col = h("div", { class: "simplepage contactspage" });
+  const panel = h("aside", { class: "taskpanel", hidden: true, "aria-label": "Contact" });
+  fill(ui.body, h("main", { class: "center" }, col), panel);
+  let data;
+  try {
+    data = await api("GET", "contacts");
+  } catch (err) {
+    return fill(col, h("div", { class: "banner error" }, err.message));
+  }
+  if (state.view !== "contacts") return;
+  const again = () => contactsView();
+  const act = (fn, done = "") => attempt(async () => (await fn(), done && toast(done), await again()), col);
+  const fields = (p: any = {}) => {
+    const box = (label, key, extra = {}) => h("label", {}, label, h("input", { value: p[key] ?? "", "data-key": key, ...extra }));
+    const form = h("div", { class: "composeform" }, box("Name", "name", { maxlength: 120, placeholder: "e.g. Dana Reyes" }), box("Email", "email", { type: "email" }), box("Phone", "phone"), box("Company", "companyName", { placeholder: "A new name adds the company", list: "contactcompanies" }), box("What they do", "role", { placeholder: "e.g. Owner, Buyer" }), h("datalist", { id: "contactcompanies" }, data.companies.map((x) => h("option", { value: x.name }))));
+    const read = () => Object.fromEntries([...form.querySelectorAll("input")].map((i: any) => [i.dataset.key === "companyName" ? "company" : i.dataset.key, i.value]));
+    return { form, read };
+  };
+  const add = async () => {
+    const f = fields();
+    const got = await libDialog("New contact", f.form, [["Add contact", () => f.read(), true]]);
+    if (got) await attempt(async () => ((c.open = (await api("POST", "contacts/people", got)).id), await again()), col);
+  };
+  const bringIn = () => {
+    const pick = h("input", { type: "file", accept: ".csv,text/csv" });
+    pick.addEventListener("change", async () => {
+      const file = pick.files?.[0];
+      if (!file) return;
+      const csv = await file.text();
+      await attempt(async () => {
+        const r = await api("POST", "contacts/import", { csv });
+        toast(`${r.added} added${r.skipped ? `, ${r.skipped} left out (no name, or already here)` : ""}.`);
+        await again();
+      }, col);
+    });
+    pick.click();
+  };
+  const words = c.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const match = (hay) => words.every((w) => hay.toLowerCase().includes(w));
+  const people = data.people.filter((p) => match(`${p.name} ${p.email} ${p.phone} ${p.role} ${p.companyName}`));
+  const companies = data.companies.filter((x) => match(`${x.name} ${x.website}`));
+  const search = h("input", { type: "search", class: "contactsearch", placeholder: "Find a person or a company", value: c.q, "aria-label": "Find in Contacts" });
+  search.addEventListener("input", () => ((c.q = search.value), drawList()));
+  const more = h("details", { class: "automenu" }, h("summary", { "aria-label": "More for Contacts", title: "More" }, "⋯"));
+  const pick = (label, run, cls = "") => h("button", { class: `plain ${cls}`, onclick: () => (more.removeAttribute("open"), run()) }, label);
+  more.append(
+    h(
+      "div",
+      { class: "automenulist" },
+      pick("Bring in a list from a file", bringIn),
+      pick("Remove Contacts from Apps", () => confirm("Remove Contacts from your apps?\n\nYour people, companies and notes are kept. Add Contacts again and they are all there.") && attempt(async () => ((state.config = await api("PUT", "settings", { apps: (state.config?.apps ?? []).filter((x) => x !== "contacts") })), go("apps")))),
+    ),
+  );
+  const tabBtn = (key, label, n) => h("button", { class: `chip ${c.tab === key ? "on" : ""}`, "aria-pressed": String(c.tab === key), onclick: () => ((c.tab = key), drawList()) }, `${label} ${n}`);
+  const list = h("div", {});
+  const personRow = (p) =>
+    h(
+      "div",
+      { class: `simplerow ${c.open === p.id ? "on" : ""}` },
+      h("button", { class: "plain simplerowmain", onclick: () => ((c.open = p.id), drawPanel(), drawList()) }, h("span", { class: "simpletile initials", "aria-hidden": "true" }, p.name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")), h("span", { class: "simplewords" }, h("b", {}, p.name), h("span", { class: "note" }, [p.role, p.companyName, p.email].filter(Boolean).join(", ") || "No details yet"))),
+      h("span", { class: "note small simplewhen" }, p.notes ? `Last note ${ago(p.lastTouch)}` : `Added ${ago(p.createdAt)}`),
+    );
+  const companyRow = (x) => {
+    const rename = async () => {
+      const name = h("input", { value: x.name, maxlength: 120 });
+      const site = h("input", { value: x.website, placeholder: "e.g. reyesbakery.example" });
+      const got = await libDialog(x.name, h("div", { class: "composeform" }, h("label", {}, "Name", name), h("label", {}, "Website", site)), [["Save", () => ({ name: name.value, website: site.value }), true]]);
+      if (got) act(() => api("PATCH", `contacts/companies/${x.id}`, got));
+    };
+    return h(
+      "div",
+      { class: "simplerow" },
+      h("button", { class: "plain simplerowmain", onclick: () => ((c.tab = "people"), (c.q = x.name), again()), title: "Show its people" }, h("span", { class: "simpletile", "aria-hidden": "true" }, icon("start")), h("span", { class: "simplewords" }, h("b", {}, x.name), h("span", { class: "note" }, `${x.people} ${x.people === 1 ? "person" : "people"}${x.website ? `, ${x.website}` : ""}`))),
+      h("button", { class: "plain small", onclick: rename }, "Edit"),
+      h("button", { class: "plain small danger", onclick: () => confirm(`Remove ${x.name}?\n\nIts ${x.people} ${x.people === 1 ? "person stays" : "people stay"} in Contacts, without a company.`) && act(() => api("DELETE", `contacts/companies/${x.id}`)) }, "Remove"),
+    );
+  };
+  function drawList() {
+    const rows = c.tab === "companies" ? companies.filter((x) => !c.q || match(`${x.name} ${x.website}`)) : data.people.filter((p) => match(`${p.name} ${p.email} ${p.phone} ${p.role} ${p.companyName}`));
+    words.splice(0, words.length, ...c.q.toLowerCase().split(/\s+/).filter(Boolean));
+    const shown = c.tab === "companies" ? data.companies.filter((x) => match(`${x.name} ${x.website}`)) : data.people.filter((p) => match(`${p.name} ${p.email} ${p.phone} ${p.role} ${p.companyName}`));
+    fill(list, shown.length ? h("div", { class: "simplecard" }, shown.map(c.tab === "companies" ? companyRow : personRow)) : h("p", { class: "note simplecalm" }, c.q ? `Nothing matches “${c.q}”.` : c.tab === "companies" ? "No companies yet. Name one when you add a person and it appears here." : ""));
+    void rows;
+  }
+  async function drawPanel() {
+    if (!c.open) return (panel.hidden = true);
+    let page;
+    try {
+      page = await api("GET", `contacts/people/${c.open}`);
+    } catch {
+      c.open = null;
+      return (panel.hidden = true);
+    }
+    const p = page.person;
+    const f = fields(p);
+    f.form.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => act(() => api("PATCH", `contacts/people/${p.id}`, f.read()))));
+    const note = h("textarea", { rows: 3, placeholder: "What was said, what was agreed, what to do next…", "aria-label": "A note about them" });
+    const save = () => note.value.trim() && act(() => api("POST", `contacts/people/${p.id}/notes`, { text: note.value }));
+    const menu = h("details", { class: "automenu taskmenu" }, h("summary", { "aria-label": `More for ${p.name}`, title: "More" }, "⋯"));
+    menu.append(h("div", { class: "automenulist" }, h("button", { class: "plain danger", onclick: () => confirm(`Remove ${p.name} from Contacts?\n\nThe notes about them are removed too.`) && ((c.open = null), act(() => api("DELETE", `contacts/people/${p.id}`))) }, "Remove from Contacts")));
+    fill(
+      panel,
+      h("div", { class: "taskpanelhead" }, h("span", { class: "tasknum" }, p.companyName || "Contact"), h("span", { class: "grow" }), menu, h("button", { class: "plain small", "aria-label": "Close", onclick: () => ((c.open = null), (panel.hidden = true), drawList()) }, "✕")),
+      h("h2", { class: "contactname" }, p.name),
+      // Hand work about this person to the team, in one step.
+      activeOrg().members.length ? h("div", { class: "taskactions row wrap" }, h("button", { class: "small", onclick: () => newTaskDialog({ name: `Follow up with ${p.name}`, text: `This is about ${p.name}${p.companyName ? ` at ${p.companyName}` : ""}, who is in Contacts. Read the notes about them there first.\n\n` }) }, "Ask the team")) : null,
+      h("div", { class: "label" }, `Notes${page.notes.length ? ` (${page.notes.length})` : ""}`),
+      note,
+      h("div", { class: "row" }, h("button", { class: "small primary", onclick: save }, "Save note")),
+      h("div", { class: "taskcomments" }, page.notes.map((n) => h("div", { class: `taskcomment ${n.by === "owner" ? "mine" : ""}` }, h("div", { class: "note small" }, `${n.byName}, ${ago(n.at)}`), h("div", {}, n.text)))),
+      h("details", { class: "taskmore", open: !page.notes.length }, h("summary", {}, "Details"), f.form),
+    );
+    panel.hidden = false;
+  }
+  fill(
+    col,
+    h("div", { class: "row contactshead" }, h("h1", { class: "grow" }, "Contacts"), more, h("button", { class: "primary", onclick: add }, "New contact")),
+    !data.people.length
+      ? h("div", { class: "card quiet firsttask" }, h("b", {}, "Nobody here yet."), h("p", { class: "note" }, "Add the people your business deals with: customers, leads, suppliers. Your team can then look them up, and write a note after each contact once you say yes."), h("div", { class: "row" }, h("button", { class: "primary small", onclick: add }, "New contact"), h("button", { class: "small", onclick: bringIn }, "Bring in a list from a file")))
+      : [search, h("div", { class: "row wrap simplechips", role: "group", "aria-label": "Show" }, tabBtn("people", "People", people.length), tabBtn("companies", "Companies", companies.length)), list],
+  );
+  drawList();
+  drawPanel();
+}
 
 /** Apps: the tools your business runs on. A tile for each app you have, and a line on what is coming. */
 async function appsView() {
@@ -699,6 +854,11 @@ async function appsView() {
     const fresh = all.filter((f) => Date.parse(f.updatedAt) > week).length;
     news.files = !all.length ? "Nothing here yet" : fresh ? `${fresh} changed this week` : `${all.length} file${all.length === 1 ? "" : "s"}`;
   } catch {}
+  if (hasApp("contacts"))
+    try {
+      const n = (await api("GET", "contacts")).people.length;
+      news.contacts = n ? `${n} ${n === 1 ? "person" : "people"}` : "Nobody here yet";
+    } catch {}
   if (state.view !== "apps") return;
   const tile = (a) =>
     h(
@@ -712,15 +872,18 @@ async function appsView() {
     h("h1", {}, "Apps"),
     h("p", { class: "note lead" }, "The tools your business runs on. Your team can work in each one, and anything that sends, changes or deletes still waits for your yes."),
     h("h2", { class: "simplelabel" }, "Yours"),
-    h("div", { class: "appgrid" }, APPS.map(tile)),
-    h("p", { class: "note small appnext" }, "More apps are being built, starting with Contacts. They will appear here for you to add."),
+    h("div", { class: "appgrid" }, APPS.filter((a) => hasApp(a.id)).map(tile)),
+    APPS.some((a) => !hasApp(a.id))
+      ? [h("h2", { class: "simplelabel" }, "Add an app"), h("div", { class: "appgrid" }, APPS.filter((a) => !hasApp(a.id)).map((a) => h("div", { class: "apptile addable" }, h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)), h("span", { class: "appwords" }, h("b", {}, a.name), h("span", { class: "note" }, a.about)), h("button", { class: "small", onclick: () => addApp(a) }, "Add"))))]
+      : null,
+    h("p", { class: "note small appnext" }, "More apps are being built: Meeting notes and Mail are next."),
   );
 }
 
 // ---------- the command box ----------
 /** Pages that are set aside are left out of the box too, unless their part is switched on (or, for projects, in use). */
-const COMMAND_LABS = { Sheets: "office", Slides: "office", Projects: "projects", Organization: "org", "Security: people and sign-in": "company", "Security: sensitive information": "company" };
-const commandShown = (name) => !COMMAND_LABS[name] || lab(COMMAND_LABS[name]) || (name === "Projects" && Boolean(state.projectsInUse)) || (name === "Organization" && lab("chart"));
+const COMMAND_LABS = { Contacts: "app", Sheets: "office", Slides: "office", Projects: "projects", Organization: "org", "Security: people and sign-in": "company", "Security: sensitive information": "company" };
+const commandShown = (name) => !COMMAND_LABS[name] || lab(COMMAND_LABS[name]) || (name === "Projects" && Boolean(state.projectsInUse)) || (name === "Organization" && lab("chart")) || (name === "Contacts" && hasApp("contacts"));
 const COMMANDS: [string, () => void][] = [
   ["Home", () => go("start")],
   ["New session", () => go("chat")],
@@ -735,6 +898,7 @@ const COMMANDS: [string, () => void][] = [
   ["Add someone to the team", () => go("market")],
   ["Apps", () => go("apps")],
   ["Files", () => go("office")],
+  ["Contacts", () => go("contacts")],
   ["Documents", () => go("docs")],
   ["Sheets", () => go("sheets")],
   ["Slides", () => go("slides")],
@@ -1137,6 +1301,7 @@ function plainStep(name, input: any = {}) {
   if (name === "browser") return site(input.url) ? `Opened ${site(input.url)} in the browser` : "Used the browser";
   if (name === "conversation_search") return `Looked through past chats for ${quote(input.query) || "something"}`;
   if (name === "assign_task") return `Gave a task to ${input.to || "someone on the team"}`;
+  if (name === "contacts") return input.action === "add" ? `Added ${input.name || "someone"} to Contacts` : input.action === "update" ? "Changed someone in Contacts" : input.action === "note" ? "Wrote a note about someone in Contacts" : input.action === "quiet" ? "Looked for people not contacted lately" : "Looked in Contacts";
   if (name === "memory") return "Looked at what it remembers";
   if (name === "skill") return input.action === "save" || input.action === "create" ? `Saved a skill ${quote(input.name, 40)}`.trim() : `Read a skill ${quote(input.name, 40)}`.trim();
   if (name === "schedule") return "Looked at or changed an automation";
@@ -11377,7 +11542,7 @@ async function drawTables(box, pageId) {
 }
 
 /** Which guide explains each page. */
-const GUIDES_BY_VIEW = { sessions: "chat", people: "work-in-progress", chat: "chat", inbox: "inbox", tasks: "tasks", projects: "projects", project: "projects", home: "work-in-progress", quest: "work-in-progress", bot: "work-in-progress", jobs: "schedules", team: "organization", market: "marketplace", marketbot: "marketplace", workspace: "workspace", start: "getting-started", apps: "apps", office: "office", slides: "office", docs: "office", notes: "office", security: "security", sheets: "office", library: "library", memory: "memory", skills: "skills", audit: "audit-log", integrations: "integrations", settings: "settings" };
+const GUIDES_BY_VIEW = { sessions: "chat", people: "work-in-progress", chat: "chat", inbox: "inbox", tasks: "tasks", projects: "projects", project: "projects", home: "work-in-progress", quest: "work-in-progress", bot: "work-in-progress", jobs: "schedules", team: "organization", market: "marketplace", marketbot: "marketplace", workspace: "workspace", start: "getting-started", apps: "apps", contacts: "contacts", office: "office", slides: "office", docs: "office", notes: "office", security: "security", sheets: "office", library: "library", memory: "memory", skills: "skills", audit: "audit-log", integrations: "integrations", settings: "settings" };
 const guideFor = (view) => (view === "integrations" && ui.integration === "ai-models" ? "ai-models" : GUIDES_BY_VIEW[view] ?? null);
 
 /** Shows a user guide in a reader beside the page. Links between guides open in the reader; the list of guides is on the left. */
@@ -11507,7 +11672,7 @@ function usesCard() {
   try {
     uses = JSON.parse(localStorage.getItem("talqava.uses") ?? "{}");
   } catch {}
-  const NAMES_OF = { sessions: "Home", chat: "A session", tasks: "Tasks", jobs: "Repeating work", projects: "Projects", project: "A project", people: "Team", home: "Work in progress", team: "Who reports to whom", memory: "Memory", skills: "Skills", market: "Add someone", apps: "Apps", office: "Files", docs: "Documents", notes: "Notes", workspace: "Workspace pages", library: "Library", sheets: "Sheets", slides: "Slides", inbox: "Inbox", integrations: "Connections", security: "Security", audit: "Activity log", usage: "Usage", settings: "Settings", quest: "A task's page", bot: "An agent's page", setup: "Team set-up" };
+  const NAMES_OF = { sessions: "Home", chat: "A session", tasks: "Tasks", jobs: "Repeating work", projects: "Projects", project: "A project", people: "Team", home: "Work in progress", team: "Who reports to whom", memory: "Memory", skills: "Skills", market: "Add someone", apps: "Apps", contacts: "Contacts", office: "Files", docs: "Documents", notes: "Notes", workspace: "Workspace pages", library: "Library", sheets: "Sheets", slides: "Slides", inbox: "Inbox", integrations: "Connections", security: "Security", audit: "Activity log", usage: "Usage", settings: "Settings", quest: "A task's page", bot: "An agent's page", setup: "Team set-up" };
   const rows = Object.entries(uses.pages ?? {}).filter(([v]) => NAMES_OF[v]).sort((a: any, b: any) => b[1] - a[1]);
   const most = Math.max(1, ...rows.map(([, n]: any) => n));
   const never = Object.keys(NAMES_OF).filter((v) => !(uses.pages ?? {})[v] && !["chat", "quest", "bot", "project", "setup"].includes(v)).map((v) => NAMES_OF[v]);

@@ -529,3 +529,16 @@ h2.simplelabel.needs, .simplelabel.needs { color: var(--warn); }
 button.plain.apptile { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
 button.plain.apptile:hover { border-color: var(--line2); }
 .appspage h2.simplelabel { margin-top: 6px; }
+
+/* Contacts, and an app waiting to be added. */
+.contactshead { align-items: center; gap: 10px; }
+.contactshead h1 { margin: 0; }
+.contactsearch { width: 100%; }
+.contactname { margin: 0; font: 600 21px/1.3 var(--display, var(--sans)); letter-spacing: -0.015em; }
+.simpletile.initials { font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.simplewhen { flex: none; padding-right: 4px; }
+.apptile.addable { align-items: center; cursor: default; display: flex; gap: 14px; padding: 16px; border: 1px dashed var(--line2); border-radius: 12px; background: none; }
+.apptile.addable .appwords { flex: 1; }
+.addapp .taskfacts { grid-template-columns: 120px minmax(0, 1fr); align-items: start; }
+.contactspage { display: flex; flex-direction: column; gap: 14px; }
+.contactspage .simplechips { margin: 0; }
