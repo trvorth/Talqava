@@ -386,6 +386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       docItem("Terms of Use", "terms"), docItem("Privacy Policy", "privacy"), docItem("Acceptable Use Policy", "acceptable-use"), docItem("Licence", "license"), docItem("Third-party Notices", "notices"),
       .separator(),
       item("Talqava Website", #selector(openWebsite)),
+      item("Follow Talqava on X", #selector(openX)),
       item("Report a Problem", #selector(reportProblem)),
     ])
     NSApp.mainMenu = bar
@@ -444,6 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
   @objc func newSession() { run("window.talqavaNewSession && window.talqavaNewSession()") }
   @objc func openWebsite() { NSWorkspace.shared.open(URL(string: "https://talqava.com")!) }
+  @objc func openX() { NSWorkspace.shared.open(URL(string: "https://x.com/talqava")!) }
   @objc func reportProblem() { NSWorkspace.shared.open(URL(string: "https://github.com/Talqava/Talqava/issues/new/choose")!) }
 
   // ---------- start and stop ----------

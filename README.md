@@ -9,6 +9,7 @@ An open-source operating layer for businesses, startups and operations, that sit
 
 <p align="center">
   <a href="https://talqava.com">Website</a> ·
+  <a href="https://x.com/talqava">News on X</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
   <a href="https://github.com/Talqava/Talqava/issues">Report a problem</a> ·
