@@ -460,3 +460,14 @@ details.agentmore > * + * { margin-top: 10px; }
 /* Add someone: the short list of jobs. */
 .addmore { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .simplepage > input[type="search"] { height: 44px; }
+
+/* =====================================================================
+   A plain-words pass. Section labels are ordinary words in the reading
+   face, not capitals in the code face; figures in a sentence are set in
+   the reading face too. The code face is kept for figures that line up
+   in a column (tables, receipts).
+   ===================================================================== */
+.simplepage h2.simplelabel, .simplepage .simplelabel { font: 600 13.5px/20px var(--sans); letter-spacing: 0; text-transform: none; color: var(--soft); }
+.simplepage h2.simplelabel.needs, .simplepage .simplelabel.needs { color: var(--warn); }
+.persondept { font: 500 12.5px/18px var(--sans); letter-spacing: 0; text-transform: none; }
+.simplestate, .projfigures { font-family: var(--sans); font-variant-numeric: tabular-nums; }
