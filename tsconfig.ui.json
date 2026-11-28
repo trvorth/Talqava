@@ -29,6 +29,57 @@
       ],
       "/app.js": [
         "./public/app.ts"
+      ],
+      "/schedules.js": [
+        "./public/schedules.ts"
+      ],
+      "/memory.js": [
+        "./public/memory.ts"
+      ],
+      "/skills.js": [
+        "./public/skills.ts"
+      ],
+      "/marketplace.js": [
+        "./public/marketplace.ts"
+      ],
+      "/speech.js": [
+        "./public/speech.ts"
+      ],
+      "/mailbox.js": [
+        "./public/mailbox.ts"
+      ],
+      "/organization.js": [
+        "./public/organization.ts"
+      ],
+      "/goals.js": [
+        "./public/goals.ts"
+      ],
+      "/settings.js": [
+        "./public/settings.ts"
+      ],
+      "/connections.js": [
+        "./public/connections.ts"
+      ],
+      "/workspace.js": [
+        "./public/workspace.ts"
+      ],
+      "/sessions.js": [
+        "./public/sessions.ts"
+      ],
+      "/tasks.js": [
+        "./public/tasks.ts"
+      ],
+      "/projects.js": [
+        "./public/projects.ts"
+      ],
+      "/agent.js": [
+        "./public/agent.ts"
+      ],
+      "/workdesk.js": [
+        "./public/workdesk.ts"
+      ],
+      "/messages.js": [
+        "./public/messages.ts"
       ]
     }
   },
