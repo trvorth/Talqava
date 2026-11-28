@@ -471,3 +471,18 @@ details.agentmore > * + * { margin-top: 10px; }
 .simplepage h2.simplelabel.needs, .simplepage .simplelabel.needs { color: var(--warn); }
 .persondept { font: 500 12.5px/18px var(--sans); letter-spacing: 0; text-transform: none; }
 .simplestate, .projfigures { font-family: var(--sans); font-variant-numeric: tabular-nums; }
+
+/* =====================================================================
+   The rest of the app follows the brand guide's type rules: a label is
+   ordinary words in the reading face, never capitals or letter-spacing;
+   the code face is for code, and for figures that line up in a column.
+   ===================================================================== */
+.label, .acctlabel, .modelgroup, .sidelabel, .memnote .mlabel, .listlabel, .grouplabel, .dhead, .repoline, .receipt h3, .rtotals span, .rmark,
+.frow.fheadrow, .posrow.head, .whychain .whykind, .taskpri, .guidekicker, .briefmark, .inboxkind, .autotable th, .briefstate, .teamhead .st {
+  text-transform: none; letter-spacing: 0; font-family: var(--sans);
+}
+.label, .acctlabel, .modelgroup, .sidelabel, .listlabel, .grouplabel, .guidekicker { font-size: 12.5px; font-weight: 600; }
+.autotable th, .dhead, .frow.fheadrow, .posrow.head, .receipt h3 { font-size: 12.5px; font-weight: 600; }
+/* Words that were set in the code face only for the look of it. */
+.chip, .pill, .tabs button, .member .type, .member .status, .qcard .now, .qcard .foot, .logitem .meta, .portrait .type, .approval strong,
+.mfoot .mono, .mcard .mono, .core-card .mono, summary .what { font-family: var(--sans); }
