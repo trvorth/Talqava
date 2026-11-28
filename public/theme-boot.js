@@ -1,21 +1,20 @@
 // Sets the light or dark theme before the page draws, so it never flashes the wrong one.
-// Dark is the default; "system" follows the computer's appearance, and keeps following it.
+// Light is the look Talqava starts in. A look the owner chose (light, dark, or matching the computer) is kept;
+// "system" follows the computer's appearance, and keeps following it.
 (() => {
-  let choice = "dark";
+  let choice = "light";
   try {
-    // The look chosen before dark became the standard one is set aside once, so everyone starts in the new look;
-    // a choice made after that is kept as before.
-    if (!localStorage.getItem("talqava.look")) {
-      localStorage.removeItem("talqava.theme");
-      localStorage.setItem("talqava.look", "2");
-    }
-    choice = localStorage.getItem("talqava.theme") || "dark";
+    choice = localStorage.getItem("talqava.theme") || "light";
   } catch {}
   const system = matchMedia("(prefers-color-scheme: light)");
   const apply = () => {
     const theme = choice === "system" ? (system.matches ? "light" : "dark") : choice;
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#F3F5F3" : "#0A0A0A");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#F7F9F8" : "#0A0A0A");
+    // In the Mac app, the window is told too, so the strip at its top matches the page.
+    try {
+      window.webkit?.messageHandlers?.talqavaTheme?.postMessage(theme);
+    } catch {}
   };
   apply();
   system.addEventListener("change", () => choice === "system" && (apply(), window.dispatchEvent(new Event("talqava-theme"))));
@@ -24,7 +23,7 @@
       return choice;
     },
     set(next) {
-      choice = ["light", "dark", "system"].includes(next) ? next : "dark";
+      choice = ["light", "dark", "system"].includes(next) ? next : "light";
       try {
         localStorage.setItem("talqava.theme", choice);
       } catch {}

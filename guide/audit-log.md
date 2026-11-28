@@ -4,6 +4,8 @@ The Activity log is a complete record of what happens in Talqava: every change y
 
 ## What you'll see
 
+Lines that only say the app was opened are recorded but left out of the list, so what was actually done is not buried under them. A line under the figures says how many are left out, with **Show them**.
+
 - **Activity log** at the top, with an **Export CSV** button on the right.
 - A row of filters:
   - A search box: **Search: a command, a file, a task…**

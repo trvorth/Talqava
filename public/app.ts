@@ -517,8 +517,8 @@ function accountMenu(anchor) {
   const drawLook = () =>
     fill(
       look,
-      [["dark", "Dark"], ["light", "Light"], ["system", "Match my computer"]].map(([id, label]) => {
-        const on = (window.talqavaTheme?.choice ?? "dark") === id;
+      [["light", "Light"], ["dark", "Dark"], ["system", "Match my computer"]].map(([id, label]) => {
+        const on = (window.talqavaTheme?.choice ?? "light") === id;
         return h("button", { class: on ? "on" : "", role: "radio", "aria-checked": String(on), onclick: () => (window.talqavaTheme?.set(id), drawLook()) }, label);
       }),
     );
@@ -748,7 +748,7 @@ function paletteBox() {
 function paletteHint() {
   const bot = state.crew?.bots.find((b) => b.id === state.selectedBot);
   if (state.view === "home" && bot) return `Assign a task to ${bot.name}, or type @name, or a command`;
-  return "Find anything, ask in a new chat, or type @name to give an agent a task";
+  return "Find a file, a task, a session or a page";
 }
 
 function paletteItems() {
@@ -1601,7 +1601,6 @@ async function peopleView() {
       const stopped = bot.month?.state === "stopped";
       const done = quests.filter((x) => x.bot.id === bot.id && !isLive(x) && Date.parse(x.updatedAt ?? x.createdAt) > week);
       const spent = quests.filter((x) => x.bot.id === bot.id && Date.parse(x.updatedAt ?? x.createdAt) > week).reduce((sum, x) => sum + (x.cost || 0), 0);
-      const [, colour] = TINTS[tileOf(bot).tint];
       const now = waiting
         ? [h("span", { class: "simplestate wait" }, "Waiting for you:"), ` ${q.title}`]
         : q
@@ -1612,7 +1611,7 @@ async function peopleView() {
       return h(
         "article",
         { class: "card personcard" },
-        h("button", { class: "plain personhead", onclick: () => go("bot", bot.id), title: "Open this agent's page: its instructions, abilities and limits" }, keycap(bot, 44, waiting ? "waiting" : q ? "working" : "", bot.type), h("span", { class: "personname" }, h("b", {}, role?.title || bot.title || bot.name), h("span", { class: "persondept", style: `color:${colour}` }, departmentOf(bot.id)))),
+        h("button", { class: "plain personhead", onclick: () => go("bot", bot.id), title: "Open this agent's page: its instructions, abilities and limits" }, keycap(bot, 44, waiting ? "waiting" : q ? "working" : "", bot.type), h("span", { class: "personname" }, h("b", {}, role?.title || bot.title || bot.name), h("span", { class: "persondept" }, departmentOf(bot.id)))),
         h("p", { class: "note small personnow" }, now),
         h("div", { class: "row personend" }, h("span", { class: "projfigures grow" }, `${done.length} done this week${spent >= 0.005 ? `, ${money(spent)}` : ""}`), waiting ? h("button", { class: "small", onclick: () => openNeed({ quest: q.id }) }, "Answer") : h("button", { class: "small", onclick: () => newTaskDialog({ owner: bot.id }) }, "Give a task")),
       );
@@ -4170,6 +4169,11 @@ async function auditView() {
   find.addEventListener("keydown", (e) => e.key === "Enter" && ((f.q = find.value.trim()), again()));
   const spent = data.entries.reduce((n, e) => n + (e.kind === "spend" && e.cost ? e.cost : 0), 0);
   const problems = data.entries.filter((e) => e.ok === false || e.kind === "problem").length;
+  // "Started the app" is recorded every time Talqava opens. It stays in the record and the export; in the list it
+  // is left out unless asked for, so what was actually done is not buried under it.
+  const starts = data.entries.filter((e) => e.action === "Started the app").length;
+  const plain = !f.q && !f.kind && !ui.auditStarts;
+  const listed = plain ? data.entries.filter((e) => e.action !== "Started the app") : data.entries;
   const byAgent = data.entries.filter((e) => e.actor !== "owner" && e.actor !== "system").length;
 
   const csv = async () => {
@@ -4212,7 +4216,8 @@ async function auditView() {
     h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, "Activity log"), h("p", { class: "lead" }, "Every operation, by you and by each agent: what was done, to what, whether it worked, and what it cost. Kept on this computer; keys and passwords are never written down.")), h("button", { onclick: csv, disabled: !data.entries.length }, "Export CSV")),
     h("div", { class: "auditfilters" }, find, who, pick("kind", AUDIT_KINDS, "Kind"), pick("since", AUDIT_SINCE, "When")),
     h("div", { class: "auditstats" }, [[String(data.total), `operation${data.total === 1 ? "" : "s"}`], [String(byAgent), "by agents"], [String(problems), "did not work"], [money(spent), "spent"]].map(([n, t]) => h("div", {}, h("b", {}, n), h("span", {}, t)))),
-    data.entries.length ? h("div", { class: "auditlist" }, data.entries.map(row)) : h("div", { class: "card quiet" }, h("b", {}, "Nothing recorded for these filters."), h("span", { class: "note" }, " Everything you and your agents do from now on is recorded here.")),
+    starts && !f.q && !f.kind ? h("p", { class: "note small" }, ui.auditStarts ? `Showing ${starts} time${starts === 1 ? "" : "s"} the app was opened. ` : `${starts} line${starts === 1 ? "" : "s"} saying the app was opened ${starts === 1 ? "is" : "are"} left out. `, h("button", { class: "plain link", onclick: () => ((ui.auditStarts = !ui.auditStarts), again()) }, ui.auditStarts ? "Leave them out" : "Show them")) : null,
+    listed.length ? h("div", { class: "auditlist" }, listed.map(row)) : h("div", { class: "card quiet" }, h("b", {}, "Nothing recorded for these filters."), h("span", { class: "note" }, " Everything you and your agents do from now on is recorded here.")),
     data.total > data.entries.length ? h("p", { class: "note small" }, `Showing the newest ${data.entries.length} of ${data.total}. Narrow the filters to see the rest; Export CSV includes up to 5,000.`) : null,
   );
 }
@@ -8237,14 +8242,14 @@ function settingsView() {
     fill(
       themeRow,
       [["light", "Light"], ["dark", "Dark"], ["system", "Match my computer"]].map(([id, label]) => {
-        const on = (window.talqavaTheme?.choice ?? "dark") === id;
+        const on = (window.talqavaTheme?.choice ?? "light") === id;
         return h("button", { class: on ? "on" : "", role: "radio", "aria-checked": String(on), onclick: () => (window.talqavaTheme?.set(id), drawTheme()) }, h("span", { class: `themeswatch ${id}`, "aria-hidden": "true" }), label);
       }),
     );
   drawTheme();
   col.append(
     h("h3", {}, "Look"),
-    h("p", { class: "note" }, "Appearance. Dark is the standard look; Match my computer switches between light and dark with it."),
+    h("p", { class: "note" }, "Appearance. Light is the look Talqava starts in; Match my computer switches between light and dark with it."),
     themeRow,
     h("p", { class: "note" }, "Accent colour: ", accentLabel, ". Used for buttons and highlights. Each agent is shown as a tile in its department's colour, with a symbol for its role; you can change both when you edit the agent."),
     accentRow,
@@ -9508,17 +9513,17 @@ function showWelcome() {
   fill(
     dialog,
     h("h3", {}, "Welcome to Talqava"),
-    h("p", {}, "You ask, your AI agents do the work, and you stay in control. Start by typing what you need in the box on the first screen. The menu has five places:"),
+    h("p", {}, "You ask, your team of AI agents does the work, and anything that sends, changes or deletes waits for your yes."),
     h(
       "ul",
       {},
-      point("New.", "One box to ask for anything, or to give someone on your team a task."),
-      point("Inbox.", "What is waiting on your yes: plans, questions, finished work, changes to accept."),
-      point("Tasks.", "The work: every task, your projects, and work that repeats by itself."),
-      point("Team.", "Who does the work: your agents, how they are organized, and ready-made additions."),
-      point("Files.", "What you make (documents, sheets, slides, notes) and what your agents work from."),
+      point("Home.", "Type what you need. Everything you asked for is listed below the box."),
+      point("Tasks.", "The work you handed to your team, and the work that repeats by itself."),
+      point("Team.", "Your agents, each with one job. Add someone when you need another."),
+      point("Files.", "What you and your agents write, and the files you bring from your computer."),
+      point("Inbox.", "The one place you say yes: approvals, questions and finished work to accept."),
     ),
-    h("p", { class: "note" }, "More holds integrations, security and settings. The box at the top finds anything, and Help explains the screen you are on."),
+    h("p", { class: "note" }, "Your account button, at the bottom left, has connections, settings and help for the page you are on."),
     h("div", { class: "row" }, h("button", { class: "primary", onclick: () => (close(), go("start")) }, "Start"), h("button", { class: "plain", onclick: () => (close(), showGuide("getting-started")) }, "Read Getting started")),
   );
   dialog.addEventListener("cancel", close);

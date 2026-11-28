@@ -61,18 +61,19 @@ test("the Security center says which protections are on and makes a report that 
   assert.doesNotMatch(report, /SOC 2 compliant|certified/i);
 });
 
-test("find anything: one search across files, pages, tasks, chats and agents, in the running app", { timeout: 60_000 }, async () => {
+test("find anything: one search across files, pages, tasks, chats and agents, in the running app", { timeout: 150_000 }, async () => {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, [path.join(import.meta.dirname, "../../src/local/main.ts")], { env: { ...process.env, PORT: String(port), TALQAVA_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "talqava-find-")), TALQAVA_GITHUB_API: "http://127.0.0.1:9", TALQAVA_PASSWORD: "" }, stdio: "ignore" });
   const base = `http://127.0.0.1:${port}`;
   const call = async (method: string, route: string, body?: unknown) => (await fetch(`${base}/api/${route}`, { method, headers: { ...(body ? { "content-type": "application/json" } : {}), origin: base }, body: body ? JSON.stringify(body) : undefined })).json() as Promise<any>;
   try {
     let up = false;
-    for (let i = 0; i < 100 && !up; i++) {
+    // The app is given a minute to start: on a busy machine it has taken longer than twenty seconds.
+    for (let i = 0; i < 300 && !up; i++) {
       await new Promise((r) => setTimeout(r, 200));
       up = await fetch(`${base}/api/login`).then((r) => r.ok, () => false);
     }
-    assert.ok(up);
+    assert.ok(up, "the app did not start within a minute");
     await call("POST", "workspace/pages", { kind: "doc", title: "Harbor Dental proposal", markdown: "A monthly service for two clinics." });
     await call("POST", "workspace/pages", { kind: "note", title: "Call notes", markdown: "Harbor wants one invoice a month." });
     await call("POST", "workspace/sheets", { title: "Harbor forecast" });

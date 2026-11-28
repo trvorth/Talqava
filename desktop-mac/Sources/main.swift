@@ -54,7 +54,7 @@ func portIsFree(_ port: Int) -> Bool {
   return bound == 0
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
   var server: Process?
   var address: URL?
   var window: NSWindow?
@@ -182,6 +182,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .default() // the page's own settings (the look, the last tab) are kept between runs
     config.preferences.setValue(true, forKey: "developerExtrasEnabled")
+    // The page says which look it is in (light or dark), so the window's own strip at the top matches it.
+    config.userContentController.add(self, name: "talqavaTheme")
     let view = WKWebView(frame: .zero, configuration: config)
     view.navigationDelegate = self
     view.uiDelegate = self
@@ -190,16 +192,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     let made = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     made.title = appName
     made.minSize = NSSize(width: 980, height: 600)
-    made.backgroundColor = NSColor(calibratedRed: 0.039, green: 0.039, blue: 0.039, alpha: 1)
     made.titlebarAppearsTransparent = true
     made.titleVisibility = .hidden
-    made.appearance = NSAppearance(named: .darkAqua)
     made.isReleasedWhenClosed = false
     made.delegate = self
     made.contentView = view
     made.setFrameAutosaveName("TalqavaMain")
     if !made.setFrameUsingName("TalqavaMain") { made.center() }
     window = made
+    look("light") // the look Talqava starts in; the page says so itself as soon as it draws
     web = view
     view.load(URLRequest(url: address))
     made.makeKeyAndOrderFront(nil)
@@ -213,6 +214,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
 
   // Links to other sites open in the person's own browser.
+  /// The window takes the page's look: its background (seen in the strip at the top, and before the page draws) and
+  /// whether its buttons and menus are drawn for a light or a dark surface.
+  func look(_ theme: String) {
+    let dark = theme == "dark"
+    window?.backgroundColor = dark ? NSColor(calibratedRed: 0.039, green: 0.039, blue: 0.039, alpha: 1) : NSColor(calibratedRed: 0.969, green: 0.976, blue: 0.973, alpha: 1)
+    window?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+  }
+
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    if message.name == "talqavaTheme", let theme = message.body as? String { look(theme) }
+  }
+
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
     if action.shouldPerformDownload { return decisionHandler(.download) }
     guard let target = action.request.url else { return decisionHandler(.cancel) }
