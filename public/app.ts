@@ -208,14 +208,14 @@ const needsKey = (c) => c.model.startsWith("anthropic/") && !c.hasApiKey;
 
 async function boot() {
   try {
-    state.config = await api("GET", "state");
+    // The settings and who is signed in are asked for side by side.
+    [state.config, state.me] = await Promise.all([api("GET", "state"), api("GET", "me").catch(() => null)]);
     // Whether this copy of Talqava can write out speech: asked once, since it cannot change while the app runs.
     state.canSpeak = Boolean(state.config.speech);
   } catch {
     return;
   }
   document.title = "Talqava Office";
-  state.me = await api("GET", "me").catch(() => null);
   if (state.me?.mustSetUpSecondStep) state.view = "security";
   if (!state.config.projects.includes(state.project)) state.project = "";
   await Promise.all([loadCrew(), loadQuests(), refreshList(), loadTemplates(), loadSpaces(), loadOrgs()]);

@@ -1,6 +1,7 @@
 // Web server of the local edition: serves the chat page and the small JSON API behind it.
 import { contacts } from "./contacts.ts";
 import { pageFile } from "./static.ts";
+import { HttpError, refused } from "./refusals.ts";
 import { forgetFound } from "./tool-discovery.ts";
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -450,14 +451,6 @@ function pictureReader(level: ReturnType<typeof levelOf>): { see: (picture: Buff
       return reply.content.map((b) => (b.type === "text" ? b.text : "")).join("\n");
     },
   };
-}
-
-class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
 }
 
 // ---------- sign-in ----------
@@ -1130,7 +1123,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     try {
       return await fn();
     } catch (err) {
-      throw err instanceof HttpError ? err : new HttpError(400, (err as Error).message);
+      throw refused(err);
     }
   };
   const me = personOf(req);
@@ -1285,7 +1278,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     try {
       model = resolveModel(cfg, typeof body.model === "string" && body.model ? body.model : cfg.model);
     } catch (err) {
-      throw new HttpError(400, (err as Error).message);
+      throw refused(err);
     }
     // A model on this computer is loaded into memory by its first answer, which can take minutes: it is woken
     // first, with time of its own, so the check measures the model rather than the loading.
@@ -1500,7 +1493,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
       try {
         return fn();
       } catch (err) {
-        throw new HttpError(400, (err as Error).message);
+        throw refused(err);
       }
     };
     // Company templates and playbooks: preview, install, undo, and (for a playbook) run it now.
@@ -1510,7 +1503,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
         try {
           return await fn();
         } catch (err) {
-          throw new HttpError(400, (err as Error).message);
+          throw refused(err);
         }
       };
       if (req.method === "GET" && parts[3] === "preview") return send(res, 200, plainly(() => previewKit(org, parts[2])));
@@ -1567,14 +1560,14 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
       orgs.welcome(saved);
       return send(res, 200, saved);
     } catch (err) {
-      throw new HttpError(400, (err as Error).message);
+      throw refused(err);
     }
   }
   if (parts[0] === "crew" && req.method === "DELETE") {
     try {
       removeBot(String(parts[1] || ""));
     } catch (err) {
-      throw new HttpError(400, (err as Error).message);
+      throw refused(err);
     }
     return send(res, 200, { ok: true });
   }
@@ -1597,7 +1590,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
           const given = body.inputs && typeof body.inputs === "object" ? body.inputs : {};
           return send(res, 200, questSummary(await quests.startTemplate({ template, bot, given, project: project ?? undefined })));
         } catch (err) {
-          throw new HttpError(400, (err as Error).message);
+          throw refused(err);
         }
       }
       const text = String(body.text || "").trim();
@@ -1615,7 +1608,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
       try {
         return send(res, 200, questSummary(await quests.start({ bot, text, title: typeof body.title === "string" && body.title.trim() ? body.title.trim() : undefined, project: project ?? undefined })));
       } catch (err) {
-        throw new HttpError(400, (err as Error).message);
+        throw refused(err);
       }
     }
     const quest = id ? questStore.get(id) : null;
@@ -1636,7 +1629,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
       try {
         return send(res, 200, board.post(orgs.active(), rootOf(quest), "owner", body.kind, body.text));
       } catch (err) {
-        throw new HttpError(400, (err as Error).message);
+        throw refused(err);
       }
     }
     // The receipt covers the whole task: asked for from one of its parts, it is the receipt of the task that part came from.
@@ -1648,7 +1641,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
       try {
         return send(res, 200, fileReport(orgs.active(), quest.id, String(body.title ?? "").trim() || quest.title, text, body.parent));
       } catch (err) {
-        throw new HttpError(400, (err as Error).message);
+        throw refused(err);
       }
     }
     if (action === "stop" && req.method === "POST") {
@@ -1838,7 +1831,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
         if (sub === "pptx" && page.kind !== "deck") throw new Error("Only slides can be saved as a PowerPoint file.");
         data = sub === "pptx" ? toPptx(page.title, parseDeck(page.markdown)) : sub === "docx" ? toDocx(page.title, page.markdown) : toXlsx(page.markdown);
       } catch (err) {
-        throw new HttpError(400, (err as Error).message);
+        throw refused(err);
       }
       const name = `${page.title.replace(/[^\w .-]+/g, " ").trim().slice(0, 80) || "file"}.${sub}`;
       res.writeHead(200, { "content-type": sub === "pptx" ? "application/vnd.openxmlformats-officedocument.presentationml.presentation" : sub === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store", "x-content-type-options": "nosniff" });
