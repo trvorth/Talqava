@@ -79,7 +79,7 @@ In a narrow window or on a phone the strip stays where it is, and pages with two
 
 The box at the top finds anything: files by name or by the words inside, tasks, chats, agents, and any page of the app.
 
-The strip at the left has five places, each with its name under its icon: **Home**, **Tasks**, **Team**, **Files** and **Inbox**. The round button at the bottom is your account.
+The strip at the left has five places, each with its name under its icon: **Home**, **Tasks**, **Team**, **Apps** and **Inbox**. The round button at the bottom is your account.
 
 **Home**: Where Talqava opens, and the one place to ask. Type what you need in the box and press **Send**: plain words go to your assistant; start with **@** and an agent's name to give that agent a task. Below the box is one list of everything you have asked for, newest first. Each line says who did it and how it stands in plain words (**Needs your yes**, **Working**, **Done** with what it cost). The buttons above the list show only what needs you, what is being worked on, or what is done. Press **⋯** on a line to pin it, rename it or archive it; **Show archived sessions** brings archived ones back. Opening a line shows the conversation. When something waits on you, a line at the top says how many and leads to the Inbox. See [Chat](chat.md).
 
@@ -95,7 +95,9 @@ The strip at the left has five places, each with its name under its icon: **Home
 - **Who reports to whom** is one press away from People: your team's groups, where you add positions, set who reports to whom and set budgets. The chart, list, access and memory views of it are set aside under Settings › Labs (**Organization chart views**). The older **Work in progress** page (every running task, the week's figures by department, ready-made tasks) is set aside the same way; Tasks shows the work.
 - **What they know**: what your agents know, in two parts you switch between at the top. **Memory** is what they should always remember (see [Memory](memory.md)); **Skills** are procedures they wrote down for themselves (see [Skills](skills.md)).
 
-**Files**: What you make and what your agents work from, in one place.
+**Apps**: The tools your business runs on. **Files** is the first app and comes with Talqava Office; more will appear on this page for you to add. Click an app to open it, and **Apps** at the top of the app to come back.
+
+**Files** (an app): What you make and what your agents work from, in one place.
 - Before you have made anything, the page shows only the ways to start: a document, a note, files from your computer, or a template.
 - **All files** lists everything together, newest change first. Files come in two kinds: **Written in Talqava** (documents, notes and pages alike) and **From your computer**. Buttons above the list show one kind at a time, and the search box finds what is written here by the words inside.
 - **Start something** has two ways in: **Write something**, and **Files from your computer**. At the foot of the page, **Folders, notebooks and the older pages for one kind of file** opens the separate pages for Documents, Notes, Workspace pages and the Library. See [Office](office.md), [Workspace](workspace.md) and [Library](library.md).
