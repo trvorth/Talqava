@@ -486,3 +486,5 @@ details.agentmore > * + * { margin-top: 10px; }
 /* Words that were set in the code face only for the look of it. */
 .chip, .pill, .tabs button, .member .type, .member .status, .qcard .now, .qcard .foot, .logitem .meta, .portrait .type, .approval strong,
 .mfoot .mono, .mcard .mono, .core-card .mono, summary .what { font-family: var(--sans); }
+/* A department's name is quiet text in both looks; its colour is on the agent's tile. */
+.persondept { color: var(--muted); }
