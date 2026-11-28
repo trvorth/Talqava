@@ -15,8 +15,8 @@ const lines = (file: string) => read(file).split("\n").length;
 
 /** The most lines each file may have. Only ever lowered. */
 const LIMITS: Record<string, number> = {
-  "public/app.ts": 12_200,
-  "src/local/server.ts": 2_530,
+  "public/app.ts": 12_000,
+  "src/local/server.ts": 2_520,
 };
 
 test("the largest files only get smaller", () => {

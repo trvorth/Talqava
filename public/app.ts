@@ -2,10 +2,11 @@
 // Layout: a top bar (repository, command box, spending, settings) over a body
 // that each view fills: home base, a quest, a bot, chats, and the other pages.
 import { renderMarkdown } from "/markdown.js";
-import { NAMES, ago, basename, costWords, dueWords, importWords, money, officeDay, ordinal, plainStep, shortWhen, when } from "/words.js";
+import { appOf, appsView, contactsView, hasApp } from "/apps.js";
+import { NAMES, ago, basename, costWords, dueWords, money, officeDay, ordinal, plainStep, shortWhen, when } from "/words.js";
 
 const app = document.getElementById("app");
-const state: any = {
+export const state: any = {
   config: null,
   convs: [],
   quests: [],
@@ -21,7 +22,7 @@ const state: any = {
   spaces: [],
   space: "", // the space chats are shown and started in; "" is General
 };
-const ui: any = {}; // live nodes of the open view
+export const ui: any = {}; // live nodes of the open view
 /** Small pieces of state that belong to one function each: a timer, or whether it is already under way. */
 const flags: any = {};
 
@@ -37,7 +38,7 @@ const remember = (key, value) => {
 };
 
 // ---------- helpers ----------
-function h(tag, props = {}, ...children) {
+export function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
     if (key === "class") node.className = value;
@@ -67,7 +68,7 @@ function brandLogo({ mark = 26, word = 12, cursor = true } = {}) {
   return node;
 }
 
-async function api(method, path, body?) {
+export async function api(method, path, body?) {
   if (method !== "GET" && method !== "DELETE") body ??= {}; // the server only accepts JSON writes
   const res = await fetch(`/api/${path}`, {
     method,
@@ -132,13 +133,13 @@ function askPasswordAgain() {
 }
 
 /** Replaces a node's children; lists are flattened and empty values skipped. */
-function fill(node, ...children) {
+export function fill(node, ...children) {
   node.replaceChildren(...children.flat(Infinity).filter((child) => child != null && child !== false));
   return node;
 }
 
 // Runs an action and shows any failure next to where it happened.
-async function attempt(fn, where?) {
+export async function attempt(fn, where?) {
   try {
     return await fn();
   } catch (err) {
@@ -150,7 +151,7 @@ async function attempt(fn, where?) {
 
 /** A short message at the bottom of the window that goes away by itself. */
 /** A short note at the bottom of the window. With an action ({ label, run }), it stays longer and offers a button, such as Undo. */
-function toast(text, action = null) {
+export function toast(text, action = null) {
   document.querySelector(".toast")?.remove();
   const box = h("div", { class: "toast", role: "status" }, text, action ? h("button", { class: "plain small toastact", onclick: () => (box.remove(), Promise.resolve(action.run()).catch((err) => toast(err.message))) }, action.label) : null);
   document.body.append(box);
@@ -208,14 +209,14 @@ const needsKey = (c) => c.model.startsWith("anthropic/") && !c.hasApiKey;
 
 async function boot() {
   try {
-    state.config = await api("GET", "state");
+    // The settings and who is signed in are asked for side by side.
+    [state.config, state.me] = await Promise.all([api("GET", "state"), api("GET", "me").catch(() => null)]);
     // Whether this copy of Talqava can write out speech: asked once, since it cannot change while the app runs.
     state.canSpeak = Boolean(state.config.speech);
   } catch {
     return;
   }
   document.title = "Talqava Office";
-  state.me = await api("GET", "me").catch(() => null);
   if (state.me?.mustSetUpSecondStep) state.view = "security";
   if (!state.config.projects.includes(state.project)) state.project = "";
   await Promise.all([loadCrew(), loadQuests(), refreshList(), loadTemplates(), loadSpaces(), loadOrgs()]);
@@ -257,7 +258,7 @@ async function loadOrgs() {
     state.orgs ??= { active: "", orgs: [] };
   }
 }
-const activeOrg = () => state.orgs?.orgs.find((o) => o.id === state.orgs.active) ?? state.orgs?.orgs[0] ?? { id: "", name: "", mission: "", members: [] };
+export const activeOrg = () => state.orgs?.orgs.find((o) => o.id === state.orgs.active) ?? state.orgs?.orgs[0] ?? { id: "", name: "", mission: "", members: [] };
 const roleOf = (botId) => activeOrg().members.find((m) => m.bot === botId);
 
 async function loadTemplates() {
@@ -377,7 +378,7 @@ const LABS = [
   ["desk", "Work in progress page", "The older control-room page under Team: every running task, the week's figures by department, and ready-made tasks."],
   ["chart", "Organization chart views", "The extra views of who reports to whom: the chart, the list, access and the organization's memory.", "Talqava Company"],
 ];
-const lab = (id) => (state.config?.labs ?? []).includes(id);
+export const lab = (id) => (state.config?.labs ?? []).includes(id);
 /** Pages that belong to a set-aside part. */
 const LAB_VIEWS = { sheets: "office", slides: "office", home: "desk", projects: "projects" };
 const viewShown = (view) => !LAB_VIEWS[view] || lab(LAB_VIEWS[view]) || (view === "projects" && Boolean(state.projectsInUse));
@@ -389,7 +390,7 @@ const FOLDED = { docs: "office", notes: "office", workspace: "office", library: 
 
 /** The tab a page belongs under: itself, or the page it was opened from (a task under Agents, a project under Projects). */
 const tabOf = (area, view) => AREAS[area].also?.[view] ?? view;
-const areaOf = (view) => (view === "quest" && ui.questFrom === "sessions" ? null : Object.keys(AREAS).find((a) => AREAS[a].views.some(([v]) => v === view) || AREAS[a].also?.[view]) ?? null);
+export const areaOf = (view) => (view === "quest" && ui.questFrom === "sessions" ? null : Object.keys(AREAS).find((a) => AREAS[a].views.some(([v]) => v === view) || AREAS[a].also?.[view]) ?? null);
 /** The part of an area last open, so the menu returns there. */
 const lastIn = (area) => {
   try {
@@ -456,7 +457,7 @@ const ICONS = {
   apps: "M2.5 2.5h6v6h-6zM11.5 2.5h6v6h-6zM2.5 11.5h6v6h-6zM11.5 11.5h6v6h-6z",
   library: "M3.5 6A1.5 1.5 0 0 1 5 4.5h3l1.5 2H15A1.5 1.5 0 0 1 16.5 8v6A1.5 1.5 0 0 1 15 15.5H5A1.5 1.5 0 0 1 3.5 14zM7 10.5h6M7 12.8h4",
 };
-const icon = (name) => {
+export const icon = (name) => {
   const node = h("span", { class: "ico", "aria-hidden": "true" });
   const art = ICONS[name] ?? "";
   // Both grids come out with lines of the same weight at this size.
@@ -565,7 +566,7 @@ function renderRecent() {
   );
 }
 
-function go(view, id = null) {
+export function go(view, id = null) {
   ui.wsFlush?.();
   // There is one place to ask: a new session. What used to be a separate home page leads there.
   if (view === "start") (view = "sessions"), (id = null);
@@ -663,211 +664,6 @@ function renderSpent() {
   // Nothing spent, nothing said.
   if (spent < 0.005) return fill(ui.spent);
   fill(ui.spent, "Spent today on agents", h("b", {}, money(spent)));
-}
-
-// ---------- apps ----------
-/**
- * The apps that live in Talqava Office. An app is a tool for one kind of work; Office is the team, the approvals
- * and the connections around them. Files is the first, and comes with Office. Each entry says who made it and
- * under what licence, as every app will before it is added.
- */
-const APPS: any[] = [
-  { id: "files", area: "files", name: "Files", full: "Talqava Files", about: "Documents, notes, pages and the files you bring from your computer.", glyph: "office", view: "office", maker: "Talqava", licence: "MIT", comes: true },
-  { id: "contacts", area: "contacts", name: "Contacts", full: "Talqava Contacts", about: "Your customers, leads and suppliers, and the notes about them.", glyph: "contacts", view: "contacts", maker: "Talqava", licence: "MIT", keeps: "Names, email addresses, phone numbers, companies and notes, on this computer.", uses: "Nothing outside this computer.", team: "Your agents may look people up. Adding someone, changing them or writing a note waits for your yes." },
-];
-/** The app a page belongs to, if any. */
-const appOf = (view) => APPS.find((a) => a.area === areaOf(view)) ?? null;
-
-/** Whether the owner has this app: it came with Office, or they added it. */
-const hasApp = (id) => APPS.some((a) => a.id === id && (a.comes || (state.config?.apps ?? []).includes(id)));
-
-/** Adding an app: what it keeps, what it may use, and who made it, before anything changes. */
-async function addApp(a) {
-  const yes = await libDialog(
-    `Add ${a.name}?`,
-    h("div", { class: "addapp" }, h("p", {}, a.about), h("dl", { class: "taskfacts" }, h("dt", {}, "What it keeps"), h("dd", {}, a.keeps), h("dt", {}, "What it may use"), h("dd", {}, a.uses), h("dt", {}, "Your team"), h("dd", {}, a.team), h("dt", {}, "Made by"), h("dd", {}, `${a.maker}, ${a.licence} licence`))),
-    [["Add", () => true, true]],
-  );
-  if (!yes) return;
-  await attempt(async () => {
-    state.config = await api("PUT", "settings", { apps: [...(state.config?.apps ?? []), a.id] });
-    toast(`${a.name} is added.`);
-    go(a.view);
-  });
-}
-
-/** Contacts: people and companies, and the notes about them. One list, one record at the right, one green button. */
-async function contactsView() {
-  ui.body.className = "body";
-  ui.log = null;
-  ui.contacts ??= { tab: "people", q: "", open: null };
-  const c = ui.contacts;
-  const col = h("div", { class: "simplepage contactspage" });
-  const panel = h("aside", { class: "taskpanel", hidden: true, "aria-label": "Contact" });
-  fill(ui.body, h("main", { class: "center" }, col), panel);
-  let data;
-  try {
-    data = await api("GET", "contacts");
-  } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
-  }
-  if (state.view !== "contacts") return;
-  const again = () => contactsView();
-  const act = (fn, done = "") => attempt(async () => (await fn(), done && toast(done), await again()), col);
-  const fields = (p: any = {}) => {
-    const box = (label, key, extra = {}) => h("label", {}, label, h("input", { value: p[key] ?? "", "data-key": key, ...extra }));
-    const form = h("div", { class: "composeform" }, box("Name", "name", { maxlength: 120, placeholder: "e.g. Dana Reyes" }), box("Email", "email", { type: "email" }), box("Phone", "phone"), box("Company", "companyName", { placeholder: "A new name adds the company", list: "contactcompanies" }), box("What they do", "role", { placeholder: "e.g. Owner, Buyer" }), h("datalist", { id: "contactcompanies" }, data.companies.map((x) => h("option", { value: x.name }))));
-    const read = () => Object.fromEntries([...form.querySelectorAll("input")].map((i: any) => [i.dataset.key === "companyName" ? "company" : i.dataset.key, i.value]));
-    return { form, read };
-  };
-  const add = async () => {
-    const f = fields();
-    const got = await libDialog("New contact", f.form, [["Add contact", () => f.read(), true]]);
-    if (got) await attempt(async () => ((c.open = (await api("POST", "contacts/people", got)).id), await again()), col);
-  };
-  const bringIn = () => {
-    const pick = h("input", { type: "file", accept: ".csv,text/csv" });
-    pick.addEventListener("change", async () => {
-      const file = pick.files?.[0];
-      if (!file) return;
-      const csv = await file.text();
-      await attempt(async () => {
-        const r = await api("POST", "contacts/import", { csv });
-        toast(importWords(r));
-        await again();
-      }, col);
-    });
-    pick.click();
-  };
-  const words = c.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const match = (hay) => words.every((w) => hay.toLowerCase().includes(w));
-  const people = data.people.filter((p) => match(`${p.name} ${p.email} ${p.phone} ${p.role} ${p.companyName}`));
-  const companies = data.companies.filter((x) => match(`${x.name} ${x.website}`));
-  const search = h("input", { type: "search", class: "contactsearch", placeholder: "Find a person or a company", value: c.q, "aria-label": "Find in Contacts" });
-  search.addEventListener("input", () => ((c.q = search.value), drawList()));
-  const more = h("details", { class: "automenu" }, h("summary", { "aria-label": "More for Contacts", title: "More" }, "⋯"));
-  const pick = (label, run, cls = "") => h("button", { class: `plain ${cls}`, onclick: () => (more.removeAttribute("open"), run()) }, label);
-  more.append(
-    h(
-      "div",
-      { class: "automenulist" },
-      pick("Bring in a list from a file", bringIn),
-      pick("Remove Contacts from Apps", () => confirm("Remove Contacts from your apps?\n\nYour people, companies and notes are kept. Add Contacts again and they are all there.") && attempt(async () => ((state.config = await api("PUT", "settings", { apps: (state.config?.apps ?? []).filter((x) => x !== "contacts") })), go("apps")))),
-    ),
-  );
-  const tabBtn = (key, label, n) => h("button", { class: `chip ${c.tab === key ? "on" : ""}`, "aria-pressed": String(c.tab === key), onclick: () => ((c.tab = key), again()) }, `${label} ${n}`);
-  const list = h("div", {});
-  const personRow = (p) =>
-    h(
-      "div",
-      { class: `simplerow ${c.open === p.id ? "on" : ""}` },
-      h("button", { class: "plain simplerowmain", onclick: () => ((c.open = p.id), drawPanel(), drawList()) }, h("span", { class: "simpletile initials", "aria-hidden": "true" }, p.name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")), h("span", { class: "simplewords" }, h("b", {}, p.name), h("span", { class: "note" }, [p.role, p.companyName, p.email].filter(Boolean).join(", ") || "No details yet"))),
-      h("span", { class: "note small simplewhen" }, p.notes ? `Last note ${ago(p.lastTouch)}` : `Added ${ago(p.createdAt)}`),
-    );
-  const companyRow = (x) => {
-    const rename = async () => {
-      const name = h("input", { value: x.name, maxlength: 120 });
-      const site = h("input", { value: x.website, placeholder: "e.g. reyesbakery.example" });
-      const got = await libDialog(x.name, h("div", { class: "composeform" }, h("label", {}, "Name", name), h("label", {}, "Website", site)), [["Save", () => ({ name: name.value, website: site.value }), true]]);
-      if (got) act(() => api("PATCH", `contacts/companies/${x.id}`, got));
-    };
-    return h(
-      "div",
-      { class: "simplerow" },
-      h("button", { class: "plain simplerowmain", onclick: () => ((c.tab = "people"), (c.q = x.name), again()), title: "Show its people" }, h("span", { class: "simpletile", "aria-hidden": "true" }, icon("start")), h("span", { class: "simplewords" }, h("b", {}, x.name), h("span", { class: "note" }, `${x.people} ${x.people === 1 ? "person" : "people"}${x.website ? `, ${x.website}` : ""}`))),
-      h("button", { class: "plain small", onclick: rename }, "Edit"),
-      h("button", { class: "plain small danger", onclick: () => confirm(`Remove ${x.name}?\n\nIts ${x.people} ${x.people === 1 ? "person stays" : "people stay"} in Contacts, without a company.`) && act(() => api("DELETE", `contacts/companies/${x.id}`)) }, "Remove"),
-    );
-  };
-  function drawList() {
-    const rows = c.tab === "companies" ? companies.filter((x) => !c.q || match(`${x.name} ${x.website}`)) : data.people.filter((p) => match(`${p.name} ${p.email} ${p.phone} ${p.role} ${p.companyName}`));
-    words.splice(0, words.length, ...c.q.toLowerCase().split(/\s+/).filter(Boolean));
-    const shown = c.tab === "companies" ? data.companies.filter((x) => match(`${x.name} ${x.website}`)) : data.people.filter((p) => match(`${p.name} ${p.email} ${p.phone} ${p.role} ${p.companyName}`));
-    fill(list, shown.length ? h("div", { class: "simplecard" }, shown.map(c.tab === "companies" ? companyRow : personRow)) : h("p", { class: "note simplecalm" }, c.q ? `Nothing matches “${c.q}”.` : c.tab === "companies" ? "No companies yet. Name one when you add a person and it appears here." : ""));
-    void rows;
-  }
-  async function drawPanel() {
-    if (!c.open) return (panel.hidden = true);
-    let page;
-    try {
-      page = await api("GET", `contacts/people/${c.open}`);
-    } catch {
-      c.open = null;
-      return (panel.hidden = true);
-    }
-    const p = page.person;
-    const f = fields(p);
-    f.form.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => act(() => api("PATCH", `contacts/people/${p.id}`, f.read()))));
-    // A note being written is kept while the rest of the page redraws, and cleared once it is saved.
-    const note = h("textarea", { rows: 3, placeholder: "What was said, what was agreed, what to do next…", "aria-label": "A note about them" }, c.draft?.id === p.id ? c.draft.text : "");
-    note.addEventListener("input", () => (c.draft = { id: p.id, text: note.value }));
-    const save = () => note.value.trim() && act(async () => (await api("POST", `contacts/people/${p.id}/notes`, { text: note.value }), (c.draft = null)));
-    const menu = h("details", { class: "automenu taskmenu" }, h("summary", { "aria-label": `More for ${p.name}`, title: "More" }, "⋯"));
-    menu.append(h("div", { class: "automenulist" }, h("button", { class: "plain danger", onclick: () => confirm(`Remove ${p.name} from Contacts?\n\nThe notes about them are removed too.`) && ((c.open = null), act(() => api("DELETE", `contacts/people/${p.id}`))) }, "Remove from Contacts")));
-    fill(
-      panel,
-      h("div", { class: "taskpanelhead" }, h("span", { class: "tasknum" }, p.companyName || "Contact"), h("span", { class: "grow" }), menu, h("button", { class: "plain small", "aria-label": "Close", onclick: () => ((c.open = null), (panel.hidden = true), drawList()) }, "✕")),
-      h("h2", { class: "contactname" }, p.name),
-      // Hand work about this person to the team, in one step.
-      activeOrg().members.length ? h("div", { class: "taskactions row wrap" }, h("button", { class: "small", onclick: () => newTaskDialog({ name: `Follow up with ${p.name}`, text: `This is about ${p.name}${p.companyName ? ` at ${p.companyName}` : ""}, who is in Contacts. Read the notes about them there first.\n\n` }) }, "Ask the team")) : null,
-      h("div", { class: "label" }, `Notes${page.notes.length ? ` (${page.notes.length})` : ""}`),
-      note,
-      h("div", { class: "row" }, h("button", { class: "small primary", onclick: save }, "Save note")),
-      h("div", { class: "taskcomments" }, page.notes.map((n) => h("div", { class: `taskcomment ${n.by === "owner" ? "mine" : ""}` }, h("div", { class: "note small" }, `${n.byName}, ${ago(n.at)}`), h("div", {}, n.text)))),
-      h("details", { class: "taskmore", open: !page.notes.length }, h("summary", {}, "Details"), f.form),
-    );
-    panel.hidden = false;
-  }
-  fill(
-    col,
-    h("div", { class: "row contactshead" }, h("h1", { class: "grow" }, "Contacts"), more, h("button", { class: "primary", onclick: add }, "New contact")),
-    !data.people.length
-      ? h("div", { class: "card quiet firsttask" }, h("b", {}, "Nobody here yet."), h("p", { class: "note" }, "Add the people your business deals with: customers, leads, suppliers. Your team can then look them up, and write a note after each contact once you say yes."), h("div", { class: "row" }, h("button", { class: "primary small", onclick: add }, "New contact"), h("button", { class: "small", onclick: bringIn }, "Bring in a list from a file")))
-      : [search, h("div", { class: "row wrap simplechips", role: "group", "aria-label": "Show" }, tabBtn("people", "People", people.length), tabBtn("companies", "Companies", companies.length)), list],
-  );
-  drawList();
-  drawPanel();
-}
-
-/** Apps: the tools your business runs on. A tile for each app you have, and a line on what is coming. */
-async function appsView() {
-  ui.body.className = "body";
-  ui.log = null;
-  const col = h("div", { class: "simplepage appspage" });
-  fill(ui.body, h("main", { class: "center" }, col));
-  // What is new in each app, in one line. An app that cannot say is shown without one.
-  const news: Record<string, string> = {};
-  try {
-    const data = await api("GET", "workspace/office");
-    const week = Date.now() - 7 * 86400_000;
-    const all = (data.files ?? []).filter((f) => lab("office") || (f.kind !== "sheet" && f.kind !== "deck"));
-    const fresh = all.filter((f) => Date.parse(f.updatedAt) > week).length;
-    news.files = !all.length ? "Nothing here yet" : fresh ? `${fresh} changed this week` : `${all.length} file${all.length === 1 ? "" : "s"}`;
-  } catch {}
-  if (hasApp("contacts"))
-    try {
-      const n = (await api("GET", "contacts")).people.length;
-      news.contacts = n ? `${n} ${n === 1 ? "person" : "people"}` : "Nobody here yet";
-    } catch {}
-  if (state.view !== "apps") return;
-  const tile = (a) =>
-    h(
-      "button",
-      { class: "plain apptile", onclick: () => go(a.view), "aria-label": `Open ${a.name}` },
-      h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)),
-      h("span", { class: "appwords" }, h("b", {}, a.name), h("span", { class: "note" }, a.about), news[a.id] ? h("span", { class: "note small" }, news[a.id]) : null),
-    );
-  fill(
-    col,
-    h("h1", {}, "Apps"),
-    h("p", { class: "note lead" }, "The tools your business runs on. Your team can work in each one, and anything that sends, changes or deletes still waits for your yes."),
-    h("h2", { class: "simplelabel" }, "Yours"),
-    h("div", { class: "appgrid" }, APPS.filter((a) => hasApp(a.id)).map(tile)),
-    APPS.some((a) => !hasApp(a.id))
-      ? [h("h2", { class: "simplelabel" }, "Add an app"), h("div", { class: "appgrid" }, APPS.filter((a) => !hasApp(a.id)).map((a) => h("div", { class: "apptile addable" }, h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)), h("span", { class: "appwords" }, h("b", {}, a.name), h("span", { class: "note" }, a.about)), h("button", { class: "small", onclick: () => addApp(a) }, "Add"))))]
-      : null,
-    h("p", { class: "note small appnext" }, "More apps are being built: Meeting notes and Mail are next."),
-  );
 }
 
 // ---------- the command box ----------
@@ -3667,7 +3463,7 @@ function accessLabel(item, bots) {
 }
 
 /** A small modal: resolves with what the person chose, or null. */
-function libDialog(title, body, buttons) {
+export function libDialog(title, body, buttons) {
   return new Promise<any>((resolve) => {
     const dialog = h("dialog", { class: "needs libdialog" });
     const done = (value) => (dialog.close(), dialog.remove(), resolve(value));
@@ -11881,7 +11677,7 @@ async function drawTaskPanel(id) {
 }
 
 /** A new task: what is wanted, who does it, how important it is. Under `parent` when given. */
-async function newTaskDialog({ parent = null, owner = "", text = "", goal = "", projectId = "", name = "", onCreated = null } = {}) {
+export async function newTaskDialog({ parent = null, owner = "", text = "", goal = "", projectId = "", name = "", onCreated = null } = {}) {
   const org = activeOrg();
   if (!org.members.length) return go("team");
   if (!ui.goals) await api("GET", "goals").then((p) => ((ui.goals = p.goals), (ui.projects = p.projects))).catch(() => {});
