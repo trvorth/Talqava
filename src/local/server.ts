@@ -103,6 +103,7 @@ const GUIDES = [
   ["organization", "Organization"],
   ["marketplace", "Marketplace"],
   ["workspace", "Workspace"],
+  ["apps", "Apps"],
   ["office", "Files: Documents, Sheets and Notes"],
   ["security", "Security: people, roles and sign-in"],
   ["glossary", "Words Talqava uses"],

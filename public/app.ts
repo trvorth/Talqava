@@ -418,6 +418,9 @@ function renderAreaTabs() {
   try {
     localStorage.setItem(`talqava.area.${area}`, at);
   } catch {}
+  // Inside an app, the bar says which app this is and leads back to Apps.
+  const app = appOf(state.view);
+  if (app) return (ui.tabs.hidden = false), ui.tabs.setAttribute("aria-label", app.name), fill(ui.tabs, h("button", { class: "plain appback", onclick: () => go("apps") }, "Apps"), h("span", { class: "appsep", "aria-hidden": "true" }, "/"), h("button", { class: `areatab ${state.view === app.view ? "on" : ""}`, onclick: () => go(app.view) }, app.name));
   // A place with one page has no tabs to choose between, so the bar is left out.
   if (AREAS[area].views.filter(([v]) => !FOLDED[v] && viewShown(v)).length < 2) return (ui.tabs.hidden = true), fill(ui.tabs);
   ui.tabs.setAttribute("aria-label", `Parts of ${AREAS[area].name}`);
@@ -456,6 +459,8 @@ const ICONS = {
   guide: '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>',
   // A megaphone, drawn for Talqava: product news.
   news: "M3.5 8.5v3H6l6 3.5V5L6 8.5zM6 11.5l1 4h2M14.5 8a2.5 2.5 0 0 1 0 4",
+  // Four tiles: the apps.
+  apps: "M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z",
   library: "M3.5 6A1.5 1.5 0 0 1 5 4.5h3l1.5 2H15A1.5 1.5 0 0 1 16.5 8v6A1.5 1.5 0 0 1 15 15.5H5A1.5 1.5 0 0 1 3.5 14zM7 10.5h6M7 12.8h4",
 };
 const icon = (name) => {
@@ -492,7 +497,7 @@ function renderRail() {
       item("sessions", "Home", v === "sessions" || v === "chat" || v === "setup" || (v === "quest" && ui.questFrom === "sessions"), "start"),
       item(lastIn("tasks"), "Tasks", area === "tasks", "tasks"),
       item("people", "Team", area === "team", "team"),
-      item(lastIn("files"), "Files", area === "files", "office"),
+      item("apps", "Apps", v === "apps" || area === "files", "apps"),
     ),
     h(
       "div",
@@ -614,7 +619,7 @@ function renderBody() {
   state.source = null;
   ui.log = null;
   ui.body.className = "body";
-  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView };
+  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView };
   (views[state.view] || homeView)();
 }
 
@@ -669,6 +674,49 @@ function renderSpent() {
   fill(ui.spent, "Spent today on agents", h("b", {}, money(spent)));
 }
 
+// ---------- apps ----------
+/**
+ * The apps that live in Talqava Office. An app is a tool for one kind of work; Office is the team, the approvals
+ * and the connections around them. Files is the first, and comes with Office. Each entry says who made it and
+ * under what licence, as every app will before it is added.
+ */
+const APPS = [{ id: "files", name: "Files", full: "Talqava Files", about: "Documents, notes, pages and the files you bring from your computer.", glyph: "office", view: "office", maker: "Talqava", licence: "MIT", comes: true }];
+/** The app a page belongs to, if any. */
+const appOf = (view) => (areaOf(view) === "files" ? APPS[0] : null);
+
+/** Apps: the tools your business runs on. A tile for each app you have, and a line on what is coming. */
+async function appsView() {
+  ui.body.className = "body";
+  ui.log = null;
+  const col = h("div", { class: "simplepage appspage" });
+  fill(ui.body, h("main", { class: "center" }, col));
+  // What is new in each app, in one line. An app that cannot say is shown without one.
+  const news: Record<string, string> = {};
+  try {
+    const data = await api("GET", "workspace/office");
+    const week = Date.now() - 7 * 86400_000;
+    const all = (data.files ?? []).filter((f) => lab("office") || (f.kind !== "sheet" && f.kind !== "deck"));
+    const fresh = all.filter((f) => Date.parse(f.updatedAt) > week).length;
+    news.files = !all.length ? "Nothing here yet" : fresh ? `${fresh} changed this week` : `${all.length} file${all.length === 1 ? "" : "s"}`;
+  } catch {}
+  if (state.view !== "apps") return;
+  const tile = (a) =>
+    h(
+      "button",
+      { class: "plain apptile", onclick: () => go(a.view), "aria-label": `Open ${a.name}` },
+      h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)),
+      h("span", { class: "appwords" }, h("b", {}, a.name), h("span", { class: "note" }, a.about), news[a.id] ? h("span", { class: "note small" }, news[a.id]) : null),
+    );
+  fill(
+    col,
+    h("h1", {}, "Apps"),
+    h("p", { class: "note lead" }, "The tools your business runs on. Your team can work in each one, and anything that sends, changes or deletes still waits for your yes."),
+    h("h2", { class: "simplelabel" }, "Yours"),
+    h("div", { class: "appgrid" }, APPS.map(tile)),
+    h("p", { class: "note small appnext" }, "More apps are being built, starting with Contacts. They will appear here for you to add."),
+  );
+}
+
 // ---------- the command box ----------
 /** Pages that are set aside are left out of the box too, unless their part is switched on (or, for projects, in use). */
 const COMMAND_LABS = { Sheets: "office", Slides: "office", Projects: "projects", Organization: "org", "Security: people and sign-in": "company", "Security: sensitive information": "company" };
@@ -685,7 +733,8 @@ const COMMANDS: [string, () => void][] = [
   ["Create an agent", () => go("bot", "new")],
   ["Organization", () => go("team")],
   ["Add someone to the team", () => go("market")],
-  ["All files", () => go("office")],
+  ["Apps", () => go("apps")],
+  ["Files", () => go("office")],
   ["Documents", () => go("docs")],
   ["Sheets", () => go("sheets")],
   ["Slides", () => go("slides")],
@@ -9527,7 +9576,7 @@ function showWelcome() {
       point("Home.", "Type what you need. Everything you asked for is listed below the box."),
       point("Tasks.", "The work you handed to your team, and the work that repeats by itself."),
       point("Team.", "Your agents, each with one job. Add someone when you need another."),
-      point("Files.", "What you and your agents write, and the files you bring from your computer."),
+      point("Apps.", "The tools your business runs on. Files is the first: what you and your agents write, and the files you bring from your computer."),
       point("Inbox.", "The one place you say yes: approvals, questions and finished work to accept."),
     ),
     h("p", { class: "note" }, "Your account button, at the bottom left, has connections, settings and help for the page you are on."),
@@ -11328,7 +11377,7 @@ async function drawTables(box, pageId) {
 }
 
 /** Which guide explains each page. */
-const GUIDES_BY_VIEW = { sessions: "chat", people: "work-in-progress", chat: "chat", inbox: "inbox", tasks: "tasks", projects: "projects", project: "projects", home: "work-in-progress", quest: "work-in-progress", bot: "work-in-progress", jobs: "schedules", team: "organization", market: "marketplace", marketbot: "marketplace", workspace: "workspace", start: "getting-started", office: "office", slides: "office", docs: "office", notes: "office", security: "security", sheets: "office", library: "library", memory: "memory", skills: "skills", audit: "audit-log", integrations: "integrations", settings: "settings" };
+const GUIDES_BY_VIEW = { sessions: "chat", people: "work-in-progress", chat: "chat", inbox: "inbox", tasks: "tasks", projects: "projects", project: "projects", home: "work-in-progress", quest: "work-in-progress", bot: "work-in-progress", jobs: "schedules", team: "organization", market: "marketplace", marketbot: "marketplace", workspace: "workspace", start: "getting-started", apps: "apps", office: "office", slides: "office", docs: "office", notes: "office", security: "security", sheets: "office", library: "library", memory: "memory", skills: "skills", audit: "audit-log", integrations: "integrations", settings: "settings" };
 const guideFor = (view) => (view === "integrations" && ui.integration === "ai-models" ? "ai-models" : GUIDES_BY_VIEW[view] ?? null);
 
 /** Shows a user guide in a reader beside the page. Links between guides open in the reader; the list of guides is on the left. */
@@ -11458,7 +11507,7 @@ function usesCard() {
   try {
     uses = JSON.parse(localStorage.getItem("talqava.uses") ?? "{}");
   } catch {}
-  const NAMES_OF = { sessions: "Home", chat: "A session", tasks: "Tasks", jobs: "Repeating work", projects: "Projects", project: "A project", people: "Team", home: "Work in progress", team: "Who reports to whom", memory: "Memory", skills: "Skills", market: "Add someone", office: "Files", docs: "Documents", notes: "Notes", workspace: "Workspace pages", library: "Library", sheets: "Sheets", slides: "Slides", inbox: "Inbox", integrations: "Connections", security: "Security", audit: "Activity log", usage: "Usage", settings: "Settings", quest: "A task's page", bot: "An agent's page", setup: "Team set-up" };
+  const NAMES_OF = { sessions: "Home", chat: "A session", tasks: "Tasks", jobs: "Repeating work", projects: "Projects", project: "A project", people: "Team", home: "Work in progress", team: "Who reports to whom", memory: "Memory", skills: "Skills", market: "Add someone", apps: "Apps", office: "Files", docs: "Documents", notes: "Notes", workspace: "Workspace pages", library: "Library", sheets: "Sheets", slides: "Slides", inbox: "Inbox", integrations: "Connections", security: "Security", audit: "Activity log", usage: "Usage", settings: "Settings", quest: "A task's page", bot: "An agent's page", setup: "Team set-up" };
   const rows = Object.entries(uses.pages ?? {}).filter(([v]) => NAMES_OF[v]).sort((a: any, b: any) => b[1] - a[1]);
   const most = Math.max(1, ...rows.map(([, n]: any) => n));
   const never = Object.keys(NAMES_OF).filter((v) => !(uses.pages ?? {})[v] && !["chat", "quest", "bot", "project", "setup"].includes(v)).map((v) => NAMES_OF[v]);

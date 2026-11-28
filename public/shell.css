@@ -513,3 +513,19 @@ h2.simplelabel.needs, .simplelabel.needs { color: var(--warn); }
 
 /* Labs: where a set-aside part will live. */
 .labhome { display: block; font-style: normal; }
+
+/* Apps: a tile for each app, and the bar that says which app you are in. */
+.appgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 8px 0 14px; }
+.apptile { display: flex; align-items: flex-start; gap: 14px; text-align: left; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); min-height: 0; }
+.apptile:hover { border-color: var(--line2); background: var(--surface-hover); }
+.appicon { flex: none; width: 44px; height: 44px; border-radius: 11px; background: #0a0a0a; border: 1px solid #2a2a2a; color: #f2f2f2; display: grid; place-items: center; }
+.appicon .ico { display: inline-flex; color: inherit; }
+.appwords { display: grid; gap: 2px; min-width: 0; }
+.appwords b { font-size: 15px; }
+.appnext { margin-top: 4px; }
+.appback { color: var(--muted); font-size: 13.5px; padding: 0 4px; min-height: 0; }
+.appback:hover { color: var(--text); }
+.appsep { color: var(--muted); padding: 0 2px; }
+button.plain.apptile { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+button.plain.apptile:hover { border-color: var(--line2); }
+.appspage h2.simplelabel { margin-top: 6px; }
