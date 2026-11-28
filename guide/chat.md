@@ -20,7 +20,7 @@ A new chat opens with a greeting and a few ideas to start from.
 
 **Projects keep things apart.** A project here is a folder for chats with its own memory. A chat in a project uses that project's memory as well as your general memory. What it learns there stays in that project. (Projects on the Tasks page are a different thing: they group tasks under a goal.)
 
-**What it did, in plain words.** When the assistant works through several steps (reads a file, searches the web, runs a command), the chat shows one line, such as "4 steps · Read prices.pdf". **Show the steps** lists each one in plain words; click a step to see exactly what was run and what came back.
+**What it did, in plain words.** When the assistant works through several steps (reads a file, searches the web, runs a command), the chat shows one line, such as "4 steps, Read prices.pdf". **Show the steps** lists each one in plain words; click a step to see exactly what was run and what came back.
 
 **When an answer fails.** If the AI service cannot be reached or refuses, the chat says so in plain words and keeps saying so when you open it later; the session has a red dot in the list. **Try again** asks the same thing once more, without adding anything to the chat. In Telegram the assistant tells you it did not work, and you send your message again.
 

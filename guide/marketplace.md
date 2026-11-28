@@ -17,7 +17,7 @@ Click any agent card to open its own page. There you will see:
 
 - Its name, job title, department and who it reports to.
 - An **At a glance** panel: **Price**, **Can use** (for example web search, memory, your files), **Cannot use**, **Asks first**, **Model** and **Limit per job**.
-- **Instructions**, shown in full with the note **Shown in full · nothing hidden**, and a **Copy** button.
+- **Instructions**, shown in full with the note **Shown in full, nothing hidden**, and a **Copy** button.
 - **✓ Will do** and **✕ Will not do** lists.
 - For some roles, what the agent is **Measured on**, what it **Decides itself**, and what it **Must escalate** to you or its manager.
 
@@ -73,7 +73,7 @@ See [Connections](integrations.md) for the details.
 
 ### Add one agent
 
-1. On the agent's card, press **Add**. Or open its page and press **Add to my team · Free**.
+1. On the agent's card, press **Add**. Or open its page and press **Add to my team, Free**.
 2. A preview opens. Nothing has changed yet. It shows who the agent reports to, what it can use, that it asks before changing anything, its spending limit per task, and what it will never do.
 3. Press **Add to my team**, or **Cancel**. The agent joins your organization, and its page shows **✓ On your team**.
 

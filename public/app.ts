@@ -526,7 +526,7 @@ function accountMenu(anchor) {
   const initials = anchor.textContent;
   fill(
     menu,
-    h("div", { class: "accthead" }, h("span", { class: "acctavatar", "aria-hidden": "true" }, initials), h("div", { class: "who" }, h("b", {}, me?.name || org.name || "You"), h("span", {}, me ? `${state.me.role.name}${org.name ? ` · ${org.name}` : ""}` : "On this computer"))),
+    h("div", { class: "accthead" }, h("span", { class: "acctavatar", "aria-hidden": "true" }, initials), h("div", { class: "who" }, h("b", {}, me?.name || org.name || "You"), h("span", {}, me ? `${state.me.role.name}${org.name ? `, ${org.name}` : ""}` : "On this computer"))),
     h("div", { class: "acctsep" }),
     row("integrations", "Connections", () => go("integrations")),
     row("security", "Security", () => go("security")),
@@ -772,7 +772,7 @@ function paletteItems() {
     ...bots.map((b) => [`Edit ${b.name}`, () => go("bot", b.id)]),
   ];
   // What was found for these words, across files, pages, the library, tasks, chats and agents.
-  if (ui.found?.query === text) for (const r of ui.found.results) items.push({ label: r.title, what: `${FOUND_WORDS[r.kind] ?? ""}${r.note ? ` · ${r.note}` : ""}`, run: () => openFound(r) });
+  if (ui.found?.query === text) for (const r of ui.found.results) items.push({ label: r.title, what: `${FOUND_WORDS[r.kind] ?? ""}${r.note ? `, ${r.note}` : ""}`, run: () => openFound(r) });
   for (const [label, run] of commands) if (!needle || label.toLowerCase().includes(needle)) items.push({ label, what: needle ? "Go to" : "", run });
   return items.slice(0, needle ? 24 : 12);
 }
@@ -997,9 +997,9 @@ function renderConversation(conv, live) {
 function showUsage(usage) {
   const total = (usage?.input || 0) + (usage?.output || 0);
   const dollars = (n) => `$${n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`;
-  const cost = usage?.cost ? ` · about ${dollars(usage.cost)}` : "";
-  const cached = usage?.cached && usage.input ? ` · ${Math.round((usage.cached / usage.input) * 100)}% from cache` : "";
-  const saved = usage?.saved >= 0.001 ? ` · about ${dollars(usage.saved)} saved` : "";
+  const cost = usage?.cost ? `, about ${dollars(usage.cost)}` : "";
+  const cached = usage?.cached && usage.input ? `, ${Math.round((usage.cached / usage.input) * 100)}% from cache` : "";
+  const saved = usage?.saved >= 0.001 ? `, about ${dollars(usage.saved)} saved` : "";
   ui.meta.textContent = total ? (usage?.cost ? `About ${dollars(usage.cost)}` : "Free") : "";
   ui.meta.title = `${total.toLocaleString()} tokens${cached}${saved}. ` + "Read from cache: parts of the chat the AI service had already read, charged at about a tenth of the price. Shortening old steps: large outputs the agent has already used are sent shortened in later steps.";
 }
@@ -1035,7 +1035,7 @@ function addUser(text) {
       h(
         "div",
         { class: "report", style: bot ? botStyle(bot) : "" },
-        h("div", { class: "rhead" }, bot ? keycap(bot, 28, "", bot.type) : null, h("b", {}, `${who} reported back`), h("span", { class: "mono small muted" }, head ? `${head[2].trim().slice(0, 70)} · ${head[3].trim()}` : "")),
+        h("div", { class: "rhead" }, bot ? keycap(bot, 28, "", bot.type) : null, h("b", {}, `${who} reported back`), h("span", { class: "mono small muted" }, head ? `${head[2].trim().slice(0, 70)}, ${head[3].trim()}` : "")),
         h("div", { class: "md" }, renderMarkdown(head ? part.slice(head[0].length) : part)),
       ),
     );
@@ -1101,7 +1101,7 @@ function toolCard(id, name, input, done) {
 }
 
 /**
- * The steps of one piece of work are kept together under a single line ("7 steps · Read prices.pdf"), closed to
+ * The steps of one piece of work are kept together under a single line ("7 steps, Read prices.pdf"), closed to
  * begin with, so a conversation reads as what was said and what came of it. Opening it shows each step in plain
  * words; opening a step shows exactly what was run.
  */
@@ -1118,7 +1118,7 @@ function addStep(node, words?) {
     box.steps += 1;
     box.last = words;
   }
-  box.querySelector(".worksum").textContent = box.steps ? `${box.steps} step${box.steps === 1 ? "" : "s"} · ${box.last}` : "Thought it through";
+  box.querySelector(".worksum").textContent = box.steps ? `${box.steps} step${box.steps === 1 ? "" : "s"}, ${box.last}` : "Thought it through";
   return node;
 }
 
@@ -1178,7 +1178,7 @@ function memoryNote(id, input: any = {}) {
       }
       const saved = /\(id ([a-z0-9]+)\) in (.+)\.$/.exec(out);
       if (input.action === "remove") label.textContent = "Removed from memory";
-      else label.textContent = `${input.action === "add" ? "Remembered" : "Memory updated"}${saved ? ` · ${saved[2]}` : ""}`;
+      else label.textContent = `${input.action === "add" ? "Remembered" : "Memory updated"}${saved ? `, ${saved[2]}` : ""}`;
       if (saved && input.action !== "remove") fill(actions, buttons(saved[1]));
     },
   });
@@ -1288,7 +1288,7 @@ function stepWords(approval) {
     .filter(([, v]) => v !== null && v !== "" && typeof v !== "object")
     .slice(0, 4)
     .map(([k, v]) => `${k.replace(/_/g, " ")}: ${cut(v, 70)}`)
-    .join(" · ");
+    .join(", ");
   if (action) return { ask: `${service[0].toUpperCase()}${service.slice(1)}: ${action.replace(/_/g, " ")}?`, what: said };
   return { ask: `Use ${NAMES[name] || name}?`, what: summarize(name, input) ? cut(summarize(name, input)) : said };
 }
@@ -1524,11 +1524,11 @@ function standing(q) {
   if (q.status === "waiting") return ["◌ Waiting on you", "loud"];
   if (q.status === "asking" && q.plan?.status === "proposed") return ["◌ Plan to approve", "loud"];
   if (q.status === "asking") return ["? Needs your answer", "loud"];
-  if (q.status === "running") return q.template?.tries ? [`● Fixing · try ${q.template.tries} of ${q.template.maxTries}`, "loud"] : ["● Working", "loud"];
+  if (q.status === "running") return q.template?.tries ? [`● Fixing, try ${q.template.tries} of ${q.template.maxTries}`, "loud"] : ["● Working", "loud"];
   if (q.checking) return ["◌ Checking the result", "loud"];
   if (q.check && !q.check.passed && q.status === "done") return ["✕ Check failed", "loud"];
-  if (q.branch && !q.outcome && q.changedFiles === 0 && q.status === "done") return ["✓ Done · no changes", ""];
-  if (q.branch && !q.outcome && q.status !== "failed") return [q.check?.passed ? "✓ Checked · ready for review" : "→ Ready for review", "loud"];
+  if (q.branch && !q.outcome && q.changedFiles === 0 && q.status === "done") return ["✓ Done, no changes", ""];
+  if (q.branch && !q.outcome && q.status !== "failed") return [q.check?.passed ? "✓ Checked, ready for review" : "→ Ready for review", "loud"];
   if (q.outcome === "accepted") return ["✓ Changes kept", ""];
   if (q.outcome === "undone") return ["↶ Undone", ""];
   if (q.resumedAt && q.status === "done") return ["↺ Done after restart", ""];
@@ -1538,7 +1538,7 @@ function standing(q) {
 
 function modelChip(info) {
   if (!info?.kind) return h("span", { class: "chip bad", title: info?.label || "" }, "No model");
-  if (info.kind === "anthropic") return h("span", { class: "chip", title: info.label }, "Claude · key");
+  if (info.kind === "anthropic") return h("span", { class: "chip", title: info.label }, "Claude, key");
   return h("span", { class: "chip", title: info.label }, info.free ? "Local" : "Your key");
 }
 
@@ -1656,7 +1656,7 @@ function renderCrewColumn() {
   const fromRepo = bots.some((b) => b.source === "project");
   const member = (bot) => {
     const q = live.get(bot.id);
-    const status = q ? (q.status === "waiting" ? "◌ Waiting on you" : `● Working · step ${q.steps || 1}`) : bot.month?.state === "stopped" ? "■ At its monthly budget" : "Available";
+    const status = q ? (q.status === "waiting" ? "◌ Waiting on you" : `● Working, step ${q.steps || 1}`) : bot.month?.state === "stopped" ? "■ At its monthly budget" : "Available";
     return h(
       "button",
       {
@@ -1674,7 +1674,7 @@ function renderCrewColumn() {
         ondblclick: () => go("bot", bot.id),
       },
       keycap(bot, 36, mood(q), bot.type),
-      h("span", { class: "who" }, h("b", {}, bot.name), ((t) => (t && t.toLowerCase() !== bot.name.toLowerCase() ? h("span", { class: "type" }, t) : null))(roleOf(bot.id)?.title ?? bot.title), h("span", { class: `status ${q?.status === "waiting" ? "wait" : ""}` }, ((n) => (n && !q ? `${status} · ${n} done this week` : status))(state.quests.filter((x) => x.bot.id === bot.id && !isLive(x) && within(x.updatedAt, WEEK)).length))),
+      h("span", { class: "who" }, h("b", {}, bot.name), ((t) => (t && t.toLowerCase() !== bot.name.toLowerCase() ? h("span", { class: "type" }, t) : null))(roleOf(bot.id)?.title ?? bot.title), h("span", { class: `status ${q?.status === "waiting" ? "wait" : ""}` }, ((n) => (n && !q ? `${status}, ${n} done this week` : status))(state.quests.filter((x) => x.bot.id === bot.id && !isLive(x) && within(x.updatedAt, WEEK)).length))),
       // The model is only worth a mention here when the bot has none it can use.
       bot.modelInfo?.kind ? null : modelChip(bot.modelInfo),
       h("span", { class: "plain edit", role: "button", onclick: (e) => (e.stopPropagation(), go("bot", bot.id)) }, "Edit"),
@@ -1682,9 +1682,9 @@ function renderCrewColumn() {
   };
   fill(ui.crewCol, 
     orgs.length > 1 ? h("label", { class: "sidelabel" }, "Organization", orgPick) : null,
-    h("div", { class: "side-head" }, h("h2", { class: "label" }, `${orgs.length > 1 ? "" : `${org.name || "Organization"} · `}${bots.length} agent${bots.length === 1 ? "" : "s"} · ${new Set<any>(bots.map((b) => departmentOf(b.id))).size} department${new Set<any>(bots.map((b) => departmentOf(b.id))).size === 1 ? "" : "s"}`), h("button", { class: "plain small", onclick: () => go("team"), title: "The org chart, departments and budgets" }, "Chart")),
+    h("div", { class: "side-head" }, h("h2", { class: "label" }, `${orgs.length > 1 ? "" : `${org.name || "Organization"}, `}${bots.length} agent${bots.length === 1 ? "" : "s"}, ${new Set<any>(bots.map((b) => departmentOf(b.id))).size} department${new Set<any>(bots.map((b) => departmentOf(b.id))).size === 1 ? "" : "s"}`), h("button", { class: "plain small", onclick: () => go("team"), title: "The org chart, departments and budgets" }, "Chart")),
     fromRepo ? h("div", { class: "note small", style: "padding: 0 8px" }, ".crew/ in this repo") : null,
-    ...byDepartment(bots).flatMap(([group, members]) => [h("div", { class: "grouplabel" }, `${group} · ${members.length}`), ...members.map(member)]),
+    ...byDepartment(bots).flatMap(([group, members]) => [h("div", { class: "grouplabel" }, `${group} (${members.length})`), ...members.map(member)]),
     all.length > bots.length ? h("p", { class: "note small", style: "padding: 6px 8px 0" }, `${all.length - bots.length} more agent${all.length - bots.length === 1 ? " is" : "s are"} on your team but not in this organization. `, h("button", { class: "plain link", onclick: () => go("team") }, "Add them on the chart")) : null,
     state.crew?.problems?.length ? h("div", { class: "banner error small" }, state.crew.problems.map((p) => h("div", {}, p.problem))) : null,
     h("button", { class: "hatch", onclick: () => go("market") }, "+ Add someone"),
@@ -1769,8 +1769,8 @@ function renderBoard() {
         renderHome();
       },
     },
-    teams.length ? h("optgroup", { label: "Teams" }, teams.map((t) => h("option", { value: `team:${t.lead}`, selected: t.lead === team?.lead }, `${t.name} · ${t.size} agents`))) : null,
-    byDepartment(bots).map(([group, members]) => h("optgroup", { label: `${group} · one agent` }, members.map((b) => h("option", { value: b.id, selected: !team && b.id === selected?.id }, b.name)))),
+    teams.length ? h("optgroup", { label: "Teams" }, teams.map((t) => h("option", { value: `team:${t.lead}`, selected: t.lead === team?.lead }, `${t.name}, ${t.size} agents`))) : null,
+    byDepartment(bots).map(([group, members]) => h("optgroup", { label: `${group}, one agent` }, members.map((b) => h("option", { value: b.id, selected: !team && b.id === selected?.id }, b.name)))),
   );
   const what = h("textarea", { rows: 2, placeholder: team ? `What should the ${team.name} do? Say what a good result looks like.` : selected ? `What should the ${selected.name} do? Say what a good result looks like.` : "What needs doing?", "aria-label": "The task" }, state.draftTask ?? "");
   what.addEventListener("input", () => (state.draftTask = what.value));
@@ -1800,7 +1800,7 @@ function renderBoard() {
   const composer = h(
     "section",
     { class: "card assignbox", style: selected ? botStyle(selected) : "" },
-    h("div", { class: "assignrow" }, selected ? keycap(selected, 40, "", selected.type) : null, h("div", { class: "grow" }, h("div", { class: "row" }, h("span", { class: "label", style: "margin: 0" }, "Assign a task to"), who, team ? h("span", { class: "note small" }, `A whole team: the ${selected.name} shares the work out across ${team.size - 1} agent${team.size === 2 ? "" : "s"} and brings back one result`) : selected ? h("span", { class: "note small" }, `One agent · ${departmentOf(selected.id)}${leads ? " · can hand parts to its team" : ""}`) : null), what)),
+    h("div", { class: "assignrow" }, selected ? keycap(selected, 40, "", selected.type) : null, h("div", { class: "grow" }, h("div", { class: "row" }, h("span", { class: "label", style: "margin: 0" }, "Assign a task to"), who, team ? h("span", { class: "note small" }, `A whole team: the ${selected.name} shares the work out across ${team.size - 1} agent${team.size === 2 ? "" : "s"} and brings back one result`) : selected ? h("span", { class: "note small" }, `One agent, ${departmentOf(selected.id)}${leads ? ", can hand parts to its team" : ""}`) : null), what)),
     repoPick ? h("div", { class: "assignmeta" }, repoPick, h("span", { class: "note small" }, repos.length === 1 && !state.project ? "Your connected repository is used automatically." : state.project ? "Agents that change files work in their own copy; you review before anything is kept." : "Choose one if the task is about your code.")) : null,
     h("div", { class: "assignfoot" }, h("div", { class: "ideachips" }, ideas.map((idea) => h("button", { type: "button", class: "ideachip", title: "Use this as a starting point", onclick: () => ((what.value = idea), (state.draftTask = idea), what.focus()) }, idea))), assign),
   );
@@ -1819,8 +1819,8 @@ function renderBoard() {
         { class: `flowrow ${approval ? "wait" : ""}`, style: `${botStyle(q.bot)}; --depth: ${depth}`, onclick: () => go("quest", q.id) },
         depth ? h("span", { class: "flowelbow", "aria-hidden": "true" }) : null,
         keycap(q.bot, 30, mood(q), q.bot.type),
-        h("span", { class: "flowmain" }, h("b", {}, kindWord ? h("span", { class: "chip" }, kindWord) : null, q.title.replace(/^(Question|Request|Decision needed): /, "")), h("span", { class: "flowsub" }, `${q.bot.name} · ${departmentOf(q.bot.id)}${q.parent ? ` · from ${q.parent.by}` : ""} · ${doing}`), q.said ? h("span", { class: "flowsaid" }, q.said.replace(/\s+/g, " ").slice(0, 200)) : null),
-        h("span", { class: "flowmeta" }, pct != null ? h("span", { class: "track", title: `Step ${q.steps || 0} of up to ${q.budget.steps}` }, h("span", { style: `width: ${pct}%; background: var(--bot)` })) : null, h("span", { title: q.chain && q.chain.tasks > 1 ? `This task alone: ${money(q.cost || 0)}. With the ${q.chain.tasks - 1} it handed on: ${money(q.chain.cost)}, of a shared budget of ${money(q.chain.budget)}.` : "" }, q.chain && q.chain.tasks > 1 ? `${elapsed(q.createdAt)} · ${money(q.chain.cost)} with ${q.chain.tasks - 1} handed on` : `${elapsed(q.createdAt)} · ${money(q.cost || 0)}`)),
+        h("span", { class: "flowmain" }, h("b", {}, kindWord ? h("span", { class: "chip" }, kindWord) : null, q.title.replace(/^(Question|Request|Decision needed): /, "")), h("span", { class: "flowsub" }, `${q.bot.name}, ${departmentOf(q.bot.id)}${q.parent ? `, from ${q.parent.by}` : ""}, ${doing}`), q.said ? h("span", { class: "flowsaid" }, q.said.replace(/\s+/g, " ").slice(0, 200)) : null),
+        h("span", { class: "flowmeta" }, pct != null ? h("span", { class: "track", title: `Step ${q.steps || 0} of up to ${q.budget.steps}` }, h("span", { style: `width: ${pct}%; background: var(--bot)` })) : null, h("span", { title: q.chain && q.chain.tasks > 1 ? `This task alone: ${money(q.cost || 0)}. With the ${q.chain.tasks - 1} it handed on: ${money(q.chain.cost)}, of a shared budget of ${money(q.chain.budget)}.` : "" }, q.chain && q.chain.tasks > 1 ? `${elapsed(q.createdAt)}, ${money(q.chain.cost)} with ${q.chain.tasks - 1} handed on` : `${elapsed(q.createdAt)}, ${money(q.cost || 0)}`)),
       ),
       ...childrenOf(q.id).flatMap((c) => flow(c, depth + 1)),
     ];
@@ -1870,7 +1870,7 @@ function renderBoard() {
     quietBoard ? null : h(
       "section",
       { class: "worksec" },
-      h("div", { class: "row" }, h("h2", { class: "grow" }, `Departments this week · ${activeOrg().name || "your organization"}`), h("button", { class: "plain small", onclick: () => go("team") }, "Organization")),
+      h("div", { class: "row" }, h("h2", { class: "grow" }, `Departments this week: ${activeOrg().name || "your organization"}`), h("button", { class: "plain small", onclick: () => go("team") }, "Organization")),
       h("p", { class: "note insight" }, insight),
       h(
         "div",
@@ -1892,7 +1892,7 @@ function needRow(n) {
     return h("button", { class: "needrow", onclick: words[2] }, h("span", { class: "flowmain" }, h("b", {}, words[0]), h("span", { class: "flowsub" }, words[1])), h("span", { class: "pill loud" }, "Open"));
   }
   const why = { review: "Changes ready for your review", check: "Finished, but its check failed", failed: n.q.note ? `Failed: ${n.q.note}` : "Failed", budget: "Stopped at its budget: say “continue” to keep going" }[n.kind] ?? "";
-  return h("button", { class: "needrow", style: botStyle(n.q.bot), onclick: () => go("quest", n.q.id) }, keycap(n.q.bot, 30, mood(n.q), n.q.bot.type), h("span", { class: "flowmain" }, h("b", {}, n.q.title), h("span", { class: "flowsub" }, `${n.q.bot.name} · ${departmentOf(n.q.bot.id)} · ${why}`)), h("span", { class: "pill loud" }, n.kind === "review" ? "Review" : "Open"));
+  return h("button", { class: "needrow", style: botStyle(n.q.bot), onclick: () => go("quest", n.q.id) }, keycap(n.q.bot, 30, mood(n.q), n.q.bot.type), h("span", { class: "flowmain" }, h("b", {}, n.q.title), h("span", { class: "flowsub" }, `${n.q.bot.name}, ${departmentOf(n.q.bot.id)}, ${why}`)), h("span", { class: "pill loud" }, n.kind === "review" ? "Review" : "Open"));
 }
 
 /** The ready-made quests, each with the bot that goes and how its result is checked. */
@@ -1903,7 +1903,7 @@ function coreQuests() {
   if (!templates.length) return null;
   const bots = state.crew?.bots ?? [];
   const checkWords = (c) =>
-    [c.command && "runs the tests", c.changed && c.changed !== "any" && `${c.changed} changes`, c.covers && "covers everything", c.links && `${c.links}+ sources`].filter(Boolean).join(" · ");
+    [c.command && "runs the tests", c.changed && c.changed !== "any" && `${c.changed} changes`, c.covers && "covers everything", c.links && `${c.links}+ sources`].filter(Boolean).join(", ");
   return h(
     "section",
     { class: "core worksec" },
@@ -1918,7 +1918,7 @@ function coreQuests() {
           { class: `core-card ${state.coreOpen === t.id ? "on" : ""}`, onclick: () => openCoreQuest(state.coreOpen === t.id ? null : t.id) },
           h("span", { class: "row" }, bot ? keycap(bot, 28, "", bot.type) : null, h("b", {}, t.name)),
           h("span", { class: "note small" }, t.summary),
-          h("span", { class: "mono small muted" }, `${bot ? bot.name : t.bot} · check: ${checkWords(t.check) || "your review"}`),
+          h("span", { class: "mono small muted" }, `${bot ? bot.name : t.bot}, check: ${checkWords(t.check) || "your review"}`),
         );
       }),
     ),
@@ -1989,7 +1989,7 @@ function questCard(q) {
     h("div", { class: "head" }, h("b", {}, q.title), keycap(q.bot, 28, mood(q), q.bot.type)),
     approval
       ? h("div", { class: "now wait" }, `◌ ${q.bot.name} asks: ${stepWords(approval).ask}`)
-      : h("div", { class: "now" }, `● ${q.bot.name} · step ${q.steps || 1}${q.budget?.steps ? ` of up to ${q.budget.steps}` : ""} · ${doing}`),
+      : h("div", { class: "now" }, `● ${q.bot.name}, step ${q.steps || 1}${q.budget?.steps ? ` of up to ${q.budget.steps}` : ""}, ${doing}`),
     approval ? h("pre", {}, approval.name === "bash" ? approval.input.command : JSON.stringify(approval.input, null, 2)) : showOutput ? h("pre", {}, showOutput.trim()) : null,
     approval?.reason || (q.readOutside && q.status === "running")
       ? h("div", { class: "caution" }, `Read outside content, so any change ${q.bot.name} wants to make now needs your approval.`)
@@ -2007,7 +2007,7 @@ function questCard(q) {
       "div",
       { class: "foot" },
       q.branch ? h("span", { class: "mono" }, q.branch) : null,
-      h("span", {}, q.model?.kind === "anthropic" ? "Claude" : q.model?.free ? "Local model · free" : q.model?.label || ""),
+      h("span", {}, q.model?.kind === "anthropic" ? "Claude" : q.model?.free ? "Local model, free" : q.model?.label || ""),
       q.cost >= 0.001 || q.budget?.spend ? h("span", {}, `${money(q.cost || 0)}${q.budget?.spend ? ` of ${money(q.budget.spend)}` : ""}`) : null,
     ),
   );
@@ -2028,7 +2028,7 @@ function renderLog() {
             "button",
             { class: "logitem", style: botStyle(q.bot), onclick: () => go("quest", q.id) },
             h("div", { class: "head" }, h("b", {}, q.title), h("span", { class: `pill ${tone}` }, label)),
-            h("div", { class: "meta" }, [q.bot.name, shortWhen(q.updatedAt), q.chain && q.chain.tasks > 1 ? `${money(q.chain.cost)} for ${q.chain.tasks} tasks` : q.cost >= 0.005 ? money(q.cost) : "", detail].filter(Boolean).join(" · ")),
+            h("div", { class: "meta" }, [q.bot.name, shortWhen(q.updatedAt), q.chain && q.chain.tasks > 1 ? `${money(q.chain.cost)} for ${q.chain.tasks} tasks` : q.cost >= 0.005 ? money(q.cost) : "", detail].filter(Boolean).join(", ")),
           );
         })
       : h("p", { class: "note" }, "Finished tasks appear here, with what became of them."),
@@ -2099,7 +2099,7 @@ function updateCard(q, { compact = false } = {}) {
     h(
       "div",
       { class: "grow" },
-      h("div", { class: "uhead" }, h("b", {}, `${q.bot.name} ${headline}`), h("span", { class: "utime" }, `${shortWhen(q.updatedAt)} · ${money(q.chain?.cost ?? q.cost ?? 0)}`)),
+      h("div", { class: "uhead" }, h("b", {}, `${q.bot.name} ${headline}`), h("span", { class: "utime" }, `${shortWhen(q.updatedAt)}, ${money(q.chain?.cost ?? q.cost ?? 0)}`)),
       h("div", { class: "utitle" }, q.title),
       doing ? h("div", { class: "unow" }, h("i", { class: "dot", "aria-hidden": "true" }), doing) : null,
       parts ? h("div", { class: "uparts" }, parts) : null,
@@ -2124,7 +2124,7 @@ const defaultAgentName = (id) => `${FIRST_NAMES[nameHash(id, 2166136261) % FIRST
 const agentRole = (bot) => (bot ? activeOrg()?.members?.find((m) => m.bot === bot.id)?.title || bot.title || bot.name : "Your workspace");
 const agentName = (bot) => (bot ? state.mail?.names?.[bot.id] || agentRole(bot) : "Talqava");
 /** "Name, Title" when the owner named the agent; just the title otherwise. */
-const agentWho = (bot) => (bot && state.mail?.names?.[bot.id] ? `${agentName(bot)} · ${agentRole(bot)}` : agentName(bot));
+const agentWho = (bot) => (bot && state.mail?.names?.[bot.id] ? `${agentName(bot)}, ${agentRole(bot)}` : agentName(bot));
 
 /** Changes agents suggested to workspace pages, waiting for the owner. */
 async function loadPageSuggestions() {
@@ -2196,7 +2196,7 @@ function mailMessages() {
   for (const d of state.briefings?.digests ?? []) {
     const def = (state.briefings.briefings ?? []).find((b) => b.id === d.id);
     const bot = state.crew?.bots.find((b) => b.id === def?.sender?.bot) ?? null;
-    out.push({ id: `digest:${d.id}:${d.at.slice(0, 10)}`, kind: "digest", digest: d, briefing: def ?? null, bot, subject: `${d.name} · ${new Date(d.at).toLocaleDateString(undefined, { weekday: "long" })}`, snippet: d.text.split("\n")[0], at: d.at, activityAt: d.at, label: "done" });
+    out.push({ id: `digest:${d.id}:${d.at.slice(0, 10)}`, kind: "digest", digest: d, briefing: def ?? null, bot, subject: `${d.name}, ${new Date(d.at).toLocaleDateString(undefined, { weekday: "long" })}`, snippet: d.text.split("\n")[0], at: d.at, activityAt: d.at, label: "done" });
   }
   // A change an agent suggested to a workspace page waits in the inbox too.
   for (const sg of state.pageSuggestions ?? []) {
@@ -2369,7 +2369,7 @@ function renderInbox() {
           toast(approvalOf ? "Deleted, and the step was not allowed. The task is kept." : m.q ? "Deleted. The task is kept, and still shows under Tasks." : "Deleted from the Inbox.", { label: "Undo", run: () => mailMark([m.id], { deleted: false }) });
           if (approvalOf) await refresh();
         }, node);
-      const meta = [who(m), m.q && m.kind === "need" ? `for “${m.q.title}”` : ""].filter(Boolean).join(" · ");
+      const meta = [who(m), m.q && m.kind === "need" ? `for “${m.q.title}”` : ""].filter(Boolean).join(", ");
       let title = m.subject.replace(/^(Approval needed|Plan to approve|Needs your answer before starting|To review|Ready for your review|Did not pass its check|Could not finish|Stopped at its budget|Suggested change|Table change|Proposal|Reminder): /, "");
       let body;
       let reply = null;
@@ -2406,7 +2406,7 @@ function renderInbox() {
         ? shown.map(card)
         : [
             h("div", { class: "inboxcalm" }, h("span", { class: "inboxcalmmark", "aria-hidden": "true" }, "✓"), h("b", {}, "Nothing is waiting on you."), h("span", { class: "note" }, working.length ? `Your team is working on ${working.length === 1 ? "1 thing" : `${working.length} things`}. A number appears on Inbox when one needs your yes.` : "When an agent needs your yes, it shows here.")),
-            working.length ? h("div", { class: "inboxrows calmrows" }, working.map((m) => h("button", { class: "plain inboxrow", onclick: () => ((ui.mailTab = "updates"), (ui.mailOpen = m.id), renderInbox()) }, m.bot ? keycap(m.bot, 22, "working", m.bot.type) : null, h("span", { class: "grow" }, h("b", {}, m.subject), h("span", { class: "note small" }, `${who(m)} · working`))))) : null,
+            working.length ? h("div", { class: "inboxrows calmrows" }, working.map((m) => h("button", { class: "plain inboxrow", onclick: () => ((ui.mailTab = "updates"), (ui.mailOpen = m.id), renderInbox()) }, m.bot ? keycap(m.bot, 22, "working", m.bot.type) : null, h("span", { class: "grow" }, h("b", {}, m.subject), h("span", { class: "note small" }, `${who(m)}, working`))))) : null,
           ],
     );
     ui.mailNote = null;
@@ -2426,7 +2426,7 @@ function renderInbox() {
       "button",
       { class: `plain inboxrow ${isUnread(m) ? "unread" : ""} ${open?.id === m.id ? "open" : ""}`, style: m.bot ? botStyle(m.bot) : "", onclick: () => openMail(m) },
       m.bot ? keycap(m.bot, 22, m.label === "working" ? "working" : "", m.bot.type) : h("span", { class: "sysavatar", "aria-hidden": "true" }, "T"),
-      h("span", { class: "grow" }, h("b", {}, m.subject), h("span", { class: "note small" }, [who(m), waitsOnYou(m) ? "waiting on you" : m.label === "working" ? "working" : "", shortWhen(m.at)].filter(Boolean).join(" · "))),
+      h("span", { class: "grow" }, h("b", {}, m.subject), h("span", { class: "note small" }, [who(m), waitsOnYou(m) ? "waiting on you" : m.label === "working" ? "working" : "", shortWhen(m.at)].filter(Boolean).join(", "))),
     );
   const listKey = JSON.stringify([ui.mailNote, tab, words, open?.id, shown.map((m) => [m.id, m.subject, m.at, m.label, isUnread(m), agentName(m.bot)])]);
   if (listKey !== ui.mailListKey) {
@@ -2544,7 +2544,7 @@ function readMail(m) {
         : null,
     );
   showName();
-  const from = h("div", { class: "readfrom", style: m.bot ? botStyle(m.bot) : "" }, m.bot ? keycap(m.bot, 44, isLive(q ?? {}) ? "working" : "", m.bot.type) : h("span", { class: "sysavatar big", "aria-hidden": "true" }, "T"), h("div", { class: "grow" }, nameBox, h("div", { class: "note small" }, `${m.bot && state.mail?.names?.[m.bot.id] ? `${agentRole(m.bot)} · ` : ""}${m.bot ? `${departmentOf(m.bot.id)} · ` : ""}to me`)), h("span", { class: "mtime" }, new Date(m.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })));
+  const from = h("div", { class: "readfrom", style: m.bot ? botStyle(m.bot) : "" }, m.bot ? keycap(m.bot, 44, isLive(q ?? {}) ? "working" : "", m.bot.type) : h("span", { class: "sysavatar big", "aria-hidden": "true" }, "T"), h("div", { class: "grow" }, nameBox, h("div", { class: "note small" }, `${m.bot && state.mail?.names?.[m.bot.id] ? `${agentRole(m.bot)}, ` : ""}${m.bot ? `${departmentOf(m.bot.id)}, ` : ""}to me`)), h("span", { class: "mtime" }, new Date(m.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })));
 
   const body = h("div", { class: "readbody" });
   // `done`: a line to say once it worked (it was being passed and never shown).
@@ -2618,12 +2618,12 @@ function readMail(m) {
     return [tools, h("h2", { class: "readsubject" }, m.subject), from, body];
   }
   if (m.kind === "checkin") {
-    const row = (t) => h("li", {}, h("button", { class: "plain link", onclick: () => openTask(t.id) }, `#${t.number} ${t.title}`), h("span", { class: "note small" }, ` · ${t.owner}${t.why ? ` · ${t.why}` : ""}`));
+    const row = (t) => h("li", {}, h("button", { class: "plain link", onclick: () => openTask(t.id) }, `#${t.number} ${t.title}`), h("span", { class: "note small" }, `, ${t.owner}${t.why ? `, ${t.why}` : ""}`));
     const part = (label, list, empty) => [h("div", { class: "label" }, label), list.length ? h("ul", { class: "checkinlist" }, list.map(row)) : h("p", { class: "note small" }, empty)];
     fill(
       body,
       h("p", {}, "What each group moved since yesterday morning, what is stuck or waiting on you, and what is next. It is built from your tasks, so it costs nothing."),
-      (state.checkIn?.groups ?? []).map((g) => h("section", { class: "checkin" }, h("h3", {}, g.leadName ? `${g.leadName} · ${g.group}` : g.group), part("Moved", g.moved, "Nothing finished since yesterday."), part("Stuck or waiting on you", g.stuck, "Nothing is stuck."), part("Next", g.next, "Nothing is queued."))),
+      (state.checkIn?.groups ?? []).map((g) => h("section", { class: "checkin" }, h("h3", {}, g.leadName ? `${g.leadName}, ${g.group}` : g.group), part("Moved", g.moved, "Nothing finished since yesterday."), part("Stuck or waiting on you", g.stuck, "Nothing is stuck."), part("Next", g.next, "Nothing is queued."))),
       h("p", { class: "note small" }, "Switch the daily check-in off under Settings."),
     );
     return [tools, h("h2", { class: "readsubject" }, m.subject, h("span", { class: `mlabel ${m.label}` }, LABEL_WORDS[m.label])), from, body];
@@ -2826,7 +2826,7 @@ function orgAccessPanel(org) {
             "summary",
             {},
             bot ? keycap(bot, 32, "") : h("span", { class: "sysavatar", "aria-hidden": "true" }, "T"),
-            h("span", { class: "grow" }, h("b", {}, g.agent.title), g.agent.department ? h("span", { class: "note small" }, ` · ${g.agent.department}`) : null),
+            h("span", { class: "grow" }, h("b", {}, g.agent.title), g.agent.department ? h("span", { class: "note small" }, `, ${g.agent.department}`) : null),
             h("span", { class: `tag ${g.approvals === "ask" ? "ok" : "warnline"}` }, g.approvals === "ask" ? "Asks before changes" : "Runs without asking"),
           ),
           row("Can", list(g.powers.map((p) => p.words), "Only talk"), changing && g.approvals !== "ask" ? "warnline" : ""),
@@ -2834,11 +2834,11 @@ function orgAccessPanel(org) {
           g.requests.length ? row("Requests work from", list(g.requests, "")) : null,
           row("Takes decisions to", g.escalatesTo === "you" ? "You" : `The ${g.escalatesTo}`),
           row("Asks questions", g.asks ? "Anyone in the organization, up to 3 per task, never back up its own chain" : "Nobody"),
-          row("Library", `${g.library.documents} document${g.library.documents === 1 ? "" : "s"}${g.library.folders.length ? ` in ${list(g.library.folders.slice(0, 6), "")}${g.library.folders.length > 6 ? ` and ${g.library.folders.length - 6} more folders` : ""}` : ""}${g.library.hidden ? ` · ${g.library.hidden} hidden from it` : ""}`),
-          row("Workspace pages", `Reads ${g.workspace.read}${g.workspace.changeDirectly.length ? ` · changes directly: ${list(g.workspace.changeDirectly.slice(0, 5), "")}${g.workspace.changeDirectly.length > 5 ? "…" : ""}` : " · changes none directly, only suggests"}${g.workspace.hidden ? ` · ${g.workspace.hidden} hidden from it` : ""}`),
+          row("Library", `${g.library.documents} document${g.library.documents === 1 ? "" : "s"}${g.library.folders.length ? ` in ${list(g.library.folders.slice(0, 6), "")}${g.library.folders.length > 6 ? ` and ${g.library.folders.length - 6} more folders` : ""}` : ""}${g.library.hidden ? `, ${g.library.hidden} hidden from it` : ""}`),
+          row("Workspace pages", `Reads ${g.workspace.read}${g.workspace.changeDirectly.length ? `, changes directly: ${list(g.workspace.changeDirectly.slice(0, 5), "")}${g.workspace.changeDirectly.length > 5 ? "…" : ""}` : ", changes none directly, only suggests"}${g.workspace.hidden ? `, ${g.workspace.hidden} hidden from it` : ""}`),
           g.connectors.length ? row("Connected services", list(g.connectors, "")) : null,
           g.keys.length ? row("Keys it may use", g.keys.map((k) => `${k.name} (only sent to ${k.host})`).join(", ")) : null,
-          row("Limits", [g.budget.perTask != null ? `${money(g.budget.perTask)} a task` : null, g.budget.steps != null ? `${g.budget.steps} steps` : null, g.budget.monthly != null ? `${money(g.budget.monthly)} a month` : "no monthly limit", "30 minutes a run"].filter(Boolean).join(" · ")),
+          row("Limits", [g.budget.perTask != null ? `${money(g.budget.perTask)} a task` : null, g.budget.steps != null ? `${g.budget.steps} steps` : null, g.budget.monthly != null ? `${money(g.budget.monthly)} a month` : "no monthly limit", "30 minutes a run"].filter(Boolean).join(", ")),
           general
             ? h(
                 "label",
@@ -3031,7 +3031,7 @@ function renderOrg() {
         "span",
         { class: "posmain" },
         h("b", {}, m.title, leads ? h("span", { class: "leadtag" }, "Lead") : null),
-        h("span", { class: "possub" }, [bot.name !== m.title ? bot.name : null, showGroup && m.department ? m.department : null, outsideBoss || (showGroup && m.manager) ? `reports to ${nameOf(m.manager)}` : !m.manager && depth === 0 ? "reports to you" : null, m.also ? `also works with ${nameOf(m.also)}` : null].filter(Boolean).join(" · ")),
+        h("span", { class: "possub" }, [bot.name !== m.title ? bot.name : null, showGroup && m.department ? m.department : null, outsideBoss || (showGroup && m.manager) ? `reports to ${nameOf(m.manager)}` : !m.manager && depth === 0 ? "reports to you" : null, m.also ? `also works with ${nameOf(m.also)}` : null].filter(Boolean).join(", ")),
       ),
       q ? h("span", { class: "pill loud" }, q.status === "waiting" ? "Needs you" : "Working") : bot.month?.state === "stopped" ? h("span", { class: "pill loud" }, "At budget") : null,
     );
@@ -3061,7 +3061,7 @@ function renderOrg() {
       h(
         "header",
         { role: "button", tabindex: "0", title: "Click to edit the group", "aria-label": `The ${g.name} group, ${inIt.length} position${inIt.length === 1 ? "" : "s"}. Press Enter to change it.`, "aria-expanded": String(o.sel?.kind === "group" && o.sel.id === g.id), onclick: () => select({ kind: "group", id: g.id }), onkeydown: press(() => select({ kind: "group", id: g.id }, { byKey: true })) },
-        h("div", { class: "grow" }, h("h2", {}, g.name), h("div", { class: "note small" }, [`${inIt.length} position${inIt.length === 1 ? "" : "s"}`, g.lead ? `led by ${nameOf(g.lead)}` : "no lead yet", g.budget != null ? `${money(spend)} of ${money(g.budget)} this month${st === "stopped" ? ", used up" : ""}` : spend >= 0.01 ? `${money(spend)} this month` : null].filter(Boolean).join(" · ")), g.goal ? h("div", { class: "groupgoal" }, g.goal) : null),
+        h("div", { class: "grow" }, h("h2", {}, g.name), h("div", { class: "note small" }, [`${inIt.length} position${inIt.length === 1 ? "" : "s"}`, g.lead ? `led by ${nameOf(g.lead)}` : "no lead yet", g.budget != null ? `${money(spend)} of ${money(g.budget)} this month${st === "stopped" ? ", used up" : ""}` : spend >= 0.01 ? `${money(spend)} this month` : null].filter(Boolean).join(", ")), g.goal ? h("div", { class: "groupgoal" }, g.goal) : null),
         inIt.length ? h("button", { class: "plain small", title: "Its lead shares the work out and brings back one result", onclick: (e) => (e.stopPropagation(), (state.selectedTeam = g.lead ?? inIt[0].bot), go("home")) }, "Give a task") : null,
       ),
       h("div", { class: "groupbody" }, inIt.length ? groupTree(g) : h("p", { class: "note small dropnote" }, "Drag positions here.")),
@@ -3099,7 +3099,7 @@ function renderOrg() {
           return h(
             "div",
             { class: "posrow" },
-            h("button", { class: "plain poslink", onclick: () => select({ kind: "position", id: m.bot }) }, keycap(bot, 22, "", bot.type), h("span", {}, h("b", {}, m.title), bot.name !== m.title ? h("span", { class: "note small" }, ` · ${bot.name}`) : null)),
+            h("button", { class: "plain poslink", onclick: () => select({ kind: "position", id: m.bot }) }, keycap(bot, 22, "", bot.type), h("span", {}, h("b", {}, m.title), bot.name !== m.title ? h("span", { class: "note small" }, `, ${bot.name}`) : null)),
             h("select", { "aria-label": `${m.title}'s group`, onchange: (e) => set(m.bot, { department: e.target.value }, `${m.title} joins ${e.target.value}`) }, groups.map((g) => h("option", { value: g.name, selected: g.name === m.department }, g.name))),
             h("select", { "aria-label": `Who ${m.title} reports to`, onchange: (e) => set(m.bot, { manager: e.target.value || null }, `${m.title} reports to ${nameOf(e.target.value || null)}`) }, h("option", { value: "", selected: !m.manager }, "You"), members.filter((x) => !above.has(x.bot)).map((x) => h("option", { value: x.bot, selected: x.bot === m.manager }, x.title))),
             h("select", { "aria-label": `Who ${m.title} also works with`, onchange: (e) => set(m.bot, { also: e.target.value || null }, e.target.value ? `${m.title} also works with ${nameOf(e.target.value)}` : `${m.title} has no dotted line`) }, h("option", { value: "", selected: !m.also }, "Nobody"), members.filter((x) => x.bot !== m.bot && x.bot !== m.manager).map((x) => h("option", { value: x.bot, selected: x.bot === m.also }, x.title))),
@@ -3123,7 +3123,7 @@ function renderOrg() {
         const mine = all.filter((j) => j.owner === m.bot);
         if (!routinesBox.isConnected) return;
         routinesBox.append(
-          ...(mine.length ? mine.map((j) => h("p", {}, h("b", {}, j.name), ` · ${j.plain}${j.enabled ? "" : " · paused"}`)) : [h("p", { class: "note small" }, "No repeating work yet.")]),
+          ...(mine.length ? mine.map((j) => h("p", {}, h("b", {}, j.name), `, ${j.plain}${j.enabled ? "" : ", paused"}`)) : [h("p", { class: "note small" }, "No repeating work yet.")]),
           h("div", { class: "row" }, h("button", { class: "plain small", onclick: () => ((ui.routineFor = m.bot), go("jobs")) }, "+ Automation"), mine.length ? h("button", { class: "plain small", onclick: () => go("jobs") }, "See all automations") : null),
         );
       })
@@ -3144,7 +3144,7 @@ function renderOrg() {
       { "aria-label": "Put another agent in this position" },
       h("option", { value: "" }, "Put another agent in this position…"),
       outside.length ? h("optgroup", { label: "Your agents not on the chart" }, outside.map((b) => h("option", { value: `own:${b.id}` }, b.name))) : null,
-      marketBots.length ? h("optgroup", { label: "From the marketplace" }, marketBots.map((b) => h("option", { value: `market:${b.id}` }, `${b.name} · ${b.listing.category}`))) : null,
+      marketBots.length ? h("optgroup", { label: "From the marketplace" }, marketBots.map((b) => h("option", { value: `market:${b.id}` }, `${b.name}, ${b.listing.category}`))) : null,
     );
     swap.addEventListener("change", () => {
       const [kind, id] = swap.value.split(":");
@@ -3325,7 +3325,7 @@ function renderOrg() {
                           "div",
                           { class: "suggestcard", style: bot ? botStyle(bot) : "" },
                           bot ? keycap(bot, 30, "", bot.type) : null,
-                          h("span", { class: "posmain" }, h("b", {}, p.title), h("span", { class: "possub" }, [p.group, p.reportsTo ? `reports to ${sg.positions.find((x) => x.bot === p.reportsTo)?.title ?? nameOf(p.reportsTo)}` : "reports to you"].join(" · ")), h("span", { class: "suggestwhy" }, p.why)),
+                          h("span", { class: "posmain" }, h("b", {}, p.title), h("span", { class: "possub" }, [p.group, p.reportsTo ? `reports to ${sg.positions.find((x) => x.bot === p.reportsTo)?.title ?? nameOf(p.reportsTo)}` : "reports to you"].join(", ")), h("span", { class: "suggestwhy" }, p.why)),
                           h("div", { class: "suggestacts" }, h("button", { class: "primary small", onclick: () => accept(p) }, "Accept"), h("button", { class: "plain small", onclick: () => skip(p) }, "Skip")),
                         );
                       }),
@@ -3365,7 +3365,7 @@ function renderOrg() {
                 "div",
                 { class: "suggestcard", style: bot ? botStyle(bot) : "" },
                 bot ? keycap(bot, 30, "", bot.type) : null,
-                h("span", { class: "posmain" }, h("b", {}, p.title), h("span", { class: "possub" }, `${p.group} · reports to ${p.reportsTo ? nameOf(p.reportsTo) : "you"} · proposed by ${nameOf(p.by)}`), h("span", { class: "suggestwhy" }, p.why)),
+                h("span", { class: "posmain" }, h("b", {}, p.title), h("span", { class: "possub" }, `${p.group}, reports to ${p.reportsTo ? nameOf(p.reportsTo) : "you"}, proposed by ${nameOf(p.by)}`), h("span", { class: "suggestwhy" }, p.why)),
                 h("div", { class: "suggestacts" }, h("button", { class: "primary small", onclick: () => answerProposal(org, p, "approve", box).then(renderOrg) }, "Approve"), h("button", { class: "plain small", onclick: () => answerProposal(org, p, "decline", box).then(renderOrg) }, "Decline")),
               );
               return box;
@@ -3523,7 +3523,7 @@ function orgMemoryPanel(org, groups) {
   const draw = async () => {
     const entries = await api("GET", `orgs/${org.id}/memory`).catch(() => []);
     const byId = new Map<any, any>((state.crew?.bots ?? []).map((b) => [b.id, b]));
-    const shelf = (e) => (e.shelf === "org" ? "Whole organization" : e.shelf === "dept" ? `${e.key} group` : `${byId.get(e.key)?.name ?? e.key}${e.kind === "log" ? " · past work" : " · notes"}`);
+    const shelf = (e) => (e.shelf === "org" ? "Whole organization" : e.shelf === "dept" ? `${e.key} group` : `${byId.get(e.key)?.name ?? e.key}${e.kind === "log" ? ", past work" : ", notes"}`);
     const text = h("textarea", { rows: 2, maxlength: 800, placeholder: "Something every agent should know. For example: our fiscal year starts in April." });
     const where = h("select", { "aria-label": "Who should know this" }, h("option", { value: "org:" }, "Whole organization"), groups.map((g) => h("option", { value: `dept:${g.name}` }, `${g.name} group`)));
     const grouped = new Map<any, any>();
@@ -3533,7 +3533,7 @@ function orgMemoryPanel(org, groups) {
       h("p", { class: "note" }, "What the organization remembers across every task. Each agent sees the organization's notes, its group's, and its own. Only what bears on the task in hand is sent to the model."),
       h("form", { class: "card form", onsubmit: (e) => (e.preventDefault(), attempt(async () => (await api("POST", `orgs/${org.id}/memory`, { text: text.value, shelf: where.value.startsWith("dept:") ? "dept" : "org", key: where.value.slice(where.value.indexOf(":") + 1) }), draw()), box)) }, text, h("div", { class: "row" }, where, h("button", { class: "primary" }, "Remember this"))),
       entries.length
-        ? [...grouped.keys()].sort((a, b) => Number(b === "Whole organization") - Number(a === "Whole organization") || a.localeCompare(b)).map((name) => h("div", { class: "memgroup" }, h("h2", { class: "label" }, `${name} · ${grouped.get(name).length}`), grouped.get(name).slice().reverse().map((e) => h("div", { class: "card memrow" }, h("div", { class: "grow mtext" }, e.text), h("span", { class: "mono small muted" }, e.kind === "log" ? "Recorded automatically" : `Saved by ${e.by}`), h("button", { class: "plain danger small", onclick: () => confirm("Forget this?") && attempt(async () => (await api("DELETE", `orgs/${org.id}/memory/${e.id}`), draw()), box) }, "Forget")))))
+        ? [...grouped.keys()].sort((a, b) => Number(b === "Whole organization") - Number(a === "Whole organization") || a.localeCompare(b)).map((name) => h("div", { class: "memgroup" }, h("h2", { class: "label" }, `${name} (${grouped.get(name).length})`), grouped.get(name).slice().reverse().map((e) => h("div", { class: "card memrow" }, h("div", { class: "grow mtext" }, e.text), h("span", { class: "mono small muted" }, e.kind === "log" ? "Recorded automatically" : `Saved by ${e.by}`), h("button", { class: "plain danger small", onclick: () => confirm("Forget this?") && attempt(async () => (await api("DELETE", `orgs/${org.id}/memory/${e.id}`), draw()), box) }, "Forget")))))
         : h("div", { class: "card" }, h("b", {}, "Nothing remembered yet."), h("p", { class: "note" }, "Agents save decisions and facts as they work, and each finished task is recorded here.")),
     );
   };
@@ -3642,7 +3642,7 @@ async function speechReady() {
   let info = await api("GET", "speech");
   if (info.state === "ready") return true;
   if (info.state === "unavailable") return (toast("This copy of Talqava cannot write out speech yet: it was built without the speech program."), false);
-  const pick = h("select", { id: "speech-model", "aria-label": "Speech model" }, info.models.map((m) => h("option", { value: m.id, selected: m.id === info.model }, `${m.name} · ${m.mb} MB`)));
+  const pick = h("select", { id: "speech-model", "aria-label": "Speech model" }, info.models.map((m) => h("option", { value: m.id, selected: m.id === info.model }, `${m.name}, ${m.mb} MB`)));
   const about = h("span", { class: "note small" });
   const say = () => (about.textContent = info.models.find((m) => m.id === pick.value)?.about ?? "");
   pick.addEventListener("change", say);
@@ -3815,7 +3815,7 @@ async function libraryView() {
       const res = await fetch(`/api/library/upload?name=${encodeURIComponent(rel)}&folder=${encodeURIComponent(into)}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file }).catch(() => null);
       if (!res?.ok) failed.push(`${rel}: ${(await res?.json().catch(() => ({})))?.error ?? "could not be added"}`);
     }
-    ui.libraryNote = failed.length ? `Not added: ${failed.join(" · ")}` : `Uploaded ${list.length} file${list.length === 1 ? "" : "s"}.`;
+    ui.libraryNote = failed.length ? `Not added: ${failed.join(", ")}` : `Uploaded ${list.length} file${list.length === 1 ? "" : "s"}.`;
     again();
   };
   const filePick = h("input", { type: "file", multiple: true, hidden: true });
@@ -3906,7 +3906,7 @@ async function libraryView() {
   const accessChip = (item, target) =>
     h(
       "button",
-      { class: `accesschip ${item.access.private ? "private" : item.access.everyone ? "all" : "some"}`, title: `${item.access.private ? "Locked from AI" : "Who can use this"}${item.accessSet ? "" : item.accessFrom !== null && item.accessFrom !== undefined ? ` · follows the folder “${item.accessFrom ? libBase(item.accessFrom) : "Library"}”` : ""}. Click to change.`, onclick: (e) => (e.stopPropagation(), setAccess([target])) },
+      { class: `accesschip ${item.access.private ? "private" : item.access.everyone ? "all" : "some"}`, title: `${item.access.private ? "Locked from AI" : "Who can use this"}${item.accessSet ? "" : item.accessFrom !== null && item.accessFrom !== undefined ? `, follows the folder “${item.accessFrom ? libBase(item.accessFrom) : "Library"}”` : ""}. Click to change.`, onclick: (e) => (e.stopPropagation(), setAccess([target])) },
       libIcon(item.access.private ? "lock" : "ai"),
       accessLabel(item, bots),
     );
@@ -3947,7 +3947,7 @@ async function libraryView() {
       { class: `frow folder ${ui.libSel.has(keyOf("folder", f.path)) ? "sel" : ""}`, role: "row", tabindex: "0", onclick: () => ((ui.libPath = f.path), (ui.libFind = ""), ui.libSel.clear(), again()), onkeydown: (e) => e.key === "Enter" && e.target === row && ((ui.libPath = f.path), again()) },
       checkbox(target),
       libIcon("folder", "ficon"),
-      nameCell(target, f.name, `${f.files} file${f.files === 1 ? "" : "s"}${f.folders ? `, ${f.folders} folder${f.folders === 1 ? "" : "s"}` : ""}${find && libParent(f.path) ? ` · in ${libParent(f.path)}` : ""}`),
+      nameCell(target, f.name, `${f.files} file${f.files === 1 ? "" : "s"}${f.folders ? `, ${f.folders} folder${f.folders === 1 ? "" : "s"}` : ""}${find && libParent(f.path) ? `, in ${libParent(f.path)}` : ""}`),
       accessChip(f, target),
       h("span", { class: "fsize" }, "—"),
       h("span", { class: "fdate" }, ""),
@@ -4028,7 +4028,7 @@ async function libraryView() {
       h("div", {}, h("h1", {}, "Deleted"), h("p", { class: "lead" }, "Files and folders you deleted stay here for 30 days, then go for good. Agents cannot use anything in here.")),
       ui.libraryNote ? h("div", { class: "banner" }, ui.libraryNote) : null,
       lib.deleted.length
-        ? h("div", { class: "flist" }, lib.deleted.map((t) => h("div", { class: "frow" }, h("span", {}), t.kind === "folder" ? libIcon("folder", "ficon") : h("span", { class: "fkind" }, (t.name.split(".").pop() || "file").slice(0, 4).toUpperCase()), h("span", { class: "fname" }, h("b", {}, t.name), h("span", { class: "fsub" }, `Was in ${libParent(t.from) || "Library"} · deleted ${shortWhen(t.at)}`)), h("span", {}), h("span", { class: "fsize" }, sizeWords(t.size)), h("span", {}), h("span", { class: "rowacts show" }, h("button", { class: "small", onclick: () => act(() => api("POST", "library/restore", { id: t.id }), `Put “${t.name}” back.`) }, "Restore"), h("button", { class: "plain small danger", onclick: () => confirm(`Delete “${t.name}” for good?\n\nThis cannot be undone.`) && act(() => api("POST", "library/purge", { id: t.id }), `Deleted “${t.name}” for good.`) }, "Delete forever")))))
+        ? h("div", { class: "flist" }, lib.deleted.map((t) => h("div", { class: "frow" }, h("span", {}), t.kind === "folder" ? libIcon("folder", "ficon") : h("span", { class: "fkind" }, (t.name.split(".").pop() || "file").slice(0, 4).toUpperCase()), h("span", { class: "fname" }, h("b", {}, t.name), h("span", { class: "fsub" }, `Was in ${libParent(t.from) || "Library"}, deleted ${shortWhen(t.at)}`)), h("span", {}), h("span", { class: "fsize" }, sizeWords(t.size)), h("span", {}), h("span", { class: "rowacts show" }, h("button", { class: "small", onclick: () => act(() => api("POST", "library/restore", { id: t.id }), `Put “${t.name}” back.`) }, "Restore"), h("button", { class: "plain small danger", onclick: () => confirm(`Delete “${t.name}” for good?\n\nThis cannot be undone.`) && act(() => api("POST", "library/purge", { id: t.id }), `Deleted “${t.name}” for good.`) }, "Delete forever")))))
         : h("div", { class: "card quiet" }, h("b", {}, "Nothing deleted."), h("span", { class: "note" }, " Anything you delete from the library waits here for 30 days.")),
     );
     ui.libraryNote = null;
@@ -4084,7 +4084,7 @@ async function libraryView() {
     if (!query.value.trim()) return fill(results);
     try {
       const { hits } = await api("POST", "library/search", { query: query.value, as: as.value });
-      fill(results, hits.length ? hits.map((x) => h("div", { class: "hit" }, h("div", { class: "label" }, `${x.path} · part ${x.part}`), h("p", {}, x.text.slice(0, 420)))) : h("p", { class: "note" }, as.value ? "Nothing this agent may use matches that." : "Nothing in the library matches that."));
+      fill(results, hits.length ? hits.map((x) => h("div", { class: "hit" }, h("div", { class: "label" }, `${x.path}, part ${x.part}`), h("p", {}, x.text.slice(0, 420)))) : h("p", { class: "note" }, as.value ? "Nothing this agent may use matches that." : "Nothing in the library matches that."));
     } catch (err) {
       fill(results, h("div", { class: "banner error" }, err.message));
     }
@@ -4109,11 +4109,11 @@ async function libraryView() {
     h(
       "div",
       { class: "fstatus" },
-      cur && here ? [h("span", { class: "note small" }, "This folder:"), accessChip(here, { kind: "folder", path: cur })] : h("span", { class: "note small" }, `${lib.stats.documents} file${lib.stats.documents === 1 ? "" : "s"}${lib.stats.private ? ` · ${lib.stats.private} private` : ""}`),
+      cur && here ? [h("span", { class: "note small" }, "This folder:"), accessChip(here, { kind: "folder", path: cur })] : h("span", { class: "note small" }, `${lib.stats.documents} file${lib.stats.documents === 1 ? "" : "s"}${lib.stats.private ? `, ${lib.stats.private} private` : ""}`),
       status,
       h("span", { class: "grow" }),
       h("button", { class: "plain small", onclick: () => attempt(() => api("POST", "library/open", { path: cur }), col) }, "Show in Finder"),
-      h("button", { class: "plain small", onclick: () => ((ui.libView = "deleted"), again()) }, `Deleted${lib.deleted.length ? ` · ${lib.deleted.length}` : ""}`),
+      h("button", { class: "plain small", onclick: () => ((ui.libView = "deleted"), again()) }, `Deleted${lib.deleted.length ? ` (${lib.deleted.length})` : ""}`),
     ),
     ui.libraryNote ? h("div", { class: "banner" }, ui.libraryNote) : null,
     sel.length
@@ -4200,7 +4200,7 @@ async function auditView() {
         "div",
         { class: "auditmore" },
         e.detail ? h("pre", {}, e.detail) : null,
-        h("div", { class: "row wrap" }, h("span", { class: "note small" }, `${new Date(e.at).toLocaleString()} · ${e.ok === false ? "did not work" : "worked"}${e.cost ? ` · cost ${money(e.cost)}` : ""}`), e.task && (state.quests ?? []).some((q) => q.id === e.task) ? h("button", { class: "plain small", onclick: () => go("quest", e.task) }, "Open the task") : e.task ? h("button", { class: "plain small", onclick: () => go("chat", e.task) }, "Open the chat") : null),
+        h("div", { class: "row wrap" }, h("span", { class: "note small" }, `${new Date(e.at).toLocaleString()}, ${e.ok === false ? "did not work" : "worked"}${e.cost ? `, cost ${money(e.cost)}` : ""}`), e.task && (state.quests ?? []).some((q) => q.id === e.task) ? h("button", { class: "plain small", onclick: () => go("quest", e.task) }, "Open the task") : e.task ? h("button", { class: "plain small", onclick: () => go("chat", e.task) }, "Open the chat") : null),
       ),
     );
     return open;
@@ -4273,7 +4273,7 @@ function aiModelsPage(col, again) {
         h(
           "div",
           { class: "row" },
-          h("div", { class: "grow" }, h("strong", {}, p.name), ` (${p.id}) ${p.baseUrl}`, h("div", { class: "note" }, `${p.hasKey ? "Key saved" : "No key"} · ${p.prices ? `$${p.prices.input} in / $${p.prices.output} out per million tokens` : "prices unknown"} · context ${(p.contextTokens ?? 32000).toLocaleString()} tokens`)),
+          h("div", { class: "grow" }, h("strong", {}, p.name), ` (${p.id}) ${p.baseUrl}`, h("div", { class: "note" }, `${p.hasKey ? "Key saved" : "No key"}, ${p.prices ? `$${p.prices.input} in / $${p.prices.output} out per million tokens` : "prices unknown"}, context ${(p.contextTokens ?? 32000).toLocaleString()} tokens`)),
           h("button", { class: "plain danger", onclick: () => save({ provider: { id: p.id, remove: true } }) }, "Remove"),
         ),
       ),
@@ -4578,7 +4578,7 @@ async function wordpressPage(col, again) {
     return h(
       "div",
       { class: "card form" },
-      h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, site.name), h("div", { class: "note small" }, `${site.url.replace(/^https?:\/\//, "")} · signed in as ${site.user}${site.via === "xmlrpc" ? " · connected through WordPress's older entrance, because the web host drops the usual sign-in" : ""}`)), h("span", { class: "chip on" }, "Connected")),
+      h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, site.name), h("div", { class: "note small" }, `${site.url.replace(/^https?:\/\//, "")}, signed in as ${site.user}${site.via === "xmlrpc" ? ", connected through WordPress's older entrance, because the web host drops the usual sign-in" : ""}`)), h("span", { class: "chip on" }, "Connected")),
       h("label", {}, "What agents may do on this site", rule),
       h("p", { class: "note small" }, "With drafts only, nothing an agent writes is public until you publish it in WordPress. Agents never delete posts or pages, and WordPress keeps earlier versions under Revisions."),
       h("div", { class: "label" }, "Recent posts"),
@@ -4729,7 +4729,7 @@ async function integrationsView() {
     }
     none.hidden = any;
     const rest = all.filter((i) => i.state !== "coming" && !inView(i)).length;
-    fill(moreBox, rest && !q && cat === "All" && show === "all" ? h("button", { class: "plain link small", onclick: () => ((ui.integrationMore = !ui.integrationMore), apply()) }, ui.integrationMore ? "Show only the main services" : `More services · ${rest}`) : null);
+    fill(moreBox, rest && !q && cat === "All" && show === "all" ? h("button", { class: "plain link small", onclick: () => ((ui.integrationMore = !ui.integrationMore), apply()) }, ui.integrationMore ? "Show only the main services" : `More services, ${rest}`) : null);
     fill(showPills, SHOW.map(([id, words]) => h("button", { class: `mpill ${id === show ? "on" : ""}`, "aria-pressed": String(id === show), onclick: () => ((ui.integrationShow = id), apply()) }, words)));
     fill(catPick, ["All", ...sections.map((x) => x.c)].map((c) => h("option", { value: c, selected: c === cat }, c === "All" ? "Every kind" : c)));
   };
@@ -4824,7 +4824,7 @@ function openrouterIntegrationPage(or, act, col, again) {
 
   // ---- connected: the account and choosing a model ----
   const a = or.account;
-  const accountLine = !a ? "Connected." : !a.keyWorks ? "The saved key no longer works. Connect again below." : [a.usage !== undefined ? `${money(a.usage)} used so far` : null, a.limit ? `limit ${money(a.limit)}${a.remaining !== null && a.remaining !== undefined ? `, ${money(a.remaining)} left` : ""}` : "no limit set on this key", a.freeTier ? "free tier: add credit on openrouter.ai to use paid models" : null].filter(Boolean).join(" · ");
+  const accountLine = !a ? "Connected." : !a.keyWorks ? "The saved key no longer works. Connect again below." : [a.usage !== undefined ? `${money(a.usage)} used so far` : null, a.limit ? `limit ${money(a.limit)}${a.remaining !== null && a.remaining !== undefined ? `, ${money(a.remaining)} left` : ""}` : "no limit set on this key", a.freeTier ? "free tier: add credit on openrouter.ai to use paid models" : null].filter(Boolean).join(", ");
   const current = or.models.find((m) => m.id === or.using);
 
   ui.orSort ??= "suggested";
@@ -4847,7 +4847,7 @@ function openrouterIntegrationPage(or, act, col, again) {
         "div",
         { class: "orprice" },
         h("b", {}, m.free ? "Free" : `about ${money(taskCost(m.prices))} a task`),
-        h("span", {}, m.free ? "limited daily use" : `${perMillion(m.prices.input)} in · ${perMillion(m.prices.output)} out per million tokens`),
+        h("span", {}, m.free ? "limited daily use" : `${perMillion(m.prices.input)} in, ${perMillion(m.prices.output)} out per million tokens`),
         h("span", {}, `holds about ${Math.round((m.contextTokens * 0.75) / 1000).toLocaleString()}k words`),
       ),
       m.id === or.using ? h("button", { disabled: true }, "In use") : h("button", { onclick: () => act(() => api("POST", "integrations/openrouter/use", { model: m.id })) }, "Use for my team"),
@@ -4963,7 +4963,7 @@ function mcpIntegrationPage(mcp, act, col, again) {
     h(
       "section",
       { class: "isec" },
-      h("h2", {}, `Give your agents tools from other services${mcp.connectors.length ? ` · ${mcp.connectors.length}` : ""}`),
+      h("h2", {}, `Give your agents tools from other services${mcp.connectors.length ? ` (${mcp.connectors.length})` : ""}`),
       h("p", { class: "note", style: "margin: 0" }, "A connector lets your agents use another service, such as your documents, calendar or CRM. Their tools ask you before changing anything, and what they return is treated as outside information."),
       mcp.connectors.map((c) => h("div", { class: "card" }, h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, c.name), h("div", { class: "mono small muted" }, c.where)), h("button", { class: "danger", onclick: () => confirm(`Remove the ${c.name} connector? Your agents can no longer use its tools.`) && act(() => api("PUT", "settings", { mcpServer: { name: c.name, remove: true } })) }, "Remove")))),
       h("form", { class: "card form", onsubmit: (e) => (e.preventDefault(), act(() => api("PUT", "settings", { mcpServer: { name: name.value.trim(), url: address.value.trim(), token: token.value } }))) }, h("b", {}, "Add a connector"), h("p", { class: "note small" }, "The service gives you its MCP address, and a token if it needs one."), name, address, token, h("div", {}, h("button", { class: "primary" }, "Add connector"))),
@@ -5013,7 +5013,7 @@ function gitIntegrationPage(git, act, col, again) {
               if (r.connected) return h("div", { class: "pickrow" }, h("span", { class: "flowmain" }, h("b", {}, r.name), h("span", { class: "flowsub" }, r.description || "Already connected")), h("span", { class: "chip on" }, "Connected"));
               const box = h("input", { type: "checkbox", checked: ui.gitPick.has(r.url), "aria-label": `Select ${r.name}` });
               box.addEventListener("change", () => ((box.checked ? ui.gitPick.add(r.url) : ui.gitPick.delete(r.url)), count()));
-              return h("label", { class: "pickrow pickable" }, box, h("span", { class: "flowmain" }, h("b", {}, r.name, r.private ? h("span", { class: "chip", style: "margin-left: 8px" }, "Private") : null), h("span", { class: "flowsub" }, `${r.description ? `${r.description} · ` : ""}last changed ${shortWhen(r.pushedAt)}`)));
+              return h("label", { class: "pickrow pickable" }, box, h("span", { class: "flowmain" }, h("b", {}, r.name, r.private ? h("span", { class: "chip", style: "margin-left: 8px" }, "Private") : null), h("span", { class: "flowsub" }, `${r.description ? `${r.description}, ` : ""}last changed ${shortWhen(r.pushedAt)}`)));
             })
           : h("p", { class: "note" }, "No repository matches."),
       );
@@ -5034,13 +5034,13 @@ function gitIntegrationPage(git, act, col, again) {
     });
     draw();
     count();
-    return [h("div", { class: "row", style: "margin-top: 6px" }, h("div", { class: "label grow", style: "margin: 0" }, `Repositories of ${found.login} · ${found.remote.length}`), filter), h("p", { class: "note small", style: "margin: 0" }, `Tick the ones you want. Each is copied into ${git.cloneFolder} and connected; nothing on GitHub changes.`), found.remote.length ? rows : h("p", { class: "note" }, "This account has no repositories that this sign-in can see."), found.remote.length ? h("div", {}, go) : null];
+    return [h("div", { class: "row", style: "margin-top: 6px" }, h("div", { class: "label grow", style: "margin: 0" }, `Repositories of ${found.login} (${found.remote.length})`), filter), h("p", { class: "note small", style: "margin: 0" }, `Tick the ones you want. Each is copied into ${git.cloneFolder} and connected; nothing on GitHub changes.`), found.remote.length ? rows : h("p", { class: "note" }, "This account has no repositories that this sign-in can see."), found.remote.length ? h("div", {}, go) : null];
   };
   // What a search of this computer found, for the "On this computer" part of the page.
   const foundHere = auto?.local
     ? auto.local.length
       ? [
-          h("div", { class: "row" }, h("div", { class: "label grow", style: "margin: 6px 0 0" }, `Found on this computer · ${auto.local.length}`), auto.local.length > 1 ? h("button", { class: "plain link", onclick: () => act(async () => { for (const r of auto.local) await api("PUT", "settings", { project: { path: r.path } }); ui.gitAuto = await api("POST", "integrations/git/auto", { scan: true }); }) }, "Connect all") : null),
+          h("div", { class: "row" }, h("div", { class: "label grow", style: "margin: 6px 0 0" }, `Found on this computer (${auto.local.length})`), auto.local.length > 1 ? h("button", { class: "plain link", onclick: () => act(async () => { for (const r of auto.local) await api("PUT", "settings", { project: { path: r.path } }); ui.gitAuto = await api("POST", "integrations/git/auto", { scan: true }); }) }, "Connect all") : null),
           h("div", { class: "pickrows" }, auto.local.map((r) => h("div", { class: "pickrow" }, h("span", { class: "flowmain" }, h("b", {}, r.name), h("span", { class: "flowsub" }, r.path)), h("button", { class: "primary", onclick: () => connectLocal(r) }, "Connect")))),
         ]
       : h("p", { class: "note" }, auto.error ?? "No repositories were found in the usual folders. Connect one by its folder below.")
@@ -5080,10 +5080,10 @@ function gitIntegrationPage(git, act, col, again) {
             "div",
             { class: "ifacts" },
             h("div", {}, h("span", { class: "label" }, "Your branch"), h("span", {}, r.branch)),
-            h("div", {}, h("span", { class: "label" }, "Last commit"), h("span", { title: r.lastCommit ? `${r.lastCommit.author}` : "" }, r.lastCommit ? `${r.lastCommit.subject.slice(0, 70)} · ${shortWhen(r.lastCommit.when)}` : "No commits yet")),
+            h("div", {}, h("span", { class: "label" }, "Last commit"), h("span", { title: r.lastCommit ? `${r.lastCommit.author}` : "" }, r.lastCommit ? `${r.lastCommit.subject.slice(0, 70)}, ${shortWhen(r.lastCommit.when)}` : "No commits yet")),
             h("div", {}, h("span", { class: "label" }, "Your unsaved changes"), h("span", { class: r.uncommitted ? "warn" : "" }, r.uncommitted ? `${r.uncommitted} file${r.uncommitted === 1 ? "" : "s"} not committed` : "None")),
-            h("div", {}, h("span", { class: "label" }, "Hosted at"), h("span", {}, r.github ? `GitHub · ${r.github}` : r.remote || "This computer only")),
-            h("div", {}, h("span", { class: "label" }, "Agent work"), h("span", {}, `${r.activeTasks} task${r.activeTasks === 1 ? "" : "s"} under way · ${r.taskBranches} task branch${r.taskBranches === 1 ? "" : "es"}`)),
+            h("div", {}, h("span", { class: "label" }, "Hosted at"), h("span", {}, r.github ? `GitHub, ${r.github}` : r.remote || "This computer only")),
+            h("div", {}, h("span", { class: "label" }, "Agent work"), h("span", {}, `${r.activeTasks} task${r.activeTasks === 1 ? "" : "s"} under way, ${r.taskBranches} task branch${r.taskBranches === 1 ? "" : "es"}`)),
           )
         : h("p", { class: "note" }, "This folder is no longer a git repository, or has been moved. Disconnect it, or put it back."),
       r.found && !r.lastCommit ? h("p", { class: "note small" }, "A repository needs at least one commit before an agent can work on it.") : null,
@@ -5256,7 +5256,7 @@ function gitIntegrationPage(git, act, col, again) {
       step(hasRepo, "3. Give an agent a task on it", h("p", { class: "note" }, "Choose the repository at the top of the Agents page and assign a task. You review every change before it is kept.")),
     ),
     githubSection(),
-    h("section", { class: "isec" }, h("h2", {}, `Connected repositories${git.repos.length ? ` · ${git.repos.length}` : ""}`), git.repos.length ? git.repos.map(repoCard) : h("p", { class: "note" }, "None yet. Connect GitHub above and choose the ones you want.")),
+    h("section", { class: "isec" }, h("h2", {}, `Connected repositories${git.repos.length ? ` (${git.repos.length})` : ""}`), git.repos.length ? git.repos.map(repoCard) : h("p", { class: "note" }, "None yet. Connect GitHub above and choose the ones you want.")),
     h(
       "details",
       { class: "card onthis", open: ui.gitLocalOpen || auto?.local ? "" : null, ontoggle: (e) => (ui.gitLocalOpen = e.target.open) },
@@ -5390,8 +5390,8 @@ async function installPreview(kind, id) {
         h(
           "div",
           { class: "grow" },
-          h("div", {}, h("b", {}, i.title), h("span", { class: "note small" }, ` · ${i.department}`), i.state === "have" ? h("span", { class: "tag" }, "Already on your team: kept as it is") : null),
-          h("div", { class: "note small" }, `Reports to ${i.reportsTo ? `the ${i.reportsTo}` : "you"} · up to ${i.spendPerTask != null ? money(i.spendPerTask) : "your default limit"} a task`),
+          h("div", {}, h("b", {}, i.title), h("span", { class: "note small" }, `, ${i.department}`), i.state === "have" ? h("span", { class: "tag" }, "Already on your team: kept as it is") : null),
+          h("div", { class: "note small" }, `Reports to ${i.reportsTo ? `the ${i.reportsTo}` : "you"}, up to ${i.spendPerTask != null ? money(i.spendPerTask) : "your default limit"} a task`),
           h("div", { class: "note small" }, `Can use: ${i.powers.map((x) => POWER_NAMES[x] || x).join(", ") || "only the conversation"}. ${i.asksFirst ? "Asks you before changing anything." : "Runs without asking."}`),
         ),
       );
@@ -5399,7 +5399,7 @@ async function installPreview(kind, id) {
       "dialog",
       { class: "needs pvdialog" },
       h("h2", {}, kind === "team" ? `Add the ${p.name}?` : `Add the ${p.name} to your team?`),
-      h("p", { class: "note" }, `Version ${p.version} · ${TRUST_WORDS[p.trust]} · ${p.licence} licence · free`),
+      h("p", { class: "note" }, `Version ${p.version}, ${TRUST_WORDS[p.trust]}, ${p.licence} licence, free`),
       h("div", { class: "pvlist" }, p.items.map(row)),
       h(
         "p",
@@ -5443,9 +5443,9 @@ function marketCard(bot) {
   return h(
     "article",
     { class: "mcard", style: botStyle(bot), tabindex: "0", onclick: () => go("marketbot", bot.id), onkeydown: (e) => e.key === "Enter" && e.target === e.currentTarget && go("marketbot", bot.id) },
-    h("div", { class: "mhead" }, keycap(bot, 40, "", bot.type), h("div", {}, h("b", {}, bot.name), h("div", { class: "by" }, bot.listing.title.toLowerCase() === bot.name.toLowerCase() ? `by ${bot.listing.by}` : `${bot.listing.title} · by ${bot.listing.by}`))),
+    h("div", { class: "mhead" }, keycap(bot, 40, "", bot.type), h("div", {}, h("b", {}, bot.name), h("div", { class: "by" }, bot.listing.title.toLowerCase() === bot.name.toLowerCase() ? `by ${bot.listing.by}` : `${bot.listing.title}, by ${bot.listing.by}`))),
     h("p", { class: "mdesc" }, bot.listing.summary),
-    h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, bot.install?.state === "update" ? `Update ${bot.listing.version} available` : bot.added ? "✓ On your team" : `Free · ${bot.approvals === "ask" ? "asks before changes" : "runs everything"}`), add),
+    h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, bot.install?.state === "update" ? `Update ${bot.listing.version} available` : bot.added ? "✓ On your team" : `Free, ${bot.approvals === "ask" ? "asks before changes" : "runs everything"}`), add),
   );
 }
 
@@ -5574,7 +5574,7 @@ async function marketView() {
       { class: "card personcard" },
       h("button", { class: "plain personhead", onclick: () => go("marketbot", b.id), title: "Read what this agent does, what it may do and its instructions" }, keycap(b, 44, "", b.type), h("span", { class: "personname" }, h("b", {}, b.listing.title || b.name), h("span", { class: "persondept" }, b.listing.category))),
       h("p", { class: "note small personnow" }, b.listing.summary),
-      h("div", { class: "row personend" }, h("span", { class: "grow note small" }, b.install?.state === "update" ? "A newer version is ready" : mine ? "" : "Free · asks before it changes anything"), button),
+      h("div", { class: "row personend" }, h("span", { class: "grow note small" }, b.install?.state === "update" ? "A newer version is ready" : mine ? "" : "Free, asks before it changes anything"), button),
     );
   };
   const draw = () => {
@@ -5651,10 +5651,10 @@ async function marketFullView() {
       return h(
         "article",
         { class: "mcard tcard" },
-        h("div", { class: "mhead" }, h("div", {}, h("b", {}, t.name), h("div", { class: "by" }, `${list.length} agents · lead: ${list[0]?.listing.title ?? ""}`))),
+        h("div", { class: "mhead" }, h("div", {}, h("b", {}, t.name), h("div", { class: "by" }, `${list.length} agents, lead: ${list[0]?.listing.title ?? ""}`))),
         h("div", { class: "tbots" }, list.map((b) => h("button", { class: "plain", title: `${b.name}: ${b.listing.title}`, "aria-label": b.name, style: botStyle(b), onclick: () => go("marketbot", b.id) }, keycap(b, 36, "", b.type)))),
         h("p", { class: "mdesc" }, t.summary),
-        h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, "Free · added with their reporting lines"), add),
+        h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, "Free, added with their reporting lines"), add),
       );
     };
     // Page packs: ready-made workspace pages. Preview first; adding can be undone.
@@ -5665,9 +5665,9 @@ async function marketFullView() {
       return h(
         "article",
         { class: "mcard tcard" },
-        h("div", { class: "mhead" }, h("span", { class: "packicon", "aria-hidden": "true" }, k.icon), h("div", {}, h("b", {}, k.name), h("div", { class: "by" }, `${k.pages.length} pages · for ${k.group}`))),
+        h("div", { class: "mhead" }, h("span", { class: "packicon", "aria-hidden": "true" }, k.icon), h("div", {}, h("b", {}, k.name), h("div", { class: "by" }, `${k.pages.length} pages, for ${k.group}`))),
         h("p", { class: "mdesc" }, k.summary),
-        h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.added ? "✓ In your workspace" : "Free · can be undone"), add),
+        h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.added ? "✓ In your workspace" : "Free, can be undone"), add),
       );
     };
     // Company templates and playbooks: several things set up at once, previewed first, undone in one step.
@@ -5692,7 +5692,7 @@ async function marketFullView() {
         { class: "mcard tcard" },
         h("div", { class: "mhead" }, h("span", { class: "packicon", "aria-hidden": "true" }, k.icon), h("div", {}, h("b", {}, k.name), h("div", { class: "by" }, k.kind === "company" ? "Company template" : "Playbook"))),
         h("p", { class: "mdesc" }, k.summary),
-        h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.installed ? "✓ Installed" : "Free · can be undone"), undo, main),
+        h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.installed ? "✓ Installed" : "Free, can be undone"), undo, main),
       );
     };
     const kitSection = (kind, title, note) => ((list) => (list.length ? h("section", {}, h("h2", {}, title), h("p", { class: "note", style: "margin: -6px 0 12px" }, note), h("div", { class: "mgrid wide" }, list.map(kitCard))) : null))(kits.filter((k) => k.kind === kind));
@@ -5768,8 +5768,8 @@ async function marketBotView() {
         { class: "grow" },
         keycap(bot, 88, "", bot.type),
         h("h1", {}, bot.name),
-        h("div", { class: "by" }, `${bot.listing.title} · ${bot.listing.category} · by ${bot.listing.by}${bot.listing.reportsTo && market.bots.find((b) => b.id === bot.listing.reportsTo) ? ` · reports to the ${market.bots.find((b) => b.id === bot.listing.reportsTo).listing.title}` : ""}`),
-        h("div", { class: "by" }, `Version ${bot.listing.version} · ${TRUST_WORDS[bot.listing.trust] ?? "Community"} · ${bot.listing.licence} licence`),
+        h("div", { class: "by" }, `${bot.listing.title}, ${bot.listing.category}, by ${bot.listing.by}${bot.listing.reportsTo && market.bots.find((b) => b.id === bot.listing.reportsTo) ? `, reports to the ${market.bots.find((b) => b.id === bot.listing.reportsTo).listing.title}` : ""}`),
+        h("div", { class: "by" }, `Version ${bot.listing.version}, ${TRUST_WORDS[bot.listing.trust] ?? "Community"}, ${bot.listing.licence} licence`),
         updateBox(bot, col),
         h("p", { class: "lead" }, bot.listing.summary),
         h(
@@ -5777,7 +5777,7 @@ async function marketBotView() {
           { class: "row" },
           bot.added
             ? [h("span", { class: "mpill on" }, "✓ On your team"), h("button", { class: "primary", onclick: () => chatWith(bot, col) }, `Chat with ${bot.name}`), h("button", { onclick: () => go("bot", bot.id) }, "Edit your copy"), h("button", { onclick: () => ((state.selectedBot = bot.id), remember("talqava.bot", bot.id), go("home")) }, `Assign a task to the ${bot.name}`)]
-            : h("button", { class: "primary big", onclick: () => addFromMarket(bot, col) }, "Add to my team · Free"),
+            : h("button", { class: "primary big", onclick: () => addFromMarket(bot, col) }, "Add to my team, Free"),
         ),
       ),
       h(
@@ -5794,7 +5794,7 @@ async function marketBotView() {
     h(
       "section",
       { class: "minstr" },
-      h("div", { class: "row" }, h("h2", { class: "grow" }, "Instructions"), h("span", { class: "mono small muted" }, "Shown in full · nothing hidden"), copy),
+      h("div", { class: "row" }, h("h2", { class: "grow" }, "Instructions"), h("span", { class: "mono small muted" }, "Shown in full, nothing hidden"), copy),
       h("div", { class: "instructions" }, bot.instructions.split(/\n+/).filter((para) => para.trim()).map((para) => h("p", {}, para.trim()))),
       h("div", { class: "willrow" }, list("✓ Will do", bot.listing.will, "will"), list("✕ Will not do", bot.listing.wont, "wont")),
       governanceBox(bot),
@@ -5808,11 +5808,11 @@ async function marketBotView() {
 function planCard(q, after = null) {
   const p = q?.plan;
   if (!p) return null;
-  const steps = p.steps?.length ? h("ol", { class: "plansteps" }, p.steps.map((st) => h("li", {}, st.what, h("span", { class: "note small" }, ` · ${/^(you|me|myself)$/i.test(st.who) ? q.bot.name : st.who}`)))) : null;
+  const steps = p.steps?.length ? h("ol", { class: "plansteps" }, p.steps.map((st) => h("li", {}, st.what, h("span", { class: "note small" }, `, ${/^(you|me|myself)$/i.test(st.who) ? q.bot.name : st.who}`)))) : null;
   const estimate = p.estimate != null ? h("p", { class: "note small" }, `Its estimate to carry it out: about ${money(p.estimate)}.`) : null;
   if (p.status === "drafting") return h("div", { class: "card plancard" }, h("b", {}, "Writing its plan"), h("p", { class: "note small" }, "This is a task for a lead, so it plans first and waits for your approval before starting the work."));
   if (p.status === "changes") return h("div", { class: "card plancard" }, h("b", {}, "Revising its plan"), h("p", { class: "note small" }, `You asked: ${p.feedback}`));
-  if (p.status === "approved") return h("details", { class: "card plancard" }, h("summary", {}, h("b", {}, "Approved plan"), h("span", { class: "note small" }, ` · version ${p.version}`)), h("p", {}, p.summary), steps, estimate);
+  if (p.status === "approved") return h("details", { class: "card plancard" }, h("summary", {}, h("b", {}, "Approved plan"), h("span", { class: "note small" }, `, version ${p.version}`)), h("p", {}, p.summary), steps, estimate);
   const changes = h("textarea", { rows: 2, placeholder: "What should change? For example: “Do the cafés in the north first, and keep it under $2.”", "aria-label": "Changes to the plan" });
   const decide = (decision) =>
     attempt(async () => {
@@ -5840,7 +5840,7 @@ function handoverCard(q) {
       ? h(
           "details",
           { class: "card handover", open: q.stop === "repeat" || q.stop === "failing" },
-          h("summary", {}, h("b", {}, "Hand-over note"), h("span", { class: "note small" }, ` · stopped ${when(q.handover.at)}: ${q.handover.why}`)),
+          h("summary", {}, h("b", {}, "Hand-over note"), h("span", { class: "note small" }, `, stopped ${when(q.handover.at)}: ${q.handover.why}`)),
           q.handover.did.length ? [h("div", { class: "label" }, "What it did last"), h("ul", {}, q.handover.did.map((d) => h("li", {}, d)))] : null,
           q.handover.changed.length ? [h("div", { class: "label" }, "What it changed"), h("ul", {}, q.handover.changed.map((c) => h("li", {}, c)))] : null,
           q.handover.lastWords ? [h("div", { class: "label" }, "What it last said"), h("p", { class: "handwords" }, q.handover.lastWords)] : null,
@@ -5882,12 +5882,12 @@ function taskBoard() {
   return {
     node: box,
     show(posts = []) {
-      box.querySelector(".count").textContent = posts.length ? ` · ${posts.length} note${posts.length === 1 ? "" : "s"} from everyone on this task` : " · empty so far: agents post findings, decisions, questions and blockers here";
+      box.querySelector(".count").textContent = posts.length ? `, ${posts.length} note${posts.length === 1 ? "" : "s"} from everyone on this task` : ", empty so far: agents post findings, decisions, questions and blockers here";
       if (posts.some((p) => p.kind === "blocker" || p.kind === "question") && !box.dataset.seen) (box.open = true), (box.dataset.seen = "1");
       fill(
         list,
         posts.length
-          ? posts.map((p) => h("div", { class: `boardpost ${p.kind}` }, h("span", { class: "tag" }, BOARD_WORDS[p.kind] ?? p.kind), h("div", { class: "grow" }, h("div", {}, p.text), h("div", { class: "note small" }, `${p.authorName} · ${when(p.at)}`))))
+          ? posts.map((p) => h("div", { class: `boardpost ${p.kind}` }, h("span", { class: "tag" }, BOARD_WORDS[p.kind] ?? p.kind), h("div", { class: "grow" }, h("div", {}, p.text), h("div", { class: "note small" }, `${p.authorName}, ${when(p.at)}`))))
           : h("p", { class: "note small" }, "Nothing yet."),
       );
     },
@@ -5937,7 +5937,7 @@ async function refreshQuest(first = false) {
   if (ui.qnote && (planKey !== ui.qplanKey || !q.plan)) (fill(ui.qnote, planCard(q), handoverCard(q)), (ui.qplanKey = planKey));
   ui.qboardView?.show(q.board);
   const [label, tone] = standing(q);
-  const where = q.branch ? ["on branch ", h("code", {}, q.branch), " · your own branch is untouched"] : q.project ? [`in ${basename(q.project)}`] : ["in the workspace folder"];
+  const where = q.branch ? ["on branch ", h("code", {}, q.branch), ", your own branch is untouched"] : q.project ? [`in ${basename(q.project)}`] : ["in the workspace folder"];
   fill(ui.qhead, 
     h("button", { onclick: () => go("people") }, "Back to your team"),
     keycap(q.bot, 40, mood(q), q.bot.type),
@@ -5945,7 +5945,7 @@ async function refreshQuest(first = false) {
       "div",
       { class: "titles" },
       h("h1", {}, q.title),
-      h("div", { class: "sub" }, `${q.bot.name}${roleOf(q.bot.id) ? `, ${roleOf(q.bot.id).title}` : (q.bot.title && q.bot.title !== q.bot.name ? `, ${q.bot.title}` : "")} · `, ...where, q.parent ? [" · assigned by ", h("button", { class: "plain link", onclick: () => go(q.parent.isQuest ? "quest" : "chat", q.parent.id) }, q.parent.by)] : null),
+      h("div", { class: "sub" }, `${q.bot.name}${roleOf(q.bot.id) ? `, ${roleOf(q.bot.id).title}` : (q.bot.title && q.bot.title !== q.bot.name ? `, ${q.bot.title}` : "")}, `, ...where, q.parent ? [", assigned by ", h("button", { class: "plain link", onclick: () => go(q.parent.isQuest ? "quest" : "chat", q.parent.id) }, q.parent.by)] : null),
     ),
     ui.meta,
     h("span", { class: `pill solid ${tone}` }, label),
@@ -6013,7 +6013,7 @@ async function renderChanges(q) {
   if (!changes || state.quest?.id !== q.id) return;
   const files = splitDiff(changes.diff);
   const tab = ui.tabs.querySelector('[data-key="changes"]');
-  if (tab) tab.textContent = `Changes · ${changes.files.length} file${changes.files.length === 1 ? "" : "s"}`;
+  if (tab) tab.textContent = `Changes, ${changes.files.length} file${changes.files.length === 1 ? "" : "s"}`;
   fill(panel, 
     ...(changes.files.length
       ? changes.files.map((f) => {
@@ -6162,7 +6162,7 @@ function whyChain(q) {
       h(
         "li",
         { class: `why-${st.kind} ${st.id === q.id ? "here" : ""}` },
-        h("span", { class: "whykind" }, st.kind === "mission" ? "Mission" : st.kind === "goal" ? `${st.who} purpose` : st.kind === "objective" ? "Goal" : st.kind === "project" ? "Project" : st.id === q.id ? (st.by ? `This task · ${st.who}` : `Your task · ${st.who}`) : st.by ? `Handed to ${st.who}` : `You asked ${st.who}`),
+        h("span", { class: "whykind" }, st.kind === "mission" ? "Mission" : st.kind === "goal" ? `${st.who} purpose` : st.kind === "objective" ? "Goal" : st.kind === "project" ? "Project" : st.id === q.id ? (st.by ? `This task, ${st.who}` : `Your task, ${st.who}`) : st.by ? `Handed to ${st.who}` : `You asked ${st.who}`),
         st.kind === "task" && st.id !== q.id ? h("a", { href: "#", onclick: (e) => (e.preventDefault(), go("quest", st.id)) }, st.text) : h("span", {}, st.text),
       ),
     ),
@@ -6201,7 +6201,7 @@ function renderQuestRight(q) {
       { class: "panel-block" },
       h("h2", { class: "label" }, "Budget"),
       stepTicks(q.steps, q.budget?.steps),
-      h("div", { class: "mono small" }, `${money(q.cost || 0)}${spend ? ` of ${money(spend)}` : ""} · ${q.steps} of ${q.budget?.steps ?? "?"} steps`),
+      h("div", { class: "mono small" }, `${money(q.cost || 0)}${spend ? ` of ${money(spend)}` : ""}, ${q.steps} of ${q.budget?.steps ?? "?"} steps`),
       h("p", { class: "note" }, `${q.bot.name} stops and asks when either runs out.`),
     ),
     h(
@@ -6228,15 +6228,15 @@ const KINDS = { task: "Your task", handoff: "Handed on", question: "Question", d
 const STATUS_WORDS = { done: "Finished", failed: "Failed", budget: "Out of budget", stopped: "Stopped", running: "Working", waiting: "Waiting" };
 
 function receiptText(r) {
-  const out = [`RECEIPT: ${r.title}`, `${new Date(r.startedAt).toLocaleString()}${r.endedAt ? ` to ${new Date(r.endedAt).toLocaleString()}` : " (still under way)"}`, `Total ${money(r.total)} of a ${money(r.budget)} budget · ${r.lines.length} parts · ${r.actions} actions · ${r.failedActions} did not work`, ...(r.saved >= 0.001 ? [`Saved about ${money(r.saved)} by shortening old outputs`] : []), "", "COST BY AGENT"];
-  for (const a of r.byAgent) out.push(`  ${a.agent}: ${money(a.cost)} · ${a.tasks} part${a.tasks === 1 ? "" : "s"} · ${a.actions} actions · ${tokens(a.input)} read, ${tokens(a.output)} written`);
+  const out = [`RECEIPT: ${r.title}`, `${new Date(r.startedAt).toLocaleString()}${r.endedAt ? ` to ${new Date(r.endedAt).toLocaleString()}` : " (still under way)"}`, `Total ${money(r.total)} of a ${money(r.budget)} budget, ${r.lines.length} parts, ${r.actions} actions, ${r.failedActions} did not work`, ...(r.saved >= 0.001 ? [`Saved about ${money(r.saved)} by shortening old outputs`] : []), "", "COST BY AGENT"];
+  for (const a of r.byAgent) out.push(`  ${a.agent}: ${money(a.cost)}, ${a.tasks} part${a.tasks === 1 ? "" : "s"}, ${a.actions} actions, ${tokens(a.input)} read, ${tokens(a.output)} written`);
   out.push("", "NOT DONE");
   if (r.total > r.budget) out.push(`  The task cost ${money(r.total)}, over its ${money(r.budget)} budget.`);
   if (!r.notDone.length && !r.failedActions) out.push("  Nothing: every part finished.");
   for (const n of r.notDone) out.push(`  ${n.agent}: ${n.title.slice(0, 90)} - ${n.why}`);
   out.push("", "EVERY PART");
   for (const l of r.lines) {
-    out.push(`  ${l.agent} · ${KINDS[l.kind] || l.kind}${l.from ? ` from ${l.from}` : ""} · ${STATUS_WORDS[l.status] || l.status} · ${money(l.cost)} · ${l.model}`, `    ${l.title.replace(/\s+/g, " ").slice(0, 160)}`);
+    out.push(`  ${l.agent}, ${KINDS[l.kind] || l.kind}${l.from ? ` from ${l.from}` : ""}, ${STATUS_WORDS[l.status] || l.status}, ${money(l.cost)}, ${l.model}`, `    ${l.title.replace(/\s+/g, " ").slice(0, 160)}`);
     for (const x of l.calls ?? []) out.push(`    step: ${x.model}${x.backup ? " (backup)" : ""}, ${Math.round(x.ms / 100) / 10} s${x.cost !== undefined ? `, ${money(x.cost)}` : ""}`);
     for (const a of l.actions) out.push(`    ${a.ok ? "done    " : "NOT DONE"} ${NAMES[a.name] || a.name}: ${String(summarize(a.name, a.input)).replace(/\s+/g, " ").slice(0, 140)}${a.error ? ` (${a.error.replace(/\s+/g, " ").slice(0, 140)})` : ""}`);
   }
@@ -6272,7 +6272,7 @@ async function renderReceipt(q) {
     h(
       "div",
       { class: "receipt" },
-      h("div", { class: "rhead" }, h("div", { class: "grow" }, h("div", { class: "label" }, "Receipt"), h("h2", {}, r.title), h("div", { class: "note small" }, `${new Date(r.startedAt).toLocaleString()}${r.endedAt ? ` to ${new Date(r.endedAt).toLocaleTimeString()}` : " · still under way"}`)), copy, save),
+      h("div", { class: "rhead" }, h("div", { class: "grow" }, h("div", { class: "label" }, "Receipt"), h("h2", {}, r.title), h("div", { class: "note small" }, `${new Date(r.startedAt).toLocaleString()}${r.endedAt ? ` to ${new Date(r.endedAt).toLocaleTimeString()}` : ", still under way"}`)), copy, save),
       h(
         "div",
         { class: "rtotals" },
@@ -6293,12 +6293,12 @@ async function renderReceipt(q) {
             "div",
             { class: "ragent" },
             keycap(a, 26, "", a.type),
-            h("div", { class: "grow" }, h("div", { class: "rname" }, h("b", {}, a.agent), h("span", {}, `${a.tasks} part${a.tasks === 1 ? "" : "s"} · ${a.actions} action${a.actions === 1 ? "" : "s"}${a.failed ? ` · ${a.failed} did not work` : ""} · ${tokens(a.input + a.output)} tokens`)), h("div", { class: "rbar" }, h("i", { style: `width:${Math.max(2, (a.cost / most) * 100)}%` }))),
+            h("div", { class: "grow" }, h("div", { class: "rname" }, h("b", {}, a.agent), h("span", {}, `${a.tasks} part${a.tasks === 1 ? "" : "s"}, ${a.actions} action${a.actions === 1 ? "" : "s"}${a.failed ? `, ${a.failed} did not work` : ""}, ${tokens(a.input + a.output)} tokens`)), h("div", { class: "rbar" }, h("i", { style: `width:${Math.max(2, (a.cost / most) * 100)}%` }))),
             h("div", { class: "rcost" }, h("b", {}, money(a.cost)), h("span", {}, r.total ? `${Math.round((a.cost / r.total) * 100)}%` : "")),
           ),
         ),
       ),
-      h("h3", {}, `What was not done · ${undone.length}`),
+      h("h3", {}, `What was not done (${undone.length})`),
       undone.length
         ? h("div", { class: "rnot" }, undone.map((n) => h("div", { class: "rnotrow" }, h("b", {}, n.agent), h("span", { class: "grow" }, n.title.replace(/\s+/g, " ").slice(0, 110)), h("em", {}, n.why))))
         : h("p", { class: "note" }, "Nothing was left undone: every part finished and left a report."),
@@ -6312,7 +6312,7 @@ async function renderReceipt(q) {
             "summary",
             {},
             keycap(l, 22, "", l.type),
-            h("div", { class: "grow" }, h("div", { class: "rname" }, h("b", {}, l.agent), h("span", {}, `${KINDS[l.kind] || l.kind}${l.from ? ` from ${l.from}` : ""} · ${STATUS_WORDS[l.status] || l.status} · ${l.actions.length} action${l.actions.length === 1 ? "" : "s"} · ${l.model}`)), h("div", { class: "rtitle" }, l.title.replace(/\s+/g, " "))),
+            h("div", { class: "grow" }, h("div", { class: "rname" }, h("b", {}, l.agent), h("span", {}, `${KINDS[l.kind] || l.kind}${l.from ? ` from ${l.from}` : ""}, ${STATUS_WORDS[l.status] || l.status}, ${l.actions.length} action${l.actions.length === 1 ? "" : "s"}, ${l.model}`)), h("div", { class: "rtitle" }, l.title.replace(/\s+/g, " "))),
             h("div", { class: "rcost" }, h("b", {}, money(l.cost)), h("span", {}, `${tokens(l.input + l.output)} tokens`)),
           ),
           h(
@@ -6342,7 +6342,7 @@ function stepsTable(steps) {
   return h(
     "details",
     { class: "rsteps" },
-    h("summary", {}, `${steps.length} step${steps.length === 1 ? "" : "s"} · ${secs(total)} thinking${models.size > 1 ? ` · ${models.size} models` : ` · ${[...models][0]}`}${steps.some((x) => x.backup) ? " · a backup answered" : ""}`),
+    h("summary", {}, `${steps.length} step${steps.length === 1 ? "" : "s"}, ${secs(total)} thinking${models.size > 1 ? `, ${models.size} models` : `, ${[...models][0]}`}${steps.some((x) => x.backup) ? ", a backup answered" : ""}`),
     h(
       "table",
       { class: "rsteptable" },
@@ -6440,7 +6440,7 @@ function botView() {
       keycap(draft, 150, ""),
       h("h2", {}, draft.name || "New agent"),
       h("div", { class: "type" }, roleLine({ name: draft.name, group: draft.group }, draft.title) || "Role not set"),
-      h("p", { class: "label", style: "margin-top: 22px" }, `Symbol · ${chosenSymbol === "auto" ? `Automatic (${SYMBOLS[auto.symbol][0]})` : SYMBOLS[chosenSymbol][0]}`),
+      h("p", { class: "label", style: "margin-top: 22px" }, `Symbol: ${chosenSymbol === "auto" ? `Automatic (${SYMBOLS[auto.symbol][0]})` : SYMBOLS[chosenSymbol][0]}`),
       h(
         "div",
         { class: "lookrow", role: "group", "aria-label": "Symbol" },
@@ -6452,7 +6452,7 @@ function botView() {
           ),
         ),
       ),
-      h("p", { class: "label", style: "margin-top: 14px" }, `Colour · ${chosenTint === "auto" ? `Its department's (${TINTS[auto.tint][0]})` : TINTS[chosenTint][0]}`),
+      h("p", { class: "label", style: "margin-top: 14px" }, `Colour: ${chosenTint === "auto" ? `Its department's (${TINTS[auto.tint][0]})` : TINTS[chosenTint][0]}`),
       h(
         "div",
         { class: "swatches", role: "group", "aria-label": "Colour" },
@@ -6672,7 +6672,7 @@ function renderOverview() {
   if (quiet) return fill(ui.over);
   const open = (m) => ((ui.mailOpen = m.id), go("inbox"));
   const who = (m) => (m.bot ? roleOf(m.bot.id)?.title || m.bot.name : "");
-  const card = (m, note, cls = "") => h("button", { class: `plain overcard ${cls}`, onclick: () => open(m), title: m.subject }, h("span", { class: "overrow" }, m.bot ? keycap(m.bot, 20, "", m.bot.type) : null, h("span", { class: "overname" }, m.subject)), h("span", { class: "note small" }, [who(m), note].filter(Boolean).join(" · ")));
+  const card = (m, note, cls = "") => h("button", { class: `plain overcard ${cls}`, onclick: () => open(m), title: m.subject }, h("span", { class: "overrow" }, m.bot ? keycap(m.bot, 20, "", m.bot.type) : null, h("span", { class: "overname" }, m.subject)), h("span", { class: "note small" }, [who(m), note].filter(Boolean).join(", ")));
   const group = (title, list, body) => h("section", { class: "overgroup" }, h("div", { class: "label overlabel" }, h("span", { class: "grow" }, title), h("span", {}, String(list.length))), body);
   fill(
     ui.over,
@@ -7171,7 +7171,7 @@ function renderChatList(force = false) {
       part("Today", now),
       part("Earlier", earlier),
       shown.length ? null : h("p", { class: "note small", style: "padding: 0 8px" }, state.space ? `Nothing in ${spaceName(state.space)} yet.` : "No sessions yet. Ask for something to start one."),
-      archived.length ? h("button", { class: "plain link small sessarch", onclick: () => ((ui.showArchived = !ui.showArchived), renderChatList(true)) }, ui.showArchived ? "Hide archived" : `Show archived · ${archived.length}`) : null,
+      archived.length ? h("button", { class: "plain link small sessarch", onclick: () => ((ui.showArchived = !ui.showArchived), renderChatList(true)) }, ui.showArchived ? "Hide archived" : `Show archived (${archived.length})`) : null,
       ui.showArchived ? part("Archived", archived) : null,
     ),
     navFooter("chat"),
@@ -7378,7 +7378,7 @@ async function memoryView() {
     fill(list, shown.length ? shown.map(card) : h("p", { class: "note" }, mine.length ? "Nothing matches." : at ? `Nothing remembered in ${name} yet.` : "Nothing remembered yet."));
   };
   const card = (m) => {
-    const text = h("div", { class: "grow" }, h("div", { class: "mtext" }, m.text), h("div", { class: "note" }, m.updatedAt ? `${when(m.createdAt)} · edited ${when(m.updatedAt)}` : when(m.createdAt)));
+    const text = h("div", { class: "grow" }, h("div", { class: "mtext" }, m.text), h("div", { class: "note" }, m.updatedAt ? `${when(m.createdAt)}, edited ${when(m.updatedAt)}` : when(m.createdAt)));
     const move = h(
       "select",
       { class: "modelpick", "aria-label": "Move to another project", title: "Move to another project", hidden: !state.spaces.length },
@@ -7571,7 +7571,7 @@ function whoPicker(current = "") {
     "select",
     { "aria-label": "Who does it" },
     h("option", { value: "" }, `${state.config.agentName} (the assistant), in a chat`),
-    org.members.length ? h("optgroup", { label: `Agents in ${org.name}: a task in their queue` }, org.members.map((m) => h("option", { value: m.bot, selected: m.bot === current }, `${m.title} · ${m.department}`))) : null,
+    org.members.length ? h("optgroup", { label: `Agents in ${org.name}: a task in their queue` }, org.members.map((m) => h("option", { value: m.bot, selected: m.bot === current }, `${m.title}, ${m.department}`))) : null,
   );
 }
 
@@ -7624,7 +7624,7 @@ function briefingGallery(host, data, col) {
       { class: `briefcard ${on?.enabled ? "on" : ""}` },
       h("div", { class: "brieftop" }, h("b", { class: "grow" }, b.name), on ? h("span", { class: `briefstate ${on.enabled ? "on" : ""}` }, on.enabled ? "On" : "Paused") : null),
       h("p", { class: "briefabout" }, b.about),
-      h("p", { class: "note small" }, `${b.when} · ${costWords(b.costs)}${on && b.sender ? ` · sent by the ${b.sender.title}` : ""}`),
+      h("p", { class: "note small" }, `${b.when}, ${costWords(b.costs)}${on && b.sender ? `, sent by the ${b.sender.title}` : ""}`),
       b.needs?.length ? h("p", { class: `note small ${b.ready ? "" : "briefneeds"}` }, b.ready ? `Reads ${b.needs.filter((n) => n.connected).map((n) => n.name).join(" and ")}` : `Needs ${b.needs.map((n) => n.name).join(" or ")}`) : null,
       b.review ? h("p", { class: "note small" }, "Drafts for you; nothing is sent. It waits for your yes.") : null,
       b.quiet ? h("p", { class: "note small" }, "Quiet unless there is something to say.") : null,
@@ -7659,7 +7659,7 @@ function briefingGallery(host, data, col) {
     groups.map((g, i) => {
       const mine = data.briefings.filter((b) => b.group === g);
       const live = mine.filter((b) => b.on).length;
-      return h("details", { class: "briefgroup", open: live > 0 }, h("summary", {}, h("b", {}, g), h("span", { class: "note small" }, ` · ${mine.length}${live ? ` · ${live} on` : ""}`)), h("div", { class: "briefgrid" }, mine.map(card)));
+      return h("details", { class: "briefgroup", open: live > 0 }, h("summary", {}, h("b", {}, g), h("span", { class: "note small" }, `, ${mine.length}${live ? `, ${live} on` : ""}`)), h("div", { class: "briefgrid" }, mine.map(card)));
     }),
     ].flat(),
   );
@@ -7692,7 +7692,7 @@ async function briefingChoices(b, prefix) {
     const slash = ref.indexOf("/");
     const provider = c.providers.find((p) => p.id === ref.slice(0, slash));
     const name = ref.slice(slash + 1);
-    return provider?.kind === "anthropic" ? `Claude · ${c.models.find((m) => m.id === name)?.label || name}` : `${provider?.name || ref.slice(0, slash)} · ${name}`;
+    return provider?.kind === "anthropic" ? `Claude, ${c.models.find((m) => m.id === name)?.label || name}` : `${provider?.name || ref.slice(0, slash)}, ${name}`;
   };
   const model = h("select", { id: `${prefix}-model`, "aria-label": "AI model" });
   const show = (refs) => fill(model, h("option", { value: "", selected: !b.model }, "The sender's usual model"), [...new Set<any>([...(b.model ? [b.model] : []), c.model, ...refs])].map((ref) => h("option", { value: ref, selected: ref === b.model }, label(ref))));
@@ -7896,7 +7896,7 @@ async function jobsView() {
   }
   const row = (j) => {
     const b = briefOf(j);
-    const who = b ? `${b.kind === "free" ? "No AI model" : j.ownerName ? `${j.ownerName}${b.model ? ` · ${b.model.split("/").pop()}` : ""}` : "A position no longer on the chart"}${b.review ? " · drafts, you decide" : ""}${b.quiet ? " · quiet unless there is news" : ""}` : j.owner ? (j.ownerName ? `${j.ownerName}, as a task in their queue` : "Its position is no longer on the chart, so the assistant does it") : `${state.config.agentName}, in a chat`;
+    const who = b ? `${b.kind === "free" ? "No AI model" : j.ownerName ? `${j.ownerName}${b.model ? `, ${b.model.split("/").pop()}` : ""}` : "A position no longer on the chart"}${b.review ? ", drafts, you decide" : ""}${b.quiet ? ", quiet unless there is news" : ""}` : j.owner ? (j.ownerName ? `${j.ownerName}, as a task in their queue` : "Its position is no longer on the chart, so the assistant does it") : `${state.config.agentName}, in a chat`;
     const toggle = h("button", { class: `autotoggle ${j.enabled ? "on" : ""}`, role: "switch", "aria-checked": String(j.enabled), "aria-label": `${j.name}: ${j.enabled ? "on" : "paused"}`, title: j.enabled ? "On. Press to pause." : "Paused. Press to switch on.", onclick: () => act(() => api("PATCH", `jobs/${j.id}`, { enabled: !j.enabled }), `${j.name} is ${j.enabled ? "paused" : "on"}.`) });
     const menu = h("details", { class: "automenu" }, h("summary", { "aria-label": `More for ${j.name}`, title: "More" }, "⋯"));
     const pick = (label, run, cls = "") => h("button", { class: `plain ${cls}`, onclick: () => (menu.removeAttribute("open"), run()) }, label);
@@ -7962,7 +7962,7 @@ function aiModelsSection(col) {
   const modelName = (ref) => {
     const at = ref.indexOf("/");
     const p = g?.connected.find((c) => c.id === ref.slice(0, at));
-    return `${ref.slice(at + 1)}${p ? ` · ${p.name}` : ""}`;
+    return `${ref.slice(at + 1)}${p ? `, ${p.name}` : ""}`;
   };
 
   const draw = () => {
@@ -8000,11 +8000,11 @@ function aiModelsSection(col) {
                     ? h(
                         "div",
                         { class: `note small ${c.live.running && c.live.models ? "" : "warnline"}` },
-                        !c.live.running ? `Not running right now. Start ${c.name} to use it.` : c.live.models ? `Running · ${c.live.models} model${c.live.models === 1 ? "" : "s"} on this computer` : `Running, but no models downloaded yet. Download one in ${c.name}, then press Models.`,
+                        !c.live.running ? `Not running right now. Start ${c.name} to use it.` : c.live.models ? `Running, ${c.live.models} model${c.live.models === 1 ? "" : "s"} on this computer` : `Running, but no models downloaded yet. Download one in ${c.name}, then press Models.`,
                       )
                     : c.health && !c.health.ok
                       ? h("div", { class: "note small warnline" }, `Not working: ${c.health.problem}`)
-                      : h("div", { class: "note small" }, [c.address ? short(c.address) : "Connected with your key", c.keys > 1 ? `${c.keys} keys, taking turns` : null, c.health?.ok ? `working, checked ${shortWhen(new Date(c.health.checkedAt).toISOString())}` : null].filter(Boolean).join(" · ")),
+                      : h("div", { class: "note small" }, [c.address ? short(c.address) : "Connected with your key", c.keys > 1 ? `${c.keys} keys, taking turns` : null, c.health?.ok ? `working, checked ${shortWhen(new Date(c.health.checkedAt).toISOString())}` : null].filter(Boolean).join(", ")),
                 ),
                 h("button", { class: "small", onclick: () => modelsDialog(c) }, "Models"),
                 // More keys for the same service spread the work and keep going when one reaches its rate limit.
@@ -8190,7 +8190,7 @@ function aiModelsSection(col) {
                   h(
                     "div",
                     { class: "note small" },
-                    [m.tools === true ? "Works for agents" : m.tools === false ? "Cannot use tools" : "Not known if it can use tools", m.contextTokens ? `holds ${Math.round(m.contextTokens / 1000)}k tokens` : null, m.memory ? `${(m.memory.bytes / 1024 ** 3).toFixed(1)} GB` : null, m.prices ? (m.prices.input === 0 && m.prices.output === 0 ? "free" : `${money(m.prices.input)} in · ${money(m.prices.output)} out`) : null].filter(Boolean).join(" · "),
+                    [m.tools === true ? "Works for agents" : m.tools === false ? "Cannot use tools" : "Not known if it can use tools", m.contextTokens ? `holds ${Math.round(m.contextTokens / 1000)}k tokens` : null, m.memory ? `${(m.memory.bytes / 1024 ** 3).toFixed(1)} GB` : null, m.prices ? (m.prices.input === 0 && m.prices.output === 0 ? "free" : `${money(m.prices.input)} in, ${money(m.prices.output)} out`) : null].filter(Boolean).join(", "),
                   ),
                   m.memory?.fit === "too-big" ? h("div", { class: "note small bad" }, "Too big for this computer's memory: it would be very slow or not run. Choose a smaller one.") : m.memory?.fit === "tight" ? h("div", { class: "note small warn" }, "Only just fits in this computer's memory: close other apps while it works.") : null,
                 ),
@@ -8279,7 +8279,7 @@ function settingsView() {
       h(
         "div",
         { class: "card" },
-        h("div", {}, h("strong", {}, result.label), h("span", { class: "note" }, ` · checked ${when(result.checkedAt)}`)),
+        h("div", {}, h("strong", {}, result.label), h("span", { class: "note" }, `, checked ${when(result.checkedAt)}`)),
         h("div", {}, mark(result.instructions, "follows instructions"), mark(result.tools, "uses tools"), mark(result.multiStep, "chains steps")),
         h("div", { class: "note" }, `Good for: ${result.recommended.join(", ")}`),
         result.notes.map((note) => h("div", { class: "note" }, note)),
@@ -8318,7 +8318,7 @@ function settingsView() {
       h(
         "div",
         { class: "row wrap" },
-        h("span", { class: "grow" }, "Your team's model: ", h("b", {}, c.model.slice(c.model.indexOf("/") + 1)), ` · ${c.providers.find((p) => p.id === c.model.slice(0, c.model.indexOf("/")))?.name ?? ""}`),
+        h("span", { class: "grow" }, "Your team's model: ", h("b", {}, c.model.slice(c.model.indexOf("/") + 1)), `, ${c.providers.find((p) => p.id === c.model.slice(0, c.model.indexOf("/")))?.name ?? ""}`),
         h("button", { type: "button", class: "small", onclick: () => ((ui.integration = "ai-models"), go("integrations")) }, "Change it under Connections → AI models"),
       ),
       h("div", { class: "row" }, checkButton),
@@ -8575,7 +8575,7 @@ function renderWsHome(col) {
       suggestions.length
         ? [h("h3", {}, `Waiting for you (${suggestions.length})`), h("div", { class: "wssuggestlist" }, suggestions.map((s) => h("button", { class: "card wscard", onclick: () => openPage(s.page) }, h("b", {}, `${s.authorName} suggests a change to “${s.pageTitle}”`), h("span", { class: "note small" }, s.note || "Open the page to see it."))))]
         : null,
-      recent.length ? [h("h3", {}, "Recently changed"), h("div", { class: "wsgrid" }, recent.map((p) => h("button", { class: "card wscard", onclick: () => openPage(p.id) }, h("span", { class: "wsbigicon", "aria-hidden": "true" }, p.icon || "📄"), h("b", {}, p.title), h("span", { class: "note small" }, `${p.updatedBy} · ${shortWhen(p.updatedAt)}`), p.summary ? h("span", { class: "note small wssum" }, p.summary) : null)))] : null,
+      recent.length ? [h("h3", {}, "Recently changed"), h("div", { class: "wsgrid" }, recent.map((p) => h("button", { class: "card wscard", onclick: () => openPage(p.id) }, h("span", { class: "wsbigicon", "aria-hidden": "true" }, p.icon || "📄"), h("b", {}, p.title), h("span", { class: "note small" }, `${p.updatedBy}, ${shortWhen(p.updatedAt)}`), p.summary ? h("span", { class: "note small wssum" }, p.summary) : null)))] : null,
       h("h3", {}, "Start from a template"),
       h("p", { class: "note" }, "Ready-made pages written for a small business. Add them, then change them to match how you work."),
       h(
@@ -8909,7 +8909,7 @@ async function renderWsPage(col, id) {
         office ? h("nav", { class: "wstrail note small", "aria-label": "Where this is" }, h("button", { class: "plain link", onclick: () => ((ui.ws.open = null), wsReload()) }, page.kind === "doc" ? "Documents" : "Notes"), page.folder ? ` › ${page.folder}` : "") : null,
         trail.length ? h("nav", { class: "wstrail note small", "aria-label": "Where this page is" }, trail.map((t) => [h("button", { class: "plain link", onclick: () => openPage(t.id) }, t.title), " › "])) : null,
         h("div", { class: "wshead" }, iconBtn, title),
-        h("p", { class: "note small wsmeta" }, `Edited by ${page.updatedBy} · ${when(page.updatedAt)}${page.protected ? " · Protected" : ""}`, " · ", detailsBtn),
+        h("p", { class: "note small wsmeta" }, `Edited by ${page.updatedBy}, ${when(page.updatedAt)}${page.protected ? ", protected" : ""}`, " · ", detailsBtn),
         conflict,
         suggestBox,
         toolbar,
@@ -9024,7 +9024,7 @@ function attachmentsPart(page, id, col) {
         "div",
         { class: "attached" },
         f.picture ? h("button", { class: "plain", title: "Show it larger", onclick: (e) => e.currentTarget.closest(".attached").querySelector(".attachbig").toggleAttribute("hidden") }, h("img", { class: "fthumb", src: at(f), alt: f.name, loading: "lazy" })) : null,
-        h("div", { class: "grow" }, h("a", { href: at(f, "?download=1"), download: f.name }, f.name), h("div", { class: "note small" }, size(f.size), f.words ? ` · ${f.words} words found` : "")),
+        h("div", { class: "grow" }, h("a", { href: at(f, "?download=1"), download: f.name }, f.name), h("div", { class: "note small" }, size(f.size), f.words ? `, ${f.words} words found` : "")),
         h(
           "div",
           { class: "row wrap" },
@@ -9042,7 +9042,7 @@ function attachmentsPart(page, id, col) {
     picker,
     h("p", { class: "note small" }, `Or drop files here. Up to 15 MB each. Attachments stay with you: agents are not given them. ${state.canSpeak ? "A voice memo is kept as sound. Press Write it out to have what is said written out on this computer, so you can find the note by those words; nothing is sent anywhere." : "A voice memo is kept as sound; it is not written out or sent anywhere."}`),
   );
-  return [h("div", { class: "label" }, `Attachments${files.length ? ` · ${files.length}` : ""}`), zone];
+  return [h("div", { class: "label" }, `Attachments${files.length ? ` (${files.length})` : ""}`), zone];
 }
 
 /** In a document's or note's side panel: its folder or notebook, tags, what it can become, and downloads. */
@@ -9203,7 +9203,7 @@ function slideChart(pageId, title) {
       let found = null;
       file.sheets.forEach((sh, tab) => sh.charts.forEach((ch) => (found ??= !want || String(ch.title ?? "").trim().toLowerCase() === want ? { ch, tab } : null)));
       if (!found) return fill(box, h("p", { class: "note small" }, want ? `The sheet “${page.title}” has no chart called “${title}”.` : `The sheet “${page.title}” has no chart yet.`));
-      fill(box, h("figcaption", {}, h("b", {}, found.ch.title || "Chart"), h("span", { class: "note small" }, ` · from ${page.title}`)), chartPicture(eng, found.ch.type, chartPoints(eng, eng.compute(file), found.tab, found.ch.range)));
+      fill(box, h("figcaption", {}, h("b", {}, found.ch.title || "Chart"), h("span", { class: "note small" }, `, from ${page.title}`)), chartPicture(eng, found.ch.type, chartPoints(eng, eng.compute(file), found.tab, found.ch.range)));
     } catch {
       fill(box, h("p", { class: "note small" }, "This chart's sheet could not be opened. It may have been deleted, or you may not have access to it."));
     }
@@ -9314,7 +9314,7 @@ async function slidesView() {
     h("div", { class: "row wrap" }, h("button", { class: "primary", onclick: make }, "+ New slides"), h("button", { onclick: () => importOfficeFile(".pptx", col) }, "Import a PowerPoint file")),
     org.members.length ? h("form", { class: "card form officeask", onsubmit: (e) => (e.preventDefault(), ask()) }, h("b", {}, "Or ask an agent to draft them"), from, h("div", { class: "row wrap" }, what, who, h("button", {}, "Give the task")), h("p", { class: "note small" }, "Private files are not offered here: an agent cannot read them.")) : null,
     decks.length
-      ? h("div", { class: "card officetable" }, h("table", {}, h("thead", {}, h("tr", {}, ["Name", "Slides", "Last change", "Who can read it"].map((t) => h("th", { scope: "col" }, t)))), h("tbody", {}, decks.map((f) => h("tr", {}, h("td", {}, h("button", { class: "plain link", onclick: () => open(f.id) }, f.title)), h("td", {}, f.summary.split(":")[0]), h("td", {}, `${f.updatedBy} · ${officeDay(f.updatedAt)}`), h("td", {}, officeWho(f)))))))
+      ? h("div", { class: "card officetable" }, h("table", {}, h("thead", {}, h("tr", {}, ["Name", "Slides", "Last change", "Who can read it"].map((t) => h("th", { scope: "col" }, t)))), h("tbody", {}, decks.map((f) => h("tr", {}, h("td", {}, h("button", { class: "plain link", onclick: () => open(f.id) }, f.title)), h("td", {}, f.summary.split(":")[0]), h("td", {}, `${f.updatedBy}, ${officeDay(f.updatedAt)}`), h("td", {}, officeWho(f)))))))
       : h("p", { class: "note" }, "No slides yet. Start with + New slides, or ask an agent to draft some."),
   );
 }
@@ -9407,7 +9407,7 @@ async function renderDeck(col, id) {
     ? h(
         "div",
         { class: "card form" },
-        h("b", {}, `Waiting for you · ${suggestions.length}`),
+        h("b", {}, `Waiting for you (${suggestions.length})`),
         suggestions.map((sg) => {
           const next = parseDeck(sg.markdown);
           const titles = new Set<any>(slides.map((x) => x.title));
@@ -9663,7 +9663,7 @@ async function setupView() {
             found.map((p) => {
               const bot = market.get(p.bot) ?? crew.get(p.bot);
               const box = h("input", { type: "checkbox", id: `setup-pick-${p.bot}`, checked: su.picked.has(p.bot), onchange: () => (box.checked ? su.picked.add(p.bot) : su.picked.delete(p.bot), draw()) });
-              return h("label", { class: `setuprow ${su.picked.has(p.bot) ? "on" : ""}` }, box, bot ? keycap(bot, 26, "", bot.type) : null, h("span", { class: "grow" }, h("b", {}, p.title), h("span", { class: "note small" }, `${p.group} · ${p.why}`)));
+              return h("label", { class: `setuprow ${su.picked.has(p.bot) ? "on" : ""}` }, box, bot ? keycap(bot, 26, "", bot.type) : null, h("span", { class: "grow" }, h("b", {}, p.title), h("span", { class: "note small" }, `${p.group}, ${p.why}`)));
             }),
             su.error ? h("div", { class: "banner error" }, su.error) : null,
           ),
@@ -9718,7 +9718,7 @@ function officeTemplateCard(t) {
     { class: "mcard tcard" },
     h("div", { class: "mhead" }, h("span", { class: "packicon conn", "aria-hidden": "true" }, kind[0]), h("div", {}, h("b", {}, t.name), h("div", { class: "by" }, `${kind} template`))),
     h("p", { class: "mdesc" }, t.summary, t.uses ? ` Best filled from your “${t.uses}” page.` : ""),
-    h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, "Free · delete the file to undo"), h("button", { class: "madd primary", onclick: () => attempt(async () => ((p) => (toast(`A new ${kind.toLowerCase()} was made from “${t.name}”. Replace the parts in [SQUARE BRACKETS].`), openPage(p.id)))(await api("POST", `workspace/office-templates/${t.id}`))) }, "Use this template")),
+    h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, "Free, delete the file to undo"), h("button", { class: "madd primary", onclick: () => attempt(async () => ((p) => (toast(`A new ${kind.toLowerCase()} was made from “${t.name}”. Replace the parts in [SQUARE BRACKETS].`), openPage(p.id)))(await api("POST", `workspace/office-templates/${t.id}`))) }, "Use this template")),
   );
 }
 
@@ -9787,7 +9787,7 @@ async function officeView() {
               "table",
               {},
               h("thead", {}, h("tr", {}, ["Name", "Kind", "Last change", "Who can read it", "Sensitivity"].map((t) => h("th", { scope: "col" }, t)))),
-              h("tbody", {}, rows.slice(0, most).map((f) => h("tr", {}, h("td", {}, h("button", { class: "plain link", onclick: f.open }, f.title), f.pinned ? h("span", { class: "tag" }, "pinned") : null), h("td", {}, `${f.kind === "sheet" || f.kind === "deck" ? KIND_WORDS[f.kind] : f.kind === "file" ? "From your computer" : "Written here"}${f.sub ? ` · ${f.sub}` : ""}`), h("td", {}, `${f.by ? `${f.by} · ` : ""}${officeDay(f.when)}`), h("td", {}, f.who), h("td", {}, LEVEL_NAMES[f.level] ?? "Internal")))),
+              h("tbody", {}, rows.slice(0, most).map((f) => h("tr", {}, h("td", {}, h("button", { class: "plain link", onclick: f.open }, f.title), f.pinned ? h("span", { class: "tag" }, "pinned") : null), h("td", {}, `${f.kind === "sheet" || f.kind === "deck" ? KIND_WORDS[f.kind] : f.kind === "file" ? "From your computer" : "Written here"}${f.sub ? `, ${f.sub}` : ""}`), h("td", {}, `${f.by ? `${f.by}, ` : ""}${officeDay(f.when)}`), h("td", {}, f.who), h("td", {}, LEVEL_NAMES[f.level] ?? "Internal")))),
             ),
           )
         : h("p", { class: "note" }, "Nothing of this kind yet."),
@@ -9812,13 +9812,13 @@ async function officeView() {
     // With nothing made yet, the page is only the ways to start: no search over nothing, no empty list.
     everything.length ? q : null,
     h("section", { class: "isec" }, h("h2", {}, "Start something"), h("div", { class: "mgrid wide" }, Object.entries(KIND).filter(([kind]) => kind === "doc" || (lab("office") && (kind === "sheet" || kind === "deck"))).map(([kind, [name, about]]) => h("button", { class: "plain card officestart", onclick: () => start(kind) }, h("b", {}, kind === "doc" ? "+ Write something" : `+ ${name}`), h("div", { class: "note small" }, kind === "doc" ? "A letter, a note, a plan, a policy" : about))), h("button", { class: "plain card officestart", onclick: () => go("library") }, h("b", {}, "+ Files from your computer"), h("div", { class: "note small" }, "PDFs, Word and Excel files, pictures"))), org.members.length ? h("form", { class: "card form officeask", onsubmit: (e) => (e.preventDefault(), ask()) }, h("b", {}, "Or ask an agent to make it"), h("div", { class: "row wrap" }, what, who, h("button", {}, "Give the task"))) : null),
-    waiting.length ? h("section", { class: "isec" }, h("h2", {}, `Waiting for you · ${waiting.length}`), waiting.map((f) => h("button", { class: "plain card officewait", onclick: () => openPage(f.id) }, h("b", {}, f.title), h("span", { class: "note small" }, ` · ${KIND[f.kind]?.[0] ?? ""} · ${f.suggestions} change${f.suggestions === 1 ? "" : "s"} from an agent to review`)))) : null,
+    waiting.length ? h("section", { class: "isec" }, h("h2", {}, `Waiting for you (${waiting.length})`), waiting.map((f) => h("button", { class: "plain card officewait", onclick: () => openPage(f.id) }, h("b", {}, f.title), h("span", { class: "note small" }, `, ${KIND[f.kind]?.[0] ?? ""}, ${f.suggestions} change${f.suggestions === 1 ? "" : "s"} from an agent to review`)))) : null,
     everything.length ? h("section", { class: "isec" }, h("h2", {}, "All files"), results) : null,
     !everything.length ? null : h("details", { class: "isec filesmore filesfold" }, h("summary", {}, "Folders, notebooks and the older pages for one kind of file"), h("p", { class: "note small" }, "Documents, notes and workspace pages each still have a page of their own, with folders and their own tools; the library is where files from your computer are added and organized."), h("div", { class: "row wrap" }, [["docs", "Documents"], ["notes", "Notes"], ["workspace", "Workspace pages"], ["library", "Library: add and organize files"], ...(lab("office") ? [["sheets", "Sheets"], ["slides", "Slides"]] : [])].map(([v, label]) => h("button", { onclick: () => go(v) }, label)))),
     h("section", { class: "isec" }, h("h2", {}, "Start from a template"), h("p", { class: "note", style: "margin: -6px 0 12px" }, "Ready-made files with the parts to fill in marked in [SQUARE BRACKETS]."), h("div", { class: "mgrid wide" }, templates.filter((t) => lab("office") || (t.kind !== "sheet" && t.kind !== "deck")).map(officeTemplateCard))),
     // Ready-made sets of pages (a handbook, a price list) are started from here too: previewed first, and undone in one step.
     (market?.packs ?? []).length
-      ? h("section", { class: "isec" }, h("h2", {}, "Ready-made sets of pages"), h("p", { class: "note", style: "margin: -6px 0 12px" }, "A handbook, a price list, a library of procedures: pages your agents follow and you edit to match how you work."), h("div", { class: "mgrid wide" }, market.packs.map((k) => h("article", { class: "mcard tcard" }, h("div", { class: "mhead" }, h("span", { class: "packicon", "aria-hidden": "true" }, k.icon), h("div", {}, h("b", {}, k.name), h("div", { class: "by" }, `${k.pages.length} pages`))), h("p", { class: "mdesc" }, k.summary), h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.added ? "✓ In your files" : "Free · can be undone"), h("button", { class: k.added ? "madd" : "madd primary", onclick: () => (k.added ? openPage(k.added) : packPreview(k)) }, k.added ? "Open" : "Preview and add"))))))
+      ? h("section", { class: "isec" }, h("h2", {}, "Ready-made sets of pages"), h("p", { class: "note", style: "margin: -6px 0 12px" }, "A handbook, a price list, a library of procedures: pages your agents follow and you edit to match how you work."), h("div", { class: "mgrid wide" }, market.packs.map((k) => h("article", { class: "mcard tcard" }, h("div", { class: "mhead" }, h("span", { class: "packicon", "aria-hidden": "true" }, k.icon), h("div", {}, h("b", {}, k.name), h("div", { class: "by" }, `${k.pages.length} pages`))), h("p", { class: "mdesc" }, k.summary), h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.added ? "✓ In your files" : "Free, can be undone"), h("button", { class: k.added ? "madd" : "madd primary", onclick: () => (k.added ? openPage(k.added) : packPreview(k)) }, k.added ? "Open" : "Preview and add"))))))
       : null,
   );
   q.dispatchEvent(new Event("input"));
@@ -9884,7 +9884,7 @@ async function docsView() {
                     {},
                     h("td", {}, h("button", { class: "plain link", onclick: () => ((ui.ws.open = f.id), docsView()) }, f.title), f.protected ? h("span", { class: "tag" }, "protected") : null),
                     h("td", {}, f.folder || "—"),
-                    h("td", {}, `${f.updatedBy} · ${officeDay(f.updatedAt)}`),
+                    h("td", {}, `${f.updatedBy}, ${officeDay(f.updatedAt)}`),
                     h("td", {}, officeWho(f)),
                     h("td", {}, f.protected || f.edit !== "direct" ? "Wait for you" : "Straight away"),
                   ),
@@ -9901,7 +9901,7 @@ async function docsView() {
     h("div", { class: "officehome" }, h("h1", {}, "Documents"), h("p", { class: "lead" }, "Letters, proposals and reports. You write them, or an agent does; an agent's changes to your document wait for you to accept, unless you let them through.")),
     h("div", { class: "row wrap" }, h("button", { class: "primary", onclick: () => officeNew("doc") }, "+ New document"), h("button", { onclick: () => importOfficeFile(".docx", col) }, "Import a Word file"), q),
     org.members.length ? h("form", { class: "card form officeask", onsubmit: (e) => (e.preventDefault(), ask()) }, h("b", {}, "Or ask an agent to write it"), h("div", { class: "row wrap" }, what, who, h("button", {}, "Give the task")), h("p", { class: "note small" }, "The agent's document appears here when the task is done. It follows your Workspace pages, such as your price list.")) : null,
-    waiting.length ? h("section", {}, h("div", { class: "label" }, `Waiting for you · ${waiting.length}`), waiting.map((f) => h("button", { class: "plain card officewait", onclick: () => ((ui.ws.open = f.id), docsView()) }, h("b", {}, f.title), h("span", { class: "note small" }, ` · ${f.suggestions} suggested change${f.suggestions === 1 ? "" : "s"} to review`)))) : null,
+    waiting.length ? h("section", {}, h("div", { class: "label" }, `Waiting for you (${waiting.length})`), waiting.map((f) => h("button", { class: "plain card officewait", onclick: () => ((ui.ws.open = f.id), docsView()) }, h("b", {}, f.title), h("span", { class: "note small" }, `, ${f.suggestions} suggested change${f.suggestions === 1 ? "" : "s"} to review`)))) : null,
     table,
   );
   drawTable();
@@ -9958,7 +9958,7 @@ async function sheetsView() {
     h("div", { class: "officehome" }, h("h1", {}, "Sheets"), h("p", { class: "lead" }, "Budgets, forecasts and lists that calculate. Type numbers and formulas; agents read the results, and their changes to your cells wait for you unless you let them through.")),
     h("div", { class: "row wrap" }, h("button", { class: "primary", onclick: () => make({ title: "Untitled" }) }, "+ New sheet"), h("button", { onclick: fromCsv }, "Import a CSV file"), h("button", { onclick: () => importOfficeFile(".xlsx", col) }, "Import an Excel file")),
     org.members.length ? h("form", { class: "card form officeask", onsubmit: (e) => (e.preventDefault(), ask()) }, h("b", {}, "Or ask an agent to build it"), h("div", { class: "row wrap" }, what, who, h("button", {}, "Give the task")), h("p", { class: "note small" }, "The agent's sheet appears here when the task is done.")) : null,
-    waiting.length ? h("section", {}, h("div", { class: "label" }, `Waiting for you · ${waiting.length}`), waiting.map((f) => h("button", { class: "plain card officewait", onclick: () => ((ui.ws.open = f.id), sheetsView()) }, h("b", {}, f.title), h("span", { class: "note small" }, " · an agent's changes to review")))) : null,
+    waiting.length ? h("section", {}, h("div", { class: "label" }, `Waiting for you (${waiting.length})`), waiting.map((f) => h("button", { class: "plain card officewait", onclick: () => ((ui.ws.open = f.id), sheetsView()) }, h("b", {}, f.title), h("span", { class: "note small" }, ", an agent's changes to review")))) : null,
     files.length
       ? h(
           "div",
@@ -9967,7 +9967,7 @@ async function sheetsView() {
             "table",
             {},
             h("thead", {}, h("tr", {}, ["Name", "Folder", "What is in it", "Last change", "Who can read it"].map((t) => h("th", { scope: "col" }, t)))),
-            h("tbody", {}, files.map((f) => h("tr", {}, h("td", {}, h("button", { class: "plain link", onclick: () => ((ui.ws.open = f.id), sheetsView()) }, f.title), f.protected ? h("span", { class: "tag" }, "protected") : null), h("td", {}, f.folder || "—"), h("td", {}, f.summary), h("td", {}, `${f.updatedBy} · ${officeDay(f.updatedAt)}`), h("td", {}, officeWho(f))))),
+            h("tbody", {}, files.map((f) => h("tr", {}, h("td", {}, h("button", { class: "plain link", onclick: () => ((ui.ws.open = f.id), sheetsView()) }, f.title), f.protected ? h("span", { class: "tag" }, "protected") : null), h("td", {}, f.folder || "—"), h("td", {}, f.summary), h("td", {}, `${f.updatedBy}, ${officeDay(f.updatedAt)}`), h("td", {}, officeWho(f))))),
           ),
         )
       : h("p", { class: "note" }, "No sheets yet. Start one with + New sheet, import a CSV file, or ask an agent to build one."),
@@ -10208,12 +10208,12 @@ async function renderSheet(col, id) {
     ? h(
         "section",
         { class: "sheetwaiting" },
-        h("div", { class: "label" }, `Waiting for you · ${pending.length}`),
+        h("div", { class: "label" }, `Waiting for you (${pending.length})`),
         pending.map(({ s: sg, cells }) =>
           h(
             "div",
             { class: "card form" },
-            h("div", {}, h("b", {}, sg.authorName), sg.note ? h("span", { class: "note small" }, ` · ${sg.note}`) : null),
+            h("div", {}, h("b", {}, sg.authorName), sg.note ? h("span", { class: "note small" }, `, ${sg.note}`) : null),
             h("table", { class: "sheetdiff" }, h("tbody", {}, cells.slice(0, 40).map((c) => h("tr", {}, h("td", {}, `${file.sheets.length > 1 ? `${c.sheet} › ` : ""}${c.ref}${c.ref && labelOf(c) && !/^[A]\d+$/.test(c.ref) ? ` ${labelOf(c)}` : ""}`), h("td", { class: "mono" }, `${c.from || "(empty)"} → ${c.to || "(empty)"}`))))),
             cells.length > 40 ? h("p", { class: "note small" }, `and ${cells.length - 40} more cells`) : null,
             h("div", { class: "row" }, h("button", { class: "small primary", onclick: () => decide(sg, "accept") }, cells.length === 1 ? "Accept" : `Accept all ${cells.length}`), h("button", { class: "small", onclick: () => decide(sg, "decline") }, "Decline")),
@@ -10323,7 +10323,7 @@ async function notesView() {
           { class: `plain notecard ${ui.ws.open === n.id ? "on" : ""}`, "aria-current": ui.ws.open === n.id ? "true" : null, onclick: () => ((ui.ws.open = n.id), notesView()) },
           h("b", {}, n.title),
           n.summary ? h("span", { class: "notesum" }, n.summary.slice(0, 110)) : null,
-          h("span", { class: "note small" }, `${officeDay(n.updatedAt)}${n.folder ? ` · ${n.folder}` : ""}${n.access.private ? " · private" : " · shared with agents"}`),
+          h("span", { class: "note small" }, `${officeDay(n.updatedAt)}${n.folder ? `, ${n.folder}` : ""}${n.access.private ? ", private" : ", shared with agents"}`),
         ),
       ),
       notes.length ? null : h("p", { class: "note small", style: "padding: 8px 10px" }, "No notes yet."),
@@ -10415,7 +10415,7 @@ async function securityView() {
         h(
           "div",
           { class: "card form" },
-          h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, me.name), h("div", { class: "note small" }, `${me.email} · ${state.me?.role?.name ?? me.role}`)), h("span", { class: `chip ${me.secondStep ? "on" : ""}` }, me.secondStep ? "Second step on" : "No second step")),
+          h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, me.name), h("div", { class: "note small" }, `${me.email}, ${state.me?.role?.name ?? me.role}`)), h("span", { class: `chip ${me.secondStep ? "on" : ""}` }, me.secondStep ? "Second step on" : "No second step")),
           state.me?.mustSetUpSecondStep ? h("div", { class: "banner error" }, "Your organization requires a second step. Set it up now to carry on.") : null,
           h("p", { class: "note" }, "A second step means a stolen password is not enough: signing in also needs a code from an app on your phone."),
           h("div", {}, h("button", { class: me.secondStep ? "" : "primary", onclick: startStep }, me.secondStep ? "Set it up again (new phone)" : "Set up a second step")),
@@ -10432,7 +10432,7 @@ async function securityView() {
     h(
       "tr",
       {},
-      h("td", {}, h("b", {}, p.name), p.id === me?.id ? h("span", { class: "note small" }, " · you") : null, h("div", { class: "note small" }, p.email)),
+      h("td", {}, h("b", {}, p.name), p.id === me?.id ? h("span", { class: "note small" }, ", you") : null, h("div", { class: "note small" }, p.email)),
       h("td", {}, admin && p.role !== "owner" && p.id !== me.id ? roleSelect(p.role, (e) => act(() => api("PATCH", `people/${p.id}`, { role: e.target.value }))) : data.roles.find((r) => r.id === p.role)?.name ?? p.role),
       h("td", {}, h("span", { class: `chip ${p.secondStep ? "on" : ""}` }, p.secondStep ? "On" : "Not set up"), p.locked ? h("span", { class: "chip warn" }, "Locked") : null, p.active === false ? h("span", { class: "chip bad" }, "Switched off by the directory") : null),
       h("td", {}, p.lastSignIn ? when(p.lastSignIn) : "Never"),
@@ -10455,7 +10455,7 @@ async function securityView() {
   const nPw = h("input", { type: "password", placeholder: "A first password", autocomplete: "new-password", "aria-label": "A first password" });
   const nRole = roleSelect("member", null);
   const sessions = h("div");
-  const showSessions = () => attempt(async () => fill(sessions, h("ul", {}, (await api("GET", "people/sessions")).map((x) => h("li", {}, h("b", {}, x.name), ` · signed in ${when(x.createdAt)} · last active ${when(x.seenAt)}`, h("div", { class: "note small" }, x.device || "Unknown device"))))), col);
+  const showSessions = () => attempt(async () => fill(sessions, h("ul", {}, (await api("GET", "people/sessions")).map((x) => h("li", {}, h("b", {}, x.name), `, signed in ${when(x.createdAt)}, last active ${when(x.seenAt)}`, h("div", { class: "note small" }, x.device || "Unknown device"))))), col);
   const st = data.settings;
   const networks = h("textarea", { rows: 3, placeholder: "203.0.113.0/24", "aria-label": "Approved networks" }, (st?.networks ?? []).join("\n"));
   fill(
@@ -10467,7 +10467,7 @@ async function securityView() {
     h(
       "section",
       { class: "isec" },
-      h("h2", {}, `People · ${data.people.length}`),
+      h("h2", {}, `People (${data.people.length})`),
       h("div", { class: "card officetable" }, h("table", {}, h("thead", {}, h("tr", {}, ["Person", "Role", "Second step", "Last sign-in", ""].map((t) => h("th", { scope: "col" }, t)))), h("tbody", {}, data.people.map(row)))),
       admin
         ? h("form", { class: "card form", onsubmit: (e) => (e.preventDefault(), act(async () => (await api("POST", "people", { name: nName.value, email: nEmail.value, password: nPw.value, role: nRole.value }), toast(`${nName.value} can now sign in.`)))) }, h("b", {}, "Add a person"), h("div", { class: "row wrap" }, nName, nEmail, nRole), nPw, h("p", { class: "note small" }, `${passwordHelp} Tell it to them in person; they change it after signing in.`), h("div", {}, h("button", { class: "primary" }, "Add person")))
@@ -10594,7 +10594,7 @@ function backupSection(canEdit) {
                     "div",
                     { class: "backuplist" },
                     h("div", { class: "label" }, "Your backups"),
-                    b.backups.map((x) => h("div", { class: "row backuprow" }, h("div", { class: "grow" }, h("b", {}, when(x.at)), h("span", { class: "note small" }, ` · ${size(x.bytes)} · ${x.name}`)), canEdit ? h("button", { class: "small", onclick: () => restoreHere(x) }, "Restore this one…") : null)),
+                    b.backups.map((x) => h("div", { class: "row backuprow" }, h("div", { class: "grow" }, h("b", {}, when(x.at)), h("span", { class: "note small" }, `, ${size(x.bytes)}, ${x.name}`)), canEdit ? h("button", { class: "small", onclick: () => restoreHere(x) }, "Restore this one…") : null)),
                   )
                 : null,
             ]
@@ -10625,11 +10625,11 @@ function sentSection() {
       body,
       h("label", {}, "Day", h("select", { "aria-label": "Day", onchange: (e) => draw(e.target.value) }, d.days.map((x, i) => h("option", { value: x, selected: x === d.day }, dayWords(x, i))))),
       nothing ? h("p", { class: "note" }, "Nothing left this computer on this day.") : null,
-      out.length ? [h("h3", {}, `AI services · ${num(out.reduce((n, a) => n + a.calls, 0), "call")}`), h("p", { class: "note small" }, "Each call sends the conversation so far to the model: the task, the agent's instructions and what its tools returned. A token is about three quarters of a word."), table(["Model", "Calls", "Tokens sent", "Used by"], out.map((a) => h("tr", {}, h("td", {}, a.model), h("td", {}, String(a.calls)), h("td", {}, a.tokens.toLocaleString()), h("td", {}, a.agents.join(", ")))))] : null,
+      out.length ? [h("h3", {}, `AI services: ${num(out.reduce((n, a) => n + a.calls, 0), "call")}`), h("p", { class: "note small" }, "Each call sends the conversation so far to the model: the task, the agent's instructions and what its tools returned. A token is about three quarters of a word."), table(["Model", "Calls", "Tokens sent", "Used by"], out.map((a) => h("tr", {}, h("td", {}, a.model), h("td", {}, String(a.calls)), h("td", {}, a.tokens.toLocaleString()), h("td", {}, a.agents.join(", ")))))] : null,
       here.length ? h("p", { class: "note small" }, `Models on this computer answered ${num(here.reduce((n, a) => n + a.calls, 0), "call")} (${here.map((a) => a.model).join(", ")}). Nothing left the computer for those.`) : null,
-      d.items.length ? [h("h3", {}, `Pages and documents handed to an agent · ${d.items.length}`), h("p", { class: "note small" }, "What an agent reads becomes part of what its AI service receives."), table(["Title", "Level", "Read by", "Went to", "Time"], d.items.map((i) => h("tr", {}, h("td", {}, i.title), h("td", {}, LEVEL_NAMES[i.level] ?? "Internal"), h("td", {}, i.who), h("td", {}, i.to), h("td", {}, time(i.at)))))] : null,
-      d.services.length ? [h("h3", {}, `Changes made in connected services and websites · ${d.services.length}`), table(["Where", "What", "Time"], d.services.map((x) => h("tr", {}, h("td", {}, x.to), h("td", {}, x.what), h("td", {}, time(x.at)))))] : null,
-      d.web.length ? [h("h3", {}, `Websites agents called · ${d.web.length}`), table(["Site", "Times", "Used by"], d.web.map((w) => h("tr", {}, h("td", {}, w.host), h("td", {}, String(w.calls)), h("td", {}, w.agents.join(", ")))))] : null,
+      d.items.length ? [h("h3", {}, `Pages and documents handed to an agent (${d.items.length})`), h("p", { class: "note small" }, "What an agent reads becomes part of what its AI service receives."), table(["Title", "Level", "Read by", "Went to", "Time"], d.items.map((i) => h("tr", {}, h("td", {}, i.title), h("td", {}, LEVEL_NAMES[i.level] ?? "Internal"), h("td", {}, i.who), h("td", {}, i.to), h("td", {}, time(i.at)))))] : null,
+      d.services.length ? [h("h3", {}, `Changes made in connected services and websites (${d.services.length})`), table(["Where", "What", "Time"], d.services.map((x) => h("tr", {}, h("td", {}, x.to), h("td", {}, x.what), h("td", {}, time(x.at)))))] : null,
+      d.web.length ? [h("h3", {}, `Websites agents called (${d.web.length})`), table(["Site", "Times", "Used by"], d.web.map((w) => h("tr", {}, h("td", {}, w.host), h("td", {}, String(w.calls)), h("td", {}, w.agents.join(", ")))))] : null,
       h("p", { class: "note small" }, "This lists where things went and how much, not the content itself. It is kept on this computer for 30 days. Reading from a connected service is not listed, only changes. Tools added from outside Talqava (connectors) appear in the activity log instead."),
     );
   };
@@ -10786,12 +10786,12 @@ function securityOpsSection(canEdit) {
       const note = h("input", { value: i.note, placeholder: "Note (optional)", "aria-label": `Note for ${i.name}` });
       const set = (decision) => act(() => api("PATCH", `security-ops/reviews/${r.id}`, { item: i.id, decision, note: note.value }));
       note.addEventListener("change", () => i.decision && set(i.decision));
-      return h("div", { class: "reviewline" }, h("div", { class: "grow" }, h("b", {}, i.name), h("span", { class: "note small" }, i.kind === "person" ? " · person" : " · agent"), h("div", { class: "note small" }, i.has)), h("div", { class: "row wrap" }, h("button", { class: `small ${i.decision === "keep" ? "primary" : ""}`, "aria-pressed": String(i.decision === "keep"), onclick: () => set("keep") }, "Still right"), h("button", { class: `small ${i.decision === "change" ? "primary" : ""}`, "aria-pressed": String(i.decision === "change"), onclick: () => set("change") }, "Needs a change"), note));
+      return h("div", { class: "reviewline" }, h("div", { class: "grow" }, h("b", {}, i.name), h("span", { class: "note small" }, i.kind === "person" ? ", person" : ", agent"), h("div", { class: "note small" }, i.has)), h("div", { class: "row wrap" }, h("button", { class: `small ${i.decision === "keep" ? "primary" : ""}`, "aria-pressed": String(i.decision === "keep"), onclick: () => set("keep") }, "Still right"), h("button", { class: `small ${i.decision === "change" ? "primary" : ""}`, "aria-pressed": String(i.decision === "change"), onclick: () => set("change") }, "Needs a change"), note));
     };
     fill(
       box,
       h("h2", {}, "Alerts and reviews"),
-      h("div", { class: "card form" }, h("b", {}, "Worth a look, from the last 7 days"), d.alerts.length ? h("ul", { class: "refused" }, d.alerts.map((a) => h("li", {}, h("span", { class: `chip ${a.level === "high" ? "bad" : ""}` }, a.level === "high" ? "High" : "Note"), " ", a.words, h("div", { class: "note small" }, `${when(a.at)}${a.detail ? ` · ${a.detail}` : ""}`)))) : h("p", { class: "note small" }, "Nothing unusual: no run of refused sign-ins, no changes to people or rules, no agent refused again and again.")),
+      h("div", { class: "card form" }, h("b", {}, "Worth a look, from the last 7 days"), d.alerts.length ? h("ul", { class: "refused" }, d.alerts.map((a) => h("li", {}, h("span", { class: `chip ${a.level === "high" ? "bad" : ""}` }, a.level === "high" ? "High" : "Note"), " ", a.words, h("div", { class: "note small" }, `${when(a.at)}${a.detail ? `, ${a.detail}` : ""}`)))) : h("p", { class: "note small" }, "Nothing unusual: no run of refused sign-ins, no changes to people or rules, no agent refused again and again.")),
       h(
         "div",
         { class: "card form" },
@@ -10803,7 +10803,7 @@ function securityOpsSection(canEdit) {
               canEdit ? h("div", { class: "row" }, h("button", { class: "primary", onclick: () => act(() => api("POST", `security-ops/reviews/${open.id}/finish`), "Review finished and recorded in the activity log.") }, "Finish the review"), h("span", { class: "note small" }, `${open.items.filter((i) => i.decision).length} of ${open.items.length} answered`)) : null,
             ]
           : last && last.items.some((i) => i.decision === "change")
-            ? h("div", {}, h("p", { class: "note small" }, "Marked “Needs a change” in the last review:"), h("ul", {}, last.items.filter((i) => i.decision === "change").map((i) => h("li", {}, h("b", {}, i.name), i.note ? ` · ${i.note}` : ""))))
+            ? h("div", {}, h("p", { class: "note small" }, "Marked “Needs a change” in the last review:"), h("ul", {}, last.items.filter((i) => i.decision === "change").map((i) => h("li", {}, h("b", {}, i.name), i.note ? `, ${i.note}` : ""))))
             : null,
       ),
       // Retention rules and the monitoring feed are company features: shown when switched on under Labs, or already in use.
@@ -10874,7 +10874,7 @@ function securityCenter() {
         }, box);
       fill(
         box,
-        h("div", { class: "row wrap" }, h("h2", { class: "grow" }, `Where you stand · ${o.on} of ${o.of} protections on`), h("button", { onclick: report }, "Download a security report")),
+        h("div", { class: "row wrap" }, h("h2", { class: "grow" }, `Where you stand: ${o.on} of ${o.of} protections on`), h("button", { onclick: report }, "Download a security report")),
         o.attention.length ? h("div", { class: "card form" }, h("b", {}, "Needs you now"), o.attention.map((a) => h("div", { class: "row" }, h("span", { class: `chip ${a.level === "high" ? "bad" : "warn"}` }, a.level === "high" ? "High" : "Soon"), h("div", { class: "grow" }, a.words, h("div", { class: "note small" }, a.next))))) : null,
         h("div", { class: "card form" }, o.protections.map((x) => h("div", { class: "row secrow" }, x.state === "on" ? null : h("button", { class: "small secgo", onclick: (e) => e.currentTarget.dispatchEvent(new CustomEvent("securitytab", { bubbles: true, detail: { people: "people", "second-step": "people", sensitivity: "info", masking: "info", changes: "agents", web: "agents", caps: "agents", audit: "watching", stored: "backups" }[x.id] ?? "overview" })) }, "Fix"), h("span", { class: `chip ${x.state === "on" ? "on" : x.state === "partly" ? "warn" : ""}` }, word[x.state]), h("div", { class: "grow" }, h("b", {}, x.name), h("div", { class: "note small" }, x.words, x.next ? h("span", {}, " ", h("b", {}, x.next)) : null))))),
         h("p", { class: "note small" }, "The report states the settings in force. It supports an audit; it is not a certificate."),
@@ -10906,7 +10906,7 @@ function levelsEditor(page, id) {
   const org = activeOrg();
   const groups = [...new Set<any>((org.members ?? []).map((m) => m.department))];
   const lv = page.levels;
-  const summary = lv ? [lv.everyone ? `Every agent: ${ACCESS_WORDS[lv.everyone]}` : "Every other agent: No access", ...Object.entries<any>(lv.departments).map(([g, l]) => `${g}: ${ACCESS_WORDS[l]}`), ...Object.entries<any>(lv.agents).map(([a, l]) => `${org.members?.find((m) => m.bot === a)?.title ?? a}: ${ACCESS_WORDS[l]}`)].join(" · ") : "";
+  const summary = lv ? [lv.everyone ? `Every agent: ${ACCESS_WORDS[lv.everyone]}` : "Every other agent: No access", ...Object.entries<any>(lv.departments).map(([g, l]) => `${g}: ${ACCESS_WORDS[l]}`), ...Object.entries<any>(lv.agents).map(([a, l]) => `${org.members?.find((m) => m.bot === a)?.title ?? a}: ${ACCESS_WORDS[l]}`)].join(", ") : "";
   const open = () => {
     const dialog = h("dialog", { class: "aidialog levelsdialog" });
     const close = () => (dialog.close(), dialog.remove());
@@ -10936,10 +10936,10 @@ function commentsBox(page, id) {
   const text = h("textarea", { rows: 2, placeholder: "Leave a comment", "aria-label": "Leave a comment" });
   const draw = () =>
     api("GET", `workspace/pages/${id}/comments`)
-      .then((all) => fill(list, all.length ? all.map((c) => h("div", { class: "commentrow" }, h("div", {}, h("b", {}, c.authorName), h("span", { class: "note small" }, ` · ${when(c.createdAt)}`)), h("p", {}, c.text), h("button", { class: "plain small", onclick: () => attempt(async () => (await api("POST", `workspace/pages/${id}/comments/${c.id}`), draw())) }, "Resolve"))) : h("p", { class: "note small" }, "No comments.")))
+      .then((all) => fill(list, all.length ? all.map((c) => h("div", { class: "commentrow" }, h("div", {}, h("b", {}, c.authorName), h("span", { class: "note small" }, `, ${when(c.createdAt)}`)), h("p", {}, c.text), h("button", { class: "plain small", onclick: () => attempt(async () => (await api("POST", `workspace/pages/${id}/comments/${c.id}`), draw())) }, "Resolve"))) : h("p", { class: "note small" }, "No comments.")))
       .catch(() => {});
   draw();
-  return [h("div", { class: "label" }, `Comments${page.comments ? ` · ${page.comments}` : ""}`), list, text, h("button", { class: "small", onclick: () => text.value.trim() && attempt(async () => (await api("POST", `workspace/pages/${id}/comments`, { text: text.value }), (text.value = ""), draw())) }, "Add comment")];
+  return [h("div", { class: "label" }, `Comments${page.comments ? `, ${page.comments}` : ""}`), list, text, h("button", { class: "small", onclick: () => text.value.trim() && attempt(async () => (await api("POST", `workspace/pages/${id}/comments`, { text: text.value }), (text.value = ""), draw())) }, "Add comment")];
 }
 
 /** In a file's panel: the project it belongs to. */
@@ -10973,7 +10973,7 @@ function checklistBox(page, id) {
           { class: "row wstaskrow" },
           h("span", { class: "grow" }, text),
           task
-            ? h("button", { class: "plain link small", onclick: () => openTask(task.id) }, `Task #${task.number} · ${TASK_STATUS_WORDS[task.status] ?? task.status}`)
+            ? h("button", { class: "plain link small", onclick: () => openTask(task.id) }, `Task #${task.number}, ${TASK_STATUS_WORDS[task.status] ?? task.status}`)
             : h("button", { class: "small", onclick: () => newTaskDialog({ name: text.slice(0, 140), text: `From the checklist in “${page.title}” (${mark}).`, onCreated: () => (toast("The task is started. It shows here beside the item."), draw()) }) }, "Make a task"),
         );
       }),
@@ -11004,7 +11004,7 @@ function accessPicker(page, patch, org) {
       sel.value === "some"
         ? [
             ...groups.map((g) => h("label", { class: "power" }, h("input", { type: "checkbox", checked: page.access.departments.includes(g), onchange: (e) => save({ departments: e.target.checked ? [...page.access.departments, g] : page.access.departments.filter((x) => x !== g), agents: page.access.agents }) }), g)),
-            h("details", {}, h("summary", { class: "note small" }, `Or agents by name${page.access.agents.length ? ` · ${page.access.agents.length} chosen` : ""}`), (org.members ?? []).map((m) => h("label", { class: "power" }, h("input", { type: "checkbox", checked: page.access.agents.includes(m.bot), onchange: (e) => save({ departments: page.access.departments, agents: e.target.checked ? [...page.access.agents, m.bot] : page.access.agents.filter((x) => x !== m.bot) }) }), m.title))),
+            h("details", {}, h("summary", { class: "note small" }, `Or agents by name${page.access.agents.length ? `, ${page.access.agents.length} chosen` : ""}`), (org.members ?? []).map((m) => h("label", { class: "power" }, h("input", { type: "checkbox", checked: page.access.agents.includes(m.bot), onchange: (e) => save({ departments: page.access.departments, agents: e.target.checked ? [...page.access.agents, m.bot] : page.access.agents.filter((x) => x !== m.bot) }) }), m.title))),
           ]
         : null,
     );
@@ -11145,7 +11145,7 @@ function guardrailsSection(canEdit) {
         h("label", {}, "The Marketplace", choice("market", [["any", "Anything may be added"], ["approved", "Only items an owner or administrator approved"]])),
         g.market === "approved"
           ? [
-              h("div", { class: "label" }, `Approved Marketplace items · ${g.listings.length}`),
+              h("div", { class: "label" }, `Approved Marketplace items (${g.listings.length})`),
               g.listings.length ? h("ul", { class: "refused" }, g.listings.map((id) => h("li", {}, id.replace(/^team:/, "Team: ").replace(/^kit:/, "Template or playbook: "), " ", canEdit ? h("button", { class: "plain link", onclick: () => save({ removeListing: id }) }, "Remove") : null))) : h("p", { class: "note small" }, "None yet."),
               h("p", { class: "note small" }, "To approve one, open it in the Marketplace and press its add button: you are asked whether to approve it. Agents already on your team stay."),
             ]
@@ -11163,7 +11163,7 @@ function guardrailsSection(canEdit) {
       org.members?.length
         ? h("div", { class: "card form stopall" }, h("div", { class: "row wrap" }, h("div", { class: "grow" }, h("b", {}, "Stop all agents"), h("p", { class: "note small", style: "margin: 2px 0 0" }, "Every agent on your chart pauses at once. Nothing is lost; resume them from Tasks when you are ready.")), h("button", { class: "danger", onclick: () => confirm("Pause every agent now? Work in progress stops where it is and can be resumed.") && attempt(async () => (await api("POST", "work/agents/pause", { all: true }), toast("Every agent is paused. Resume them from Tasks.")), box) }, "Stop everything")))
         : null,
-      h("div", { class: "card form" }, h("b", {}, "Refused by these rules, and changes to them"), data.refused.length ? h("ul", { class: "refused" }, data.refused.map((e) => h("li", {}, h("span", { class: "note small" }, `${when(e.at)} · `), e.action, e.detail ? h("span", { class: "note small" }, ` · ${e.detail}`) : null))) : h("p", { class: "note small" }, "Nothing yet.")),
+      h("div", { class: "card form" }, h("b", {}, "Refused by these rules, and changes to them"), data.refused.length ? h("ul", { class: "refused" }, data.refused.map((e) => h("li", {}, h("span", { class: "note small" }, `${when(e.at)}, `), e.action, e.detail ? h("span", { class: "note small" }, `, ${e.detail}`) : null))) : h("p", { class: "note small" }, "Nothing yet.")),
     );
   };
   draw();
@@ -11266,7 +11266,7 @@ async function drawTables(box, pageId) {
       h(
         "div",
         { class: "row wrap" },
-        h("div", { class: "grow" }, name, h("div", { class: "note small tblnote" }, `${t.rows.length} row${t.rows.length === 1 ? "" : "s"} · ${t.agentsChangeDirectly ? "agents change it straight away" : "agents' changes wait for you"}`)),
+        h("div", { class: "grow" }, name, h("div", { class: "note small tblnote" }, `${t.rows.length} row${t.rows.length === 1 ? "" : "s"}, ${t.agentsChangeDirectly ? "agents change it straight away" : "agents' changes wait for you"}`)),
         h("button", { class: "small", onclick: () => columnsDialog(t, data.types, again) }, "Columns"),
         h("button", { class: "small", onclick: () => pickCsv((csv) => run(async () => toast(`${(await api("POST", "workspace/tables/import", { table: t.id, csv })).added} rows added.`))) }, "Import CSV"),
         h("button", { class: "small", onclick: exportCsv }, "Export CSV"),
@@ -11276,11 +11276,11 @@ async function drawTables(box, pageId) {
         ? h(
             "div",
             { class: "tblwaiting" },
-            h("div", { class: "label" }, `Waiting for you · ${t.changes.length}`),
+            h("div", { class: "label" }, `Waiting for you (${t.changes.length})`),
             t.changes.map((ch) => {
               const target = ch.row ? t.rows.find((r) => r.id === ch.row) : null;
               const words = `${ch.row ? `Change “${target ? labelOf(target) : "a deleted row"}”` : "Add a row"}: ${t.columns.filter((c) => c.id in ch.values).map((c) => `${c.name} = ${ch.values[c.id] ?? "(empty)"}`).join(", ")}`;
-              return h("div", { class: "row wrap" }, h("span", { class: "grow" }, h("b", {}, ch.authorName), ` · ${words}`, ch.note ? h("span", { class: "note small" }, ` · ${ch.note}`) : null), h("button", { class: "small primary", onclick: () => run(() => api("POST", `workspace/tables/${t.id}/changes/${ch.id}`, { decision: "accept" })) }, "Accept"), h("button", { class: "small", onclick: () => run(() => api("POST", `workspace/tables/${t.id}/changes/${ch.id}`, { decision: "decline" })) }, "Decline"));
+              return h("div", { class: "row wrap" }, h("span", { class: "grow" }, h("b", {}, ch.authorName), `: ${words}`, ch.note ? h("span", { class: "note small" }, `, ${ch.note}`) : null), h("button", { class: "small primary", onclick: () => run(() => api("POST", `workspace/tables/${t.id}/changes/${ch.id}`, { decision: "accept" })) }, "Accept"), h("button", { class: "small", onclick: () => run(() => api("POST", `workspace/tables/${t.id}/changes/${ch.id}`, { decision: "decline" })) }, "Decline"));
             }),
           )
         : null,
@@ -11415,7 +11415,7 @@ async function pageHistory(page) {
       h(
         "div",
         { class: "row" },
-        h("button", { class: "plain grow wsrevbtn", onclick: async () => fill(view, renderMarkdown((await api("GET", `workspace/pages/${page.id}/revisions/${v.rev}`)).markdown || "(empty)")) }, `${when(v.at)} · ${v.author}${i === 0 ? " · current" : ""}`),
+        h("button", { class: "plain grow wsrevbtn", onclick: async () => fill(view, renderMarkdown((await api("GET", `workspace/pages/${page.id}/revisions/${v.rev}`)).markdown || "(empty)")) }, `${when(v.at)}, ${v.author}${i === 0 ? ", current" : ""}`),
         i === 0 ? null : h("button", { class: "small", onclick: () => confirm("Put this version back? The page as it is now stays in the history.") && attempt(async () => (await api("POST", `workspace/pages/${page.id}/revisions/${v.rev}`), document.querySelector<HTMLDialogElement>("dialog.libdialog")?.close(), document.querySelector("dialog.libdialog")?.remove(), workspaceView())) }, "Put back"),
       ),
     ),
@@ -11765,7 +11765,7 @@ async function drawTaskPanel(id) {
         ]
       : null,
     h("div", { class: "label" }, `Comments${comments.length ? ` (${comments.length})` : ""}`),
-    h("div", { class: "taskcomments" }, comments.map((c) => h("div", { class: `taskcomment ${c.author === "owner" ? "mine" : ""}` }, h("div", { class: "note small" }, `${c.authorName} · ${shortWhen(c.at)}${c.author === "owner" && !c.delivered ? " · goes to the agent when its current step ends" : ""}`), h("div", {}, c.text)))),
+    h("div", { class: "taskcomments" }, comments.map((c) => h("div", { class: `taskcomment ${c.author === "owner" ? "mine" : ""}` }, h("div", { class: "note small" }, `${c.authorName}, ${shortWhen(c.at)}${c.author === "owner" && !c.delivered ? ", goes to the agent when its current step ends" : ""}`), h("div", {}, c.text)))),
     t.status !== "cancelled" ? [comment, h("div", { class: "row" }, h("button", { class: t.status === "review" ? "small" : "small primary", onclick: sendComment }, t.status === "review" ? "Send back with this comment" : "Comment"), h("span", { class: "note small" }, "⌘↵ to send"))] : null,
     t.status !== "done" && t.status !== "cancelled" ? h("div", { class: "taskdanger" }, h("button", { class: "plain small danger", onclick: () => confirm(`Cancel task #${t.number}${t.subtasks.open ? ` and its ${t.subtasks.open} open sub-task${t.subtasks.open === 1 ? "" : "s"}` : ""}? Work done so far is kept.`) && act(() => api("POST", `work/${id}/cancel`)) }, "Cancel task")) : null,
   );
@@ -11786,7 +11786,7 @@ async function newTaskDialog({ parent = null, owner = "", text = "", goal = "", 
   );
   const title = h("input", { maxlength: 140, placeholder: "e.g. Find ten wholesale bakeries near us", "aria-label": "Task", value: name });
   const details = h("textarea", { rows: 5, placeholder: "What should be done, what good looks like, anything they need to know (optional)", "aria-label": "Details" }, text);
-  const who = h("select", { "aria-label": "Assign to" }, org.members.map((m) => h("option", { value: m.bot, selected: m.bot === (owner || parent?.owner) }, `${m.title} · ${m.department}`)));
+  const who = h("select", { "aria-label": "Assign to" }, org.members.map((m) => h("option", { value: m.bot, selected: m.bot === (owner || parent?.owner) }, `${m.title}, ${m.department}`)));
   const priority = h("select", { "aria-label": "Priority" }, ["urgent", "high", "normal", "low"].map((p) => h("option", { value: p, selected: p === (parent?.priority ?? "normal") }, PRIORITY_WORDS[p])));
   const got = await libDialog(
     parent ? `New sub-task of #${parent.number}` : "New task",
@@ -11855,7 +11855,7 @@ function drawGoals() {
               h(
                 "div",
                 { class: `goalproject st-${p.status}` },
-                h("span", { class: "grow" }, h("b", {}, `◇ ${p.title}`), h("span", { class: "note small" }, [p.leadName ? `Led by ${p.leadName}` : "No lead", p.tasks.total ? `${p.tasks.done} of ${p.tasks.total} tasks done` : "No tasks yet", p.status !== "active" ? (p.status === "done" ? "Done" : "Paused") : null].filter(Boolean).join(" · "))),
+                h("span", { class: "grow" }, h("b", {}, `◇ ${p.title}`), h("span", { class: "note small" }, [p.leadName ? `Led by ${p.leadName}` : "No lead", p.tasks.total ? `${p.tasks.done} of ${p.tasks.total} tasks done` : "No tasks yet", p.status !== "active" ? (p.status === "done" ? "Done" : "Paused") : null].filter(Boolean).join(", "))),
                 h("button", { class: "plain small", onclick: () => (((ui.taskFilter ??= { who: "", q: "", cancelled: false, plan: "" }).plan = `project:${p.id}`), (ui.tasksMode = "board"), drawBoard()) }, "Tasks"),
                 h("button", { class: "plain small", onclick: () => newTaskDialog({ projectId: p.id, owner: p.lead || "" }) }, "+ Task"),
                 h("button", { class: "plain small", onclick: () => go("project", p.id) }, "Open"),
@@ -12027,7 +12027,7 @@ async function projectView() {
   const tab = (ui.projectTab ??= "overview");
   const tabBtn = (key, label) => h("button", { class: tab === key ? "on" : "", role: "tab", "aria-selected": String(tab === key), onclick: () => ((ui.projectTab = key), again()) }, label);
   const status = h("select", { "aria-label": "Status", onchange: (e) => act(() => api("PATCH", `projects/${p.id}`, { status: e.target.value })) }, Object.entries(PROJECT_STATUS_WORDS).map(([v, words]) => h("option", { value: v, selected: p.status === v }, words)));
-  const taskRow = (t) => h("button", { class: "plain projectrow", onclick: () => openTask(t.id) }, h("span", { class: `taskdot st-${t.status}`, title: TASK_STATUS_WORDS[t.status] }), h("span", { class: "grow" }, `#${t.number} ${t.title}`), h("span", { class: "note small" }, `${t.ownerName} · ${TASK_STATUS_WORDS[t.status]}`));
+  const taskRow = (t) => h("button", { class: "plain projectrow", onclick: () => openTask(t.id) }, h("span", { class: `taskdot st-${t.status}`, title: TASK_STATUS_WORDS[t.status] }), h("span", { class: "grow" }, `#${t.number} ${t.title}`), h("span", { class: "note small" }, `${t.ownerName}, ${TASK_STATUS_WORDS[t.status]}`));
   const needs = data.tasks.filter((t) => ["review", "waiting", "blocked"].includes(t.status));
   const startChat = () =>
     attempt(async () => {
@@ -12045,7 +12045,7 @@ async function projectView() {
   const remove = () => confirm(`Remove the project “${p.title}”?\n\nIts ${data.tasks.length} task${data.tasks.length === 1 ? "" : "s"} stay, without a project. Its chats move to General, and the project's own memory is deleted.`) && attempt(async () => (await api("DELETE", `projects/${p.id}`), (ui.projects = null), await loadSpaces().catch(() => {}), go("projects")), col);
   const overview = () => [
     h("section", { class: "card" }, h("div", { class: "label" }, "What it covers"), p.description ? h("p", {}, p.description) : h("p", { class: "note" }, "No description yet. Press Edit to add one."), h("div", { class: "label" }, "Done when"), p.doneWhen ? h("p", {}, p.doneWhen) : h("p", { class: "note" }, "Not said yet. Saying what done looks like helps your agents aim at it.")),
-    h("section", { class: "card" }, h("div", { class: "label" }, `Needs you · ${needs.length}`), needs.length ? needs.map(taskRow) : h("p", { class: "note" }, "Nothing in this project is waiting on you.")),
+    h("section", { class: "card" }, h("div", { class: "label" }, `Needs you (${needs.length})`), needs.length ? needs.map(taskRow) : h("p", { class: "note" }, "Nothing in this project is waiting on you.")),
     h("section", { class: "card" }, h("div", { class: "label" }, "Team"), p.team.length ? h("p", {}, p.team.join(", ")) : h("p", { class: "note" }, "Nobody yet. Agents join when they take a task in the project.")),
   ];
   const tasks = () => {
@@ -12067,7 +12067,7 @@ async function projectView() {
     }, col);
   const files = () => [
     h("div", { class: "row wrap" }, h("span", { class: "grow note" }, "The documents, sheets, slides, notes and pages of this project. Agents working on the project's tasks are told about them. Add an existing file from its side panel, under Project."), ["doc", "sheet", "deck", "note"].map((k) => h("button", { class: "small", onclick: () => newFile(k) }, `+ ${FILE_KIND[k]}`))),
-    (data.files ?? []).length ? h("section", { class: "card" }, data.files.map((f) => h("button", { class: "plain projectrow", onclick: () => openPage(f.id) }, h("span", { class: "grow" }, f.title), h("span", { class: "note small" }, `${FILE_KIND[f.kind] ?? "File"} · ${f.updatedBy} · ${officeDay(f.updatedAt)}`)))) : h("p", { class: "note" }, "No files in this project yet."),
+    (data.files ?? []).length ? h("section", { class: "card" }, data.files.map((f) => h("button", { class: "plain projectrow", onclick: () => openPage(f.id) }, h("span", { class: "grow" }, f.title), h("span", { class: "note small" }, `${FILE_KIND[f.kind] ?? "File"}, ${f.updatedBy}, ${officeDay(f.updatedAt)}`)))) : h("p", { class: "note" }, "No files in this project yet."),
   ];
   const chats = () => [
     h("div", { class: "row" }, h("span", { class: "grow note" }, "Chats in this project share the project's own memory, kept apart from other projects."), h("button", { class: "small primary", onclick: startChat }, "+ Chat in this project")),
@@ -12076,8 +12076,8 @@ async function projectView() {
   fill(
     col,
     h("button", { class: "plain back", onclick: () => go("projects") }, "← All projects"),
-    h("div", { class: "row wrap projecthead" }, h("div", { class: "grow" }, h("h1", {}, p.title), h("div", { class: "note" }, [p.leadName ? `Led by ${p.leadName}` : "No lead", p.goalTitle ? `Serves: ${p.goalTitle}` : "No goal", p.due ? dueWords(p.due) : "No due day"].join(" · "), p.healthWhy ? ` · ${p.healthWhy}` : "")), healthTag(p), status, h("button", { class: "small", onclick: () => projectDialog({ project: p }) }, "Edit"), h("button", { class: "small plain danger", onclick: remove }, "Remove")),
-    h("div", { class: "segmented projecttabs", role: "tablist", "aria-label": "Parts of this project" }, tabBtn("overview", "Overview"), tabBtn("tasks", `Tasks · ${data.tasks.length}`), tabBtn("files", `Files · ${(data.files ?? []).length}`), tabBtn("chats", `Chats · ${data.chats.length}`)),
+    h("div", { class: "row wrap projecthead" }, h("div", { class: "grow" }, h("h1", {}, p.title), h("div", { class: "note" }, [p.leadName ? `Led by ${p.leadName}` : "No lead", p.goalTitle ? `Serves: ${p.goalTitle}` : "No goal", p.due ? dueWords(p.due) : "No due day"].join(", "), p.healthWhy ? `, ${p.healthWhy}` : "")), healthTag(p), status, h("button", { class: "small", onclick: () => projectDialog({ project: p }) }, "Edit"), h("button", { class: "small plain danger", onclick: remove }, "Remove")),
+    h("div", { class: "segmented projecttabs", role: "tablist", "aria-label": "Parts of this project" }, tabBtn("overview", "Overview"), tabBtn("tasks", `Tasks (${data.tasks.length})`), tabBtn("files", `Files (${(data.files ?? []).length})`), tabBtn("chats", `Chats (${data.chats.length})`)),
     tab === "tasks" ? tasks() : tab === "files" ? files() : tab === "chats" ? chats() : overview(),
   );
 }
