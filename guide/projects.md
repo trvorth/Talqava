@@ -8,7 +8,7 @@ A project is one folder for a body of work, such as onboarding a client, a launc
 - **A card for each project**: its name, the goal it serves, a bar and a line for tasks done out of the total with what they have cost so far and its due day, one line on where it stands (**Needs you**, **On track**, **At risk**, **Behind**, **Paused** or **Finished**), who is on it, and **Open**.
 - Projects that need you come first. **Show finished projects** at the bottom brings the finished ones into view.
 - **New project** at the top right, and a **Start a project** card after the last one.
-- **A project's page**, when you click a card: its name, lead, goal and due day, a status menu, **Edit** and **Remove**, and three parts: **Overview**, **Tasks** and **Chats**.
+- **A project's page**, when you click a card: its name, a line with its lead, due day and who is on it (only what is set), a status menu and **Edit**. Below, on one page: what it covers, **Needs you** when something waits on you, then its **Tasks**, **Files** and **Sessions**. **Remove this project** is at the bottom.
 
 ## Key ideas
 
@@ -39,9 +39,9 @@ A project is one folder for a body of work, such as onboarding a client, a launc
 
 ### Chat inside a project
 
-1. Open the project and choose **Chats**.
-2. Press **+ Chat in this project**. The chat opens in the project, with the project's memory.
-3. Earlier chats are listed here. Click one to open it.
+1. Open the project and go down to **Sessions**.
+2. Press **Ask in this project**. The session opens in the project, with the project's memory.
+3. Earlier sessions are listed here. Click one to open it.
 
 You can also pick the project at the top of the chat list on the **Chat** page.
 
@@ -56,7 +56,7 @@ Agents working on the project's tasks are told which files belong to it, so they
 ### See what needs you
 
 1. On the **Projects** page, tick **Needs me** to see only projects with something waiting on you.
-2. Open one. **Needs you** on the **Overview** lists the tasks to review, answer or unblock. Click a task to open it.
+2. Open one. **Needs you**, near the top of its page, lists the tasks to review, answer or unblock. Click a task to open it.
 
 ### Pause, finish or remove a project
 
