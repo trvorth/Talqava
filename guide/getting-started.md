@@ -141,4 +141,5 @@ Every word Talqava uses, in one place: [Words Talqava uses](glossary.md).
 
 - Open **Help with this page** from the account button at the bottom left for the guide to the page you are on. **Show the welcome again** is in the same menu.
 - Each page's guide has an **If something goes wrong** section with the common messages and fixes.
+- For news about the product, follow Talqava on X (x.com/talqava): the account button at the bottom left has **Follow us on X**.
 - Visit talqava.com, or report a problem on the project's GitHub page (github.com/Talqava/Talqava/issues).

@@ -454,6 +454,8 @@ const ICONS = {
   slides: "M3.5 5h13v8.5h-13zM10 13.5v3M7 16.5h6M7 8.5h6",
   projects: "M3 6.5a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.5h6.5A1.5 1.5 0 0 1 17 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z",
   guide: '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>',
+  // A megaphone, drawn for Talqava: product news.
+  news: "M3.5 8.5v3H6l6 3.5V5L6 8.5zM6 11.5l1 4h2M14.5 8a2.5 2.5 0 0 1 0 4",
   library: "M3.5 6A1.5 1.5 0 0 1 5 4.5h3l1.5 2H15A1.5 1.5 0 0 1 16.5 8v6A1.5 1.5 0 0 1 15 15.5H5A1.5 1.5 0 0 1 3.5 14zM7 10.5h6M7 12.8h4",
 };
 const icon = (name) => {
@@ -540,6 +542,8 @@ function accountMenu(anchor) {
     // Help opens the guide for the page you are on; the welcome can be seen again from here.
     row("guide", guideFor(state.view) ? "Help with this page" : "Help", () => showGuide(guideFor(state.view) ?? "getting-started")),
     row("new", "Show the welcome again", () => showWelcome()),
+    // Product news. A plain link, so the Mac app hands it to the owner's own browser.
+    h("a", { class: "acctrow", role: "menuitem", href: "https://x.com/talqava", target: "_blank", rel: "noopener", onclick: () => menu.close() }, icon("news"), h("span", { class: "grow" }, "Follow us on X")),
     me ? row("security", "Sign out", () => attempt(async () => (await api("POST", "logout"), (state.me = null), showLogin()))) : null,
   );
   document.body.append(menu);

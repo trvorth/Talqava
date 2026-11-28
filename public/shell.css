@@ -488,3 +488,7 @@ details.agentmore > * + * { margin-top: 10px; }
 .mfoot .mono, .mcard .mono, .core-card .mono, summary .what { font-family: var(--sans); }
 /* A department's name is quiet text in both looks; its colour is on the agent's tile. */
 .persondept { color: var(--muted); }
+
+/* A link in the account menu (Follow us on X) looks like the rows around it. */
+a.acctrow { text-decoration: none; box-sizing: border-box; }
+a.acctrow:hover { text-decoration: none; }
