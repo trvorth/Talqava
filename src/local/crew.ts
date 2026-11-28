@@ -18,6 +18,8 @@ export interface CrewProblem {
 }
 
 const parsedBots = new Map<string, { stamp: string; bot: Bot }>();
+/** For anything else that writes an agent's file: what is kept is read again. */
+export const forgetAgents = () => parsedBots.clear();
 
 function readFolder(folder: string, source: BotSource, bots: Map<string, Bot>, problems: CrewProblem[]) {
   let names: string[];
@@ -89,6 +91,8 @@ export function saveBot(id: string, input: Record<string, unknown>): Bot {
   const bot = parseBot(id, text, "personal");
   fs.mkdirSync(personalDir(), { recursive: true });
   fs.writeFileSync(path.join(personalDir(), `${id}.yaml`), text, { mode: 0o600 });
+  // What is kept of the agents' files is dropped whenever one is written, so a save is never missed.
+  parsedBots.clear();
   return bot;
 }
 
@@ -106,4 +110,5 @@ export function removeBot(id: string) {
   const file = path.join(personalDir(), `${id}.yaml`);
   if (!fs.existsSync(file)) throw new Error("Only your own bots can be removed here.");
   fs.rmSync(file);
+  parsedBots.clear();
 }

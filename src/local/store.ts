@@ -60,6 +60,9 @@ export function writeJson(file: string, value: unknown, mode = 0o600) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode });
   fs.renameSync(tmp, file);
+  // What is kept of the settings is dropped whenever they are written: two saves of the same length in the same
+  // instant leave the file looking unchanged, and the second must not be missed.
+  if (configKept?.file === file) configKept = null;
 }
 
 export const newId = () => crypto.randomBytes(8).toString("hex");
@@ -285,6 +288,8 @@ class FileConversations implements ConversationStore {
   save(conversation: Conversation, { touch = true } = {}) {
     if (touch) conversation.updatedAt = new Date().toISOString();
     writeJson(convFile(conversation.id), conversation);
+    // Its line in the list is worked out again: a save is never missed, whatever the file's time says.
+    this.#rows.delete(`${conversation.id}.json`);
   }
 
   create(extra: Partial<Conversation> = {}): Conversation {
