@@ -6,6 +6,26 @@ What changed in Talqava, newest first. The format follows [Keep a Changelog](htt
 
 Everything so far, on the way to the first release (0.1.0).
 
+### Talqava Office
+
+The app is now called Talqava Office, and does seven jobs: ask, team, tasks, approvals, apps, connections, and trust and cost. Everything else is set aside under Settings › Labs until it has an app of its own; nothing was deleted.
+
+- **Five places** on the strip at the left: Home, Tasks, Team, Apps and Inbox. The account button holds Connections, Security, the Activity log, Usage and Settings.
+- **Home** is one box to ask for anything, with everything you asked for listed below and what each cost.
+- **Apps** ([#288](https://github.com/Talqava/Talqava/pull/288), [#289](https://github.com/Talqava/Talqava/pull/289)): Files is the first app. Contacts can be added: people, companies and notes, kept as shared records. Agents look people up freely and ask before they add or change anyone.
+- **Tasks**: what needs you is always at the top; one task shows one line of who and when, one button, and the rest folded away ([#285](https://github.com/Talqava/Talqava/pull/285)). Repeating work shows its run history, what it costs and a monthly limit.
+- **Inbox** is the one place you say yes. A task that fails says why and can be tried again from where it stopped.
+- **Plain words**: what an agent did is shown as steps anyone can read; times are said as "10 minutes ago" and "yesterday".
+- **Add someone** puts an agent on your team in one step, from a short list.
+- **Backups** can be restored in place, with an undo.
+- **Light by default**, with dark and "match my computer" as choices. The Mac window follows the look.
+- **Follow us on X** in the account menu and the Mac Help menu ([#284](https://github.com/Talqava/Talqava/pull/284)).
+
+### Under the hood
+
+- The screens' wording helpers are in a file of their own with tests; a health test keeps the largest files from growing and fails on unused code or styles ([#291](https://github.com/Talqava/Talqava/pull/291), [#292](https://github.com/Talqava/Talqava/pull/292)).
+- About 300 lines of unused styles and 100 lines of dead code removed.
+
 ### Organizations ([#8](https://github.com/Talqava/Talqava/pull/8), [#9](https://github.com/Talqava/Talqava/pull/9))
 
 - An organization starts with only the owner, who builds it one position at a time.

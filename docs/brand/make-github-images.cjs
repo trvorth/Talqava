@@ -25,7 +25,7 @@ body { margin: 0; width: 1280px; height: 640px; background: #0A0A0A; color: #F2F
 h1 { margin: 0; font-family: "Space Grotesk", Inter, sans-serif; font-weight: 600; font-size: 52px; letter-spacing: -0.5px; }
 h1 b { color: #00D26A; font-weight: 600; }
 p { margin: 0; font-size: 24px; color: #B8B8B8; letter-spacing: 0.2px; }
-</style></head><body><div class="grid"></div><div class="glow"></div><div class="wrap">${lockup}<h1>Run your organization with <b>AI agents</b></h1><p>Open source · MIT licence · talqava.com</p></div></body></html>`;
+</style></head><body><div class="grid"></div><div class="glow"></div><div class="wrap">${lockup}<h1>Your AI team, in <b>one office</b></h1><p>Open source · MIT licence · talqava.com</p></div></body></html>`;
 
 async function shoot(html, width, height, file) {
   const win = new BrowserWindow({ width, height, show: false, frame: false, useContentSize: true, webPreferences: { offscreen: true, zoomFactor: 1 } });
