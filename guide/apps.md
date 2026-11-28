@@ -5,7 +5,8 @@ Apps are the tools your business runs on. Talqava Office is your team of AI agen
 ## What is on this page
 
 - **Yours**: a tile for each app you have. Each shows its name, what it is for, and one line on what is new.
-- A line at the bottom says which apps are being built. They will appear here for you to add.
+- **Add an app**: apps you do not have yet, each with one sentence and an **Add** button. Pressing it shows what the app keeps, what it may use and who made it before anything is added.
+- A line at the bottom says which apps are being built.
 
 **Files** is the first app and comes with Talqava Office. It holds the documents, notes and pages you and your agents write, and the files you bring from your computer.
 
@@ -27,4 +28,5 @@ Apps are the tools your business runs on. Talqava Office is your team of AI agen
 ## Related
 
 - [Files](office.md)
+- [Contacts](contacts.md)
 - [Getting started](getting-started.md)

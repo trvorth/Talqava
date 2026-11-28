@@ -142,6 +142,8 @@ export interface Config {
   assistantSeesGroups?: boolean;
   /** Parts of Talqava that are set aside and shown only when the owner switches them on (Settings › Labs). */
   labs?: string[];
+  /** Apps the owner added to Talqava Office (Files comes with it and is not listed). */
+  apps?: string[];
   /** The last model check of each model, by ref. */
   modelChecks: Record<string, CheckResult>;
   /** Repositories bots may work on, by their top folder. */
@@ -188,6 +190,10 @@ export function getConfig(): Config {
 }
 
 /** The parts of Talqava that can be set aside: spreadsheets and slides, the organization designer, features for a company with several people, company templates and playbooks, and Git repositories. */
+/** Apps that can be added to Talqava Office. */
+export const ADDABLE_APPS = ["contacts"];
+/** Whether the owner has added this app. */
+export const hasApp = (id: string) => (getConfig().apps ?? []).includes(id);
 export const LABS = ["office", "org", "company", "templates", "git", "goals", "desk", "chart", "projects"];
 
 export function saveConfig(patch: Partial<Config>): Config {
@@ -222,6 +228,7 @@ export function publicConfig() {
     backups: cfg.backups ?? [],
     assistantSeesGroups: cfg.assistantSeesGroups !== false,
     labs: (cfg.labs ?? []).filter((id) => LABS.includes(id)),
+    apps: (cfg.apps ?? []).filter((id) => ADDABLE_APPS.includes(id)),
     planFirst: cfg.planFirst ?? "leads",
     moveUp: cfg.moveUp !== false,
     guardrails: cfg.guardrails ?? {},

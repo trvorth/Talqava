@@ -1,4 +1,5 @@
 // Web server of the local edition: serves the chat page and the small JSON API behind it.
+import { contacts } from "./contacts.ts";
 import { forgetFound } from "./tool-discovery.ts";
 import { stripTypeScriptTypes } from "node:module";
 import http from "node:http";
@@ -24,7 +25,7 @@ import {
   spaces,
   jobStore,
   readJson,
-  writeJson, LABS } from "./store.ts";
+  writeJson, LABS, ADDABLE_APPS } from "./store.ts";
 import type { Config, ProviderConfig } from "./store.ts";
 import { CAUTION_TOOLS, localRunSpec } from "./tools.ts";
 import { closeConnectors } from "./connectors.ts";
@@ -104,6 +105,7 @@ const GUIDES = [
   ["marketplace", "Marketplace"],
   ["workspace", "Workspace"],
   ["apps", "Apps"],
+  ["contacts", "Contacts"],
   ["office", "Files: Documents, Sheets and Notes"],
   ["security", "Security: people, roles and sign-in"],
   ["glossary", "Words Talqava uses"],
@@ -582,6 +584,8 @@ async function updateSettings(body: any) {
   if (typeof body.assistantSeesGroups === "boolean") patch.assistantSeesGroups = body.assistantSeesGroups;
   // Which set-aside parts of Talqava are shown. Nothing is deleted either way: switching one off only hides it.
   if (Array.isArray(body.labs)) patch.labs = LABS.filter((id) => body.labs.includes(id));
+  // Which apps the owner has added. Removing one only takes it out of view: its records are kept.
+  if (Array.isArray(body.apps)) patch.apps = ADDABLE_APPS.filter((id) => body.apps.includes(id));
   if (["leads", "all", "never"].includes(body.planFirst)) patch.planFirst = body.planFirst;
   if (body.privacy === "off" || body.privacy === "mask") patch.privacy = body.privacy;
   if (typeof body.moveUp === "boolean") patch.moveUp = body.moveUp;
@@ -1814,6 +1818,25 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     const file = doc && path.join(ROOT, doc.file);
     if (!doc || !file || !fs.existsSync(file)) throw new HttpError(404, "There is no such document.");
     return send(res, 200, { id: doc.id, title: doc.title, markdown: fs.readFileSync(file, "utf8") });
+  }
+
+  // ---------- Contacts: people and companies, the first shared records ----------
+  if (parts[0] === "contacts") {
+    const org = orgs.active();
+    const [, kind, id, sub] = parts;
+    if (route === "GET contacts" && !kind) return send(res, 200, await attempt(() => ({ people: contacts.people(org, url.searchParams.get("q") ?? ""), companies: contacts.companies(org) })));
+    if (route === "POST contacts" && kind === "import") return send(res, 200, await attempt(() => contacts.importCsv(org, body.csv)));
+    if (kind === "people") {
+      if (route === "POST contacts" && !id) return send(res, 200, await attempt(() => contacts.addPerson(org, body)));
+      if (route === "GET contacts" && id) return send(res, 200, await attempt(() => contacts.person(org, id)));
+      if (route === "PATCH contacts" && id) return send(res, 200, await attempt(() => contacts.updatePerson(org, id, body)));
+      if (route === "DELETE contacts" && id) return send(res, 200, await attempt(() => (contacts.removePerson(org, id), { ok: true })));
+      if (route === "POST contacts" && id && sub === "notes") return send(res, 200, await attempt(() => contacts.addNote(org, id, body.text)));
+    }
+    if (kind === "companies" && id) {
+      if (route === "PATCH contacts") return send(res, 200, await attempt(() => contacts.updateCompany(org, id, body)));
+      if (route === "DELETE contacts") return send(res, 200, await attempt(() => (contacts.removeCompany(org, id), { ok: true })));
+    }
   }
 
   // ---------- the workspace: pages the owner and the agents share ----------
