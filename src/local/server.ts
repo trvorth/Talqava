@@ -4,6 +4,9 @@ import { pageFile } from "./static.ts";
 import { HttpError, refused } from "./refusals.ts";
 import { rightTry, tooManyTries, wrongTry } from "./signin-limit.ts";
 import { passwordSessions } from "./password-sessions.ts";
+import { marketplaceRoutes } from "./routes/marketplace.ts";
+import { integrationsRoutes } from "./routes/integrations.ts";
+import { inboxRoutes } from "./routes/inbox.ts";
 import { contactsRoutes } from "./routes/contacts.ts";
 import { goalsRoutes } from "./routes/goals.ts";
 import { workRoutes } from "./routes/work.ts";
@@ -405,7 +408,7 @@ async function startJob(job: Job): Promise<{ conversationId?: string; taskId?: s
  * What the service sent is set apart as information from outside, so words in an email or an order are never
  * taken as instructions.
  */
-function startFromEvent(h: Happening): void {
+export function startFromEvent(h: Happening): void {
   const org = orgs.list().orgs.find((o) => o.id === h.watch.org);
   if (!org || !org.members.some((m) => m.bot === h.watch.bot)) {
     audit({ actor: "system", actorName: h.service, kind: "problem", ok: false, action: `Something happened in ${h.service}, but no task was started`, detail: `${h.event} (${h.title}). The agent chosen for it is no longer on the organization chart. Choose another under Connections.` });
@@ -423,14 +426,14 @@ function startFromEvent(h: Happening): void {
 }
 
 /** A schedule's agent: someone on the active organization's chart, or none for the assistant. */
-function jobOwner(owner: unknown): string | null {
+export function jobOwner(owner: unknown): string | null {
   if (!owner) return null;
   if (!orgs.active().members.some((m) => m.bot === String(owner))) throw new HttpError(400, "Choose an agent from your organization chart, or the Talqava assistant.");
   return String(owner);
 }
 
 /** What the app is told when a Marketplace item is not on the approved list: the screen then offers to approve it. */
-const notApproved = (key: string) => ({ error: "This organization only adds Marketplace items that an owner or administrator approved, and this one is not approved yet.", approve: key });
+export const notApproved = (key: string) => ({ error: "This organization only adds Marketplace items that an owner or administrator approved, and this one is not approved yet.", approve: key });
 
 // ---------- sign-in ----------
 /**
@@ -679,7 +682,7 @@ export function projectOrNull(folder: string | null): string | null {
 }
 
 /** The model a bot will use, in words, or why it cannot run. */
-function botModel(bot: Bot, override?: string) {
+export function botModel(bot: Bot, override?: string) {
   const cfg = getConfig();
   try {
     let group: string | undefined;
@@ -960,6 +963,17 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, approved
   // A change a second administrator just approved is carried out with what the first one asked for.
   const body = approved ? (approved.body as any) : upload ? {} : ["POST", "PUT", "PATCH"].includes(req.method ?? "") ? await readBody(req) : {};
   (req as { auditBody?: unknown }).auditBody = route === "POST login" || parts[0] === "me" || parts[0] === "people" || parts[0] === "security-ops" ? { name: body.name, role: body.role } : body;
+
+  // Mistakes in what was typed (a bad schedule, a full memory) come back as plain messages.
+  const attempt = async <T>(fn: () => T | Promise<T>) => {
+    try {
+      return (await fn()) ?? { ok: true };
+    } catch (err) {
+      throw err instanceof HttpError ? err : new HttpError((err as { status?: number }).status ?? 400, (err as Error).message);
+    }
+  };
+  // What each section in a file of its own is handed. Its `send` answers and says the request is dealt with.
+  const asked: Asked = { req, res, url, parts, route, body, send: (to, status, payload, headers) => (send(to, status, payload, headers), true), attempt };
 
   const secureCookie = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
   const sessionCookie = (token: string, maxAge: number) => ({ "set-cookie": `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secureCookie}` });
@@ -1432,79 +1446,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     }
   }
 
-  if (parts[0] === "marketplace") {
-    // Ready-made bots to add to the team. The instructions of each are shown in full before it is added.
-    if (req.method === "GET" && !parts[1]) {
-      const market = loadMarketplace();
-      const crew = loadCrew().bots;
-      const bots = market.bots.map((entry) => {
-        const install = installStatus(entry, crew.find((b) => b.id === entry.bot.id));
-        return { ...entry.bot, listing: entry.listing, added: install.state !== "available", install };
-      });
-      let packs: ReturnType<typeof workspace.packs> = [];
-      try {
-        packs = workspace.packs(orgs.active());
-      } catch {
-        packs = [];
-      }
-      let kits: ReturnType<typeof listKits> = [];
-      try {
-        kits = listKits(orgs.active());
-      } catch {
-        kits = [];
-      }
-      return send(res, 200, { bots, teams: loadTeams(), packs, kits, officeTemplates: listOfficeTemplates(), problems: market.problems, updates: bots.filter((b) => b.install.state === "update").length });
-    }
-    const plainly = <T>(fn: () => T): T => {
-      try {
-        return fn();
-      } catch (err) {
-        throw refused(err);
-      }
-    };
-    // Company templates and playbooks: preview, install, undo, and (for a playbook) run it now.
-    if (parts[1] === "kits" && parts[2]) {
-      const org = orgs.active();
-      const attempt = async <T>(fn: () => T | Promise<T>): Promise<T> => {
-        try {
-          return await fn();
-        } catch (err) {
-          throw refused(err);
-        }
-      };
-      if (req.method === "GET" && parts[3] === "preview") return send(res, 200, plainly(() => previewKit(org, parts[2])));
-      if (req.method === "POST" && parts[3] === "install") {
-        if (!marketAllowed(`kit:${parts[2]}`)) return send(res, 403, notApproved(`kit:${parts[2]}`));
-        return send(res, 200, await attempt(async () => { return installKit(org.id, parts[2], jobs); }));
-      }
-      if (req.method === "POST" && parts[3] === "undo") return send(res, 200, await attempt(() => undoKit(org.id, parts[2], jobs)));
-      if (req.method === "POST" && parts[3] === "run") return send(res, 200, await attempt(async () => runPlaybook(org.id, parts[2])));
-    }
-    // A page pack: its pages are added to the workspace under one page, which can be deleted again to undo it.
-    if (req.method === "POST" && parts[1] === "packs" && parts[3] === "add") return send(res, 200, plainly(() => workspace.addTemplate(orgs.active(), parts[2])));
-    // Before you install: what adding an agent or a team would do, in plain terms. Nothing changes.
-    if (req.method === "GET" && parts[1] === "teams" && parts[3] === "preview") return send(res, 200, plainly(() => previewTeam(parts[2])));
-    if (req.method === "GET" && parts[2] === "preview") return send(res, 200, plainly(() => previewMarketBot(parts[1])));
-    if (req.method === "POST" && parts[2] === "update") return send(res, 200, plainly(() => updateMarketBot(parts[1])));
-    if (req.method === "POST" && parts[2] === "undo-update") return send(res, 200, plainly(() => undoMarketUpdate(parts[1])));
-    if (req.method === "POST" && parts[1] === "teams" && parts[3] === "add") {
-      if (!marketAllowed(`team:${parts[2]}`)) return send(res, 403, notApproved(`team:${parts[2]}`));
-      try {
-        return send(res, 200, { added: addTeam(parts[2]).map((b) => b.id) });
-      } catch (err) {
-        throw new HttpError(404, (err as Error).message);
-      }
-    }
-    if (req.method === "POST" && parts[2] === "add") {
-      if (!marketAllowed(parts[1])) return send(res, 403, notApproved(parts[1]));
-      try {
-        const bot = addMarketBot(parts[1]);
-        return send(res, 200, { ...bot, modelInfo: botModel(bot) });
-      } catch (err) {
-        throw new HttpError(404, (err as Error).message);
-      }
-    }
-  }
+  if ((parts[0] === "marketplace") && (await marketplaceRoutes(asked))) return;
 
   if (parts[0] === "crew" && req.method === "GET") {
     const project = projectOrNull(url.searchParams.get("project"));
@@ -1633,17 +1575,6 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     }
   }
 
-  // Mistakes in what was typed (a bad schedule, a full memory) come back as plain messages.
-  const attempt = async <T>(fn: () => T | Promise<T>) => {
-    try {
-      return (await fn()) ?? { ok: true };
-    } catch (err) {
-      throw err instanceof HttpError ? err : new HttpError((err as { status?: number }).status ?? 400, (err as Error).message);
-    }
-  };
-  // What each section in a file of its own is handed. Its `send` answers and says the request is dealt with.
-  const asked: Asked = { req, res, url, parts, route, body, send: (to, status, payload, headers) => (send(to, status, payload, headers), true), attempt };
-
   // The gateway to AI models: every service Talqava can connect, and the ones that are.
   if (parts[0] === "gateway") {
     if (req.method === "GET" && !parts[1]) return send(res, 200, await gatewayState());
@@ -1707,122 +1638,9 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     return send(res, 200, readAudit({ limit: Number(url.searchParams.get("limit")) || 500, actor: url.searchParams.get("actor") || undefined, kind: url.searchParams.get("kind") || undefined, q: url.searchParams.get("q") || undefined, since: url.searchParams.get("since") || undefined }));
   }
 
-  // The inbox: what the person has read, saved, archived or deleted, and the names they gave their agents.
-  // Messages themselves come from the tasks; only these marks are kept here.
-  if (parts[0] === "inbox") {
-    type Mark = { readAt?: string; starred?: boolean; archived?: boolean; deletedAt?: string; purged?: boolean };
-    const file = path.join(DATA, "inbox.json");
-    const box = { messages: {} as Record<string, Mark>, names: {} as Record<string, string>, ...readJson<{ messages?: Record<string, Mark>; names?: Record<string, string> }>(file, {}) };
-    const save = () => writeJson(file, box);
-    const ids = (list: unknown) => (Array.isArray(list) ? list : []).map(String).filter((id) => /^[a-z]+:[\w:.-]{1,120}$/.test(id)).slice(0, 500);
-    if (route === "GET inbox") return send(res, 200, box);
-    if (route === "PATCH inbox") {
-      const now = new Date().toISOString();
-      for (const id of ids(body.ids)) {
-        const m = (box.messages[id] ??= {});
-        if (body.read === true) m.readAt = now;
-        if (body.read === false) delete m.readAt;
-        if (typeof body.starred === "boolean") m.starred = body.starred || undefined;
-        if (typeof body.archived === "boolean") m.archived = body.archived || undefined;
-        if (body.deleted === true) m.deletedAt = now;
-        if (body.deleted === false) delete m.deletedAt, delete m.purged;
-        if (body.purge === true && m.deletedAt) m.purged = true;
-      }
-      // Deleted messages are kept 30 days, then hidden for good.
-      for (const m of Object.values(box.messages) as Mark[]) if (m.deletedAt && Date.now() - new Date(m.deletedAt).getTime() > 30 * 24 * 3600 * 1000) m.purged = true;
-      save();
-      return send(res, 200, box);
-    }
-    if (route === "PUT inbox" && parts[1] === "names" && parts[2]) {
-      const bot = decodeURIComponent(parts[2]);
-      if (!/^[\w.-]{1,80}$/.test(bot)) throw new HttpError(400, "No such agent.");
-      const name = String(body.name ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
-      if (name) box.names[bot] = name;
-      else delete box.names[bot];
-      save();
-      return send(res, 200, box);
-    }
-  }
+  if ((parts[0] === "inbox") && (await inboxRoutes(asked))) return;
 
-  // Connections: the outside tools agents work with. Git is the first.
-  if (parts[0] === "integrations") {
-    if (route === "GET integrations" && !parts[1]) return send(res, 200, await listIntegrations());
-    if (route === "GET integrations" && parts[1] === "git") return send(res, 200, await gitIntegration());
-    if (route === "GET integrations" && parts[1] === "mcp") return send(res, 200, mcpIntegration());
-    // Services built on the connector kit: one set of routes for all of them.
-    if (parts[1] === "services") {
-      // The address a service sends the browser back to. On this computer it is always written with "localhost",
-      // which both Google and Microsoft accept for an app on the owner's own machine (Microsoft ignores its port).
-      const redirect = `${req.headers["x-forwarded-proto"] === "https" ? "https" : "http"}://${String(req.headers.host).replace(/^127\.0\.0\.1(?=:|$)/, "localhost")}/api/oauth/callback`;
-      if (route === "GET integrations" && !parts[2]) return send(res, 200, { services: listServices(), rules: changeRules(), redirect });
-      if (route === "POST integrations" && parts[2] && parts[3] === "sign-in") return send(res, 200, await attempt(async () => startBrowserSignIn(parts[2], body, redirect)));
-      if (route === "POST integrations" && parts[2] && parts[3] === "connect") return send(res, 200, await attempt(() => connectService(parts[2], body)));
-      if (route === "POST integrations" && parts[2] === "check") return send(res, 200, await checkConnections());
-      // Events that start a task: set one up, pause it, remove it, or look now.
-      if (route === "POST integrations" && parts[2] === "watches" && parts[3] === "look") return send(res, 200, { started: await pollWatches(startFromEvent) });
-      if (route === "POST integrations" && parts[2] === "watches" && !parts[3]) return send(res, 200, await attempt(() => addWatch({ ...body, bot: jobOwner(body.bot) ?? "", org: orgs.active().id })));
-      if (route === "PATCH integrations" && parts[2] === "watches" && parts[3]) return send(res, 200, await attempt(async () => setWatch(parts[3], body)));
-      if (route === "DELETE integrations" && parts[2] === "watches" && parts[3]) return send(res, 200, await attempt(async () => removeWatch(parts[3])));
-      if (route === "PATCH integrations" && parts[2] === "connections" && parts[3]) return send(res, 200, await attempt(async () => updateConnection(parts[3], body)));
-      if (route === "DELETE integrations" && parts[2] === "connections" && parts[3]) return send(res, 200, await attempt(async () => removeConnection(parts[3])));
-    }
-    // WordPress: connect a site, choose what agents may do on it, see its recent posts, and set up a daily post.
-    if (parts[1] === "wordpress") {
-      if (route === "GET integrations" && !parts[2]) return send(res, 200, { sites: listSites(), rules: PUBLISH_RULES.map((id) => ({ id, words: PUBLISH_WORDS[id] })) });
-      if (route === "POST integrations" && parts[2] === "connect") return send(res, 200, await attempt(() => connectSite(body)));
-      if (route === "GET integrations" && parts[2] && parts[3] === "posts") return send(res, 200, await attempt(() => listContent(parts[2], url.searchParams.get("kind") === "page" ? "page" : "post", "", 8)));
-      if (route === "PATCH integrations" && parts[2]) return send(res, 200, await attempt(() => updateSite(parts[2], body)));
-      if (route === "DELETE integrations" && parts[2]) return send(res, 200, await attempt(() => removeSite(parts[2])));
-      if (route === "POST integrations" && parts[2] && parts[3] === "daily") {
-        return send(res, 200, await attempt(async () => {
-          const site = listSites().find((x) => x.id === parts[2]);
-          if (!site) throw new Error("There is no such site.");
-          const hour = Math.min(23, Math.max(0, Math.floor(Number(body.hour ?? 9))));
-          const days = body.days === "weekdays" ? "1-5" : "*";
-          return jobs.create({ name: `Blog post for ${site.name}`, prompt: dailyPostPrompt(site, body.about), schedule: `0 ${hour} * * ${days}`, owner: jobOwner(body.owner), org: body.owner ? orgs.active().id : null });
-        }));
-      }
-    }
-    // Talking to the assistant from Telegram: a bot's token, a code to pair the owner's chat, and switching it off.
-    if (route === "GET integrations" && parts[1] === "telegram") return send(res, 200, telegramStatus());
-    if (route === "POST integrations" && parts[1] === "telegram" && parts[2] === "connect") return send(res, 200, await attempt(() => connectTelegram(body.token)));
-    if (route === "POST integrations" && parts[1] === "telegram" && parts[2] === "code") return send(res, 200, await attempt(async () => renewTelegramCode()));
-    if (route === "POST integrations" && parts[1] === "telegram" && parts[2] === "remove") return send(res, 200, await attempt(async () => disconnectTelegram()));
-    if (route === "GET integrations" && parts[1] === "openrouter") return send(res, 200, await openrouterIntegration());
-    if (route === "POST integrations" && parts[1] === "openrouter") {
-      // Sign-in starts from the address the app is open on, so OpenRouter can send the person back to it.
-      if (parts[2] === "start") return send(res, 200, await attempt(async () => startOpenRouterSignIn(`${req.headers["x-forwarded-proto"] === "https" ? "https" : "http"}://${req.headers.host}`)));
-      if (parts[2] === "key") return send(res, 200, await attempt(async () => (await saveOpenRouterKey(body.key), { ok: true })));
-      if (parts[2] === "use") return send(res, 200, await attempt(() => useOpenRouterModel(body.model)));
-      if (parts[2] === "refresh") return send(res, 200, await attempt(async () => ({ models: (await openrouterModels(true)).length })));
-      if (parts[2] === "remove") return send(res, 200, await attempt(async () => removeOpenRouter()));
-    }
-    if (route === "POST integrations" && parts[1] === "mcp" && parts[2] === "claude-desktop") return send(res, 200, await attempt(() => setClaudeDesktop(body.remove !== true)));
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "clone") {
-      return send(res, 200, await attempt(async () => {
-        const folder = await cloneRepository(body.url);
-        saveConfig({ projects: [...new Set([...getConfig().projects, folder])] });
-        return { path: folder };
-      }));
-    }
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "github-start") return send(res, 200, await attempt(() => startGithubSignIn()));
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "github-poll") return send(res, 200, await attempt(() => pollGithubSignIn()));
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "github-client") {
-      return send(res, 200, await attempt(() => {
-        const id = String(body.clientId ?? "").trim();
-        if (id && !/^[A-Za-z0-9._-]{10,60}$/.test(id)) throw new Error("That does not look like a GitHub Client ID. It is a short code such as Ov23li… shown on the app's page on GitHub.");
-        saveConfig({ githubClientId: id });
-        return { ok: true };
-      }));
-    }
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "github-accounts") return send(res, 200, await attempt(() => githubAccounts()));
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "github-repos") return send(res, 200, await attempt(() => githubRepos(body.account)));
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "remove") return send(res, 200, await attempt(() => removeGitIntegration(body.deleteCopies === true)));
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "disconnect") return send(res, 200, await attempt(() => disconnectRepository(body.path, body.deleteCopy === true)));
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "auto") return send(res, 200, await attempt(() => autoSetupGit(body.scan === true)));
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "install") return send(res, 200, await attempt(() => installGit()));
-    if (route === "POST integrations" && parts[1] === "git" && parts[2] === "test-github") return send(res, 200, await attempt(() => testGithub()));
-  }
+  if ((parts[0] === "integrations") && (await integrationsRoutes(asked))) return;
 
   // Organizations: bots in roles, with titles, departments and managers.
   if (parts[0] === "orgs") {
