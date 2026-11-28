@@ -11601,10 +11601,10 @@ function drawBoard() {
     return h(
       "button",
       { class: `taskcard pri-${t.priority} ${ui.taskOpen === t.id ? "on" : ""} ${t.status === "paused" ? "paused" : ""}`, style: bot ? botStyle(bot) : "", onclick: () => ((ui.taskOpen = t.id), drawBoard(), drawTaskPanel(t.id)) },
-      h("div", { class: "taskcardtop" }, h("span", { class: "tasknum" }, `#${t.number}`), t.priority !== "normal" ? h("span", { class: `taskpri ${t.priority}` }, PRIORITY_WORDS[t.priority]) : null, t.status === "todo" && t.queue ? h("span", { class: "taskqueue" }, ordinal(t.queue)) : t.status === "paused" ? h("span", { class: "taskqueue" }, "⏸ Paused") : null),
+      h("div", { class: "taskcardtop" }, h("span", { class: "tasknum" }, `#${t.number}`), t.priority !== "normal" ? h("span", { class: `taskpri ${t.priority}` }, PRIORITY_WORDS[t.priority]) : null, t.status === "todo" && t.queue ? h("span", { class: "taskqueue" }, ordinal(t.queue)) : t.status === "paused" ? h("span", { class: "taskqueue" }, "Paused") : null),
       h("b", { class: "tasktitle" }, t.title),
       t.detail ? h("span", { class: `taskdetail ${t.status === "blocked" ? "bad" : ""}` }, t.detail) : null,
-      t.attention ? h("span", { class: "taskattn", title: t.attention.words }, t.attention.kind === "stalled" ? "⚠ May be stuck" : "⏳ Waiting a long time") : null,
+      t.attention ? h("span", { class: "taskattn", title: t.attention.words }, t.attention.kind === "stalled" ? "May be stuck" : "Waiting a long time") : null,
       t.projectName || t.goalTitle ? h("span", { class: "taskplan", title: t.goalTitle ? `Serves the goal: ${t.goalTitle}` : "" }, t.projectName ? `◇ ${t.projectName}` : `◎ ${t.goalTitle}`) : null,
       h("div", { class: "taskmeta" }, bot ? keycap(bot, 18, t.status === "working" ? "working" : "", bot.type) : null, h("span", { class: "grow" }, t.ownerName), t.subtasks.total ? h("span", { title: "Sub-tasks still open" }, `◫ ${t.subtasks.open}/${t.subtasks.total}`) : null, t.comments ? h("span", { title: "Comments" }, `💬 ${t.comments}`) : null, t.cost >= 0.01 ? h("span", {}, money(t.cost)) : null),
     );
@@ -11670,11 +11670,11 @@ function pauseBar(org, who) {
     who && !everyone
       ? pausedIds.has(who)
         ? h("button", { class: "small primary", onclick: () => send("resume", { agents: [who] }) }, `Resume the ${whoName}`)
-        : h("button", { class: "small", onclick: () => confirm(`Pause the ${whoName}?\n\nWhat it is doing stops at a clean point and leaves a hand-over note. It starts nothing new until you resume it.`) && send("pause", { agents: [who] }) }, `⏸ Pause the ${whoName}`)
+        : h("button", { class: "small", onclick: () => confirm(`Pause the ${whoName}?\n\nWhat it is doing stops at a clean point and leaves a hand-over note. It starts nothing new until you resume it.`) && send("pause", { agents: [who] }) }, `Pause the ${whoName}`)
       : null,
     paused.length ? h("button", { class: "small primary", onclick: () => send("resume", { all: true }) }, everyone ? "Resume all work" : "Resume all") : null,
     !everyone && org.members.length
-      ? h("button", { class: "small", onclick: () => confirm("Pause all work?\n\nEvery agent stops what it is doing at a clean point and leaves a hand-over note. Nothing new starts until you resume. Chats with Talqava still work.") && send("pause", { all: true }) }, "⏸ Pause all work")
+      ? h("button", { class: "small", onclick: () => confirm("Pause all work?\n\nEvery agent stops what it is doing at a clean point and leaves a hand-over note. Nothing new starts until you resume. Chats with Talqava still work.") && send("pause", { all: true }) }, "Pause all work")
       : null,
   );
 }
@@ -11725,46 +11725,47 @@ async function drawTaskPanel(id) {
   const sendComment = () => comment.value.trim() && act(async () => (await api("POST", `work/${id}/comment`, { text: comment.value }), (comment.value = "")));
   comment.addEventListener("keydown", (e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && sendComment());
   const reportText = quest?.said;
+  const open = t.status !== "done" && t.status !== "cancelled";
+  const big = (label, run) => h("button", { class: "primary small", onclick: run }, label);
+  // One button for what the task needs now; everything else is under More.
+  const plan = t.status === "waiting" && /plan/i.test(t.detail ?? "") && t.quest;
+  const main =
+    t.status === "review"
+      ? big("Accept", () => act(() => api("POST", `work/${id}/accept`)))
+      : plan
+        ? big("Review its plan", () => go("quest", t.quest))
+        : t.status === "waiting" && t.quest
+          ? big("Answer it", () => go("quest", t.quest))
+          : t.status === "blocked"
+            ? big("Try again", () => act(() => api("POST", `work/${id}/retry`)))
+            : t.pausedAt
+              ? big("Resume", () => act(() => api("POST", `work/${id}/resume`)))
+              : t.status === "paused"
+                ? big(`Resume the ${t.ownerName}`, () => act(() => api("POST", "work/agents/resume", { agents: [t.owner] })))
+                : null;
+  const more = h("details", { class: "automenu taskmenu" }, h("summary", { "aria-label": "More for this task", title: "More" }, "⋯"));
+  const pick = (label, run, cls = "") => h("button", { class: `plain ${cls}`, onclick: () => (more.removeAttribute("open"), run()) }, label);
+  const choices = [
+    // Stuck, waiting or paused work can still be good enough: the owner can take it as it is.
+    ["blocked", "waiting", "paused"].includes(t.status) ? pick("Accept as it is", () => confirm(`Accept task #${t.number} as it is?\n\nIt is closed with the work done so far${t.status === "waiting" ? ", and what it was waiting for is dropped" : ""}.`) && act(() => api("POST", `work/${id}/accept`))) : null,
+    // Pausing stops it at a clean point (it leaves a hand-over note) and keeps it from starting. Resume carries on.
+    !t.pausedAt && !["done", "cancelled", "review"].includes(t.status) ? pick(t.subtasks.open ? "Pause it and its sub-tasks" : "Pause", () => act(() => api("POST", `work/${id}/pause`))) : null,
+    open ? pick("Add a sub-task", () => newTaskDialog({ parent: t })) : null,
+    open ? pick("Cancel task", () => confirm(`Cancel task #${t.number}${t.subtasks.open ? ` and its ${t.subtasks.open} open sub-task${t.subtasks.open === 1 ? "" : "s"}` : ""}? Work done so far is kept.`) && act(() => api("POST", `work/${id}/cancel`)), "danger") : null,
+  ].filter(Boolean);
+  if (choices.length) more.append(h("div", { class: "automenulist" }, choices));
+  // Goals are shown where they are in use; a project where there is one to choose.
+  const showGoal = lab("goals") || Boolean(t.goal || t.goalTitle);
+  const showProject = (ui.projects ?? []).length > 0;
   fill(
     panel,
-    h("div", { class: "taskpanelhead" }, h("span", { class: "tasknum" }, `#${t.number}`), h("span", { class: `taskstatus st-${t.status}` }, TASK_STATUS_WORDS[t.status]), h("span", { class: "grow" }), h("button", { class: "plain small", "aria-label": "Close", onclick: () => ((ui.taskOpen = null), (panel.hidden = true), drawTasks()) }, "✕")),
+    h("div", { class: "taskpanelhead" }, h("span", { class: `taskstatus st-${t.status}` }, TASK_STATUS_WORDS[t.status]), h("span", { class: "tasknum" }, `#${t.number}`), h("span", { class: "grow" }), choices.length ? more : null, h("button", { class: "plain small", "aria-label": "Close", onclick: () => ((ui.taskOpen = null), (panel.hidden = true), drawTasks()) }, "✕")),
     title,
+    // Who has it, since when, and what it has cost, as one line.
+    h("p", { class: "note taskline" }, [t.ownerName, `asked ${ago(t.createdAt)}`, t.cost >= 0.001 ? `${money(t.cost)} so far` : ""].filter(Boolean).join(", ")),
     t.detail ? h("div", { class: `banner ${t.status === "blocked" ? "error" : ""}` }, t.detail) : null,
-    t.attention ? h("div", { class: "banner" }, t.attention.kind === "stalled" ? "⚠ " : "⏳ ", t.attention.words) : null,
-    h(
-      "div",
-      { class: "taskactions row wrap" },
-      t.status === "review" ? h("button", { class: "primary small", onclick: () => act(() => api("POST", `work/${id}/accept`)) }, "Accept") : null,
-      // Stuck, waiting or paused work can still be good enough: the owner can take it as it is.
-      ["blocked", "waiting", "paused"].includes(t.status) ? h("button", { class: "small", title: "Close the task with the work done so far", onclick: () => confirm(`Accept task #${t.number} as it is?\n\nIt is closed with the work done so far${t.status === "waiting" ? ", and what it was waiting for is dropped" : ""}.`) && act(() => api("POST", `work/${id}/accept`)) }, "Accept as it is") : null,
-      t.status === "waiting" && /plan/i.test(t.detail ?? "") && t.quest ? h("button", { class: "primary small", onclick: () => go("quest", t.quest) }, "Review its plan") : null,
-      t.status === "blocked" ? h("button", { class: "primary small", onclick: () => act(() => api("POST", `work/${id}/retry`)) }, "Try again") : null,
-      t.pausedAt ? h("button", { class: "primary small", onclick: () => act(() => api("POST", `work/${id}/resume`)) }, "Resume") : null,
-      t.status === "paused" && !t.pausedAt ? h("button", { class: "primary small", onclick: () => act(() => api("POST", "work/agents/resume", { agents: [t.owner] })) }, `Resume the ${t.ownerName}`) : null,
-      !t.pausedAt && !["done", "cancelled", "review"].includes(t.status)
-        ? h("button", { class: "small", title: "Stops it at a clean point (it leaves a hand-over note) and keeps it from starting. Resume carries on.", onclick: () => act(() => api("POST", `work/${id}/pause`)) }, t.subtasks.open ? "⏸ Pause it and its sub-tasks" : "⏸ Pause")
-        : null,
-      t.status === "waiting" && t.quest ? h("button", { class: "primary small", onclick: () => go("quest", t.quest) }, "Answer it") : null,
-      t.quest ? h("button", { class: "small", onclick: () => go("quest", t.quest) }, "Open the work") : null,
-      t.status !== "done" && t.status !== "cancelled" ? h("button", { class: "small", onclick: () => newTaskDialog({ parent: t }) }, "+ Sub-task") : null,
-    ),
-    h(
-      "dl",
-      { class: "taskfacts" },
-      h("dt", {}, "Assigned to"),
-      h("dd", {}, owner),
-      h("dt", {}, "Priority"),
-      h("dd", {}, t.status === "done" || t.status === "cancelled" ? PRIORITY_WORDS[t.priority] : priority),
-      t.status === "todo" && t.queue ? [h("dt", {}, "Queue"), h("dd", {}, t.queue === 1 ? "Next, when the agent is free" : `${ordinal(t.queue)} for the ${t.ownerName}`)] : null,
-      parent ? [h("dt", {}, "Part of"), h("dd", {}, h("button", { class: "plain link", onclick: () => openTask(parent.id) }, `#${parent.number} ${parent.title}`))] : null,
-      h("dt", {}, "Project"),
-      h("dd", {}, h("select", { "aria-label": "Project", onchange: (e) => patch({ projectId: e.target.value || null }) }, h("option", { value: "" }, "None"), (ui.projects ?? []).filter((p) => p.status !== "done" || p.id === t.projectId).map((p) => h("option", { value: p.id, selected: p.id === t.projectId }, p.title)))),
-      h("dt", {}, "Goal"),
-      h("dd", {}, t.projectId ? h("span", { class: "note" }, t.goalTitle ? `${t.goalTitle} (through its project)` : "Its project has no goal") : h("select", { "aria-label": "Goal", onchange: (e) => patch({ goal: e.target.value || null }) }, h("option", { value: "" }, "None"), (ui.goals ?? []).filter((g) => g.status === "active" || g.id === t.goal).map((g) => h("option", { value: g.id, selected: g.id === t.goal }, g.title)))),
-      h("dt", {}, "Created"),
-      h("dd", {}, `${shortWhen(t.createdAt)} by ${t.createdByName}`),
-      t.cost >= 0.001 ? [h("dt", {}, "Cost so far"), h("dd", {}, money(t.cost))] : null,
-    ),
+    t.attention ? h("div", { class: "banner" }, t.attention.words) : null,
+    main || t.quest ? h("div", { class: "taskactions row wrap" }, main, t.quest && !(main && /plan|Answer/.test(main.textContent)) ? h("button", { class: "small", onclick: () => go("quest", t.quest) }, "Open the work") : null) : null,
     t.description && t.description !== t.title ? [h("div", { class: "label" }, "What was asked"), h("div", { class: "md taskdesc" }, renderMarkdown(t.description))] : null,
     reportText ? [h("div", { class: "label" }, t.status === "working" ? "Latest from the agent" : "Its report"), h("div", { class: "md taskreport" }, renderMarkdown(reportText))] : null,
     subtasks.length
@@ -11775,8 +11776,26 @@ async function drawTaskPanel(id) {
       : null,
     h("div", { class: "label" }, `Comments${comments.length ? ` (${comments.length})` : ""}`),
     h("div", { class: "taskcomments" }, comments.map((c) => h("div", { class: `taskcomment ${c.author === "owner" ? "mine" : ""}` }, h("div", { class: "note small" }, `${c.authorName}, ${shortWhen(c.at)}${c.author === "owner" && !c.delivered ? ", goes to the agent when its current step ends" : ""}`), h("div", {}, c.text)))),
-    t.status !== "cancelled" ? [comment, h("div", { class: "row" }, h("button", { class: t.status === "review" ? "small" : "small primary", onclick: sendComment }, t.status === "review" ? "Send back with this comment" : "Comment"), h("span", { class: "note small" }, "⌘↵ to send"))] : null,
-    t.status !== "done" && t.status !== "cancelled" ? h("div", { class: "taskdanger" }, h("button", { class: "plain small danger", onclick: () => confirm(`Cancel task #${t.number}${t.subtasks.open ? ` and its ${t.subtasks.open} open sub-task${t.subtasks.open === 1 ? "" : "s"}` : ""}? Work done so far is kept.`) && act(() => api("POST", `work/${id}/cancel`)) }, "Cancel task")) : null,
+    t.status !== "cancelled" ? [comment, h("div", { class: "row" }, h("button", { class: main ? "small" : "small primary", onclick: sendComment }, t.status === "review" ? "Send back with this comment" : "Comment"))] : null,
+    h(
+      "details",
+      { class: "taskmore", open: t.status === "todo" },
+      h("summary", {}, "Details"),
+      h(
+        "dl",
+        { class: "taskfacts" },
+        h("dt", {}, "Assigned to"),
+        h("dd", {}, owner),
+        h("dt", {}, "Priority"),
+        h("dd", {}, open ? priority : PRIORITY_WORDS[t.priority]),
+        t.status === "todo" && t.queue ? [h("dt", {}, "Queue"), h("dd", {}, t.queue === 1 ? "Next, when the agent is free" : `${ordinal(t.queue)} for the ${t.ownerName}`)] : null,
+        parent ? [h("dt", {}, "Part of"), h("dd", {}, h("button", { class: "plain link", onclick: () => openTask(parent.id) }, `#${parent.number} ${parent.title}`))] : null,
+        showProject ? [h("dt", {}, "Project"), h("dd", {}, h("select", { "aria-label": "Project", onchange: (e) => patch({ projectId: e.target.value || null }) }, h("option", { value: "" }, "None"), (ui.projects ?? []).filter((p) => p.status !== "done" || p.id === t.projectId).map((p) => h("option", { value: p.id, selected: p.id === t.projectId }, p.title))))] : null,
+        showGoal ? [h("dt", {}, "Goal"), h("dd", {}, t.projectId ? h("span", { class: "note" }, t.goalTitle ? `${t.goalTitle} (through its project)` : "Its project has no goal") : h("select", { "aria-label": "Goal", onchange: (e) => patch({ goal: e.target.value || null }) }, h("option", { value: "" }, "None"), (ui.goals ?? []).filter((g) => g.status === "active" || g.id === t.goal).map((g) => h("option", { value: g.id, selected: g.id === t.goal }, g.title))))] : null,
+        h("dt", {}, "Created"),
+        h("dd", {}, `${shortWhen(t.createdAt)} by ${t.createdByName}`),
+      ),
+    ),
   );
   panel.hidden = false;
 }
@@ -11786,20 +11805,23 @@ async function newTaskDialog({ parent = null, owner = "", text = "", goal = "", 
   const org = activeOrg();
   if (!org.members.length) return go("team");
   if (!ui.goals) await api("GET", "goals").then((p) => ((ui.goals = p.goals), (ui.projects = p.projects))).catch(() => {});
+  // Goals are offered where they are in use (switched on under Labs, or the one this task was started from).
+  const goalsShown = (ui.goals ?? []).filter((g) => g.status === "active" && (lab("goals") || g.id === goal));
   const serves = h(
     "select",
     { "aria-label": "Serves" },
-    h("option", { value: "" }, parent ? "The same as its parent task" : "No goal or project"),
+    h("option", { value: "" }, parent ? "The same as its parent task" : "Nothing"),
     (ui.projects ?? []).filter((p) => p.status === "active").map((p) => h("option", { value: `project:${p.id}`, selected: p.id === projectId }, `Project: ${p.title}`)),
-    (ui.goals ?? []).filter((g) => g.status === "active").map((g) => h("option", { value: `goal:${g.id}`, selected: g.id === goal && !projectId }, `Goal: ${g.title}`)),
+    goalsShown.map((g) => h("option", { value: `goal:${g.id}`, selected: g.id === goal && !projectId }, `Goal: ${g.title}`)),
   );
+  const serving = goalsShown.length || (ui.projects ?? []).some((p) => p.status === "active");
   const title = h("input", { maxlength: 140, placeholder: "e.g. Find ten wholesale bakeries near us", "aria-label": "Task", value: name });
   const details = h("textarea", { rows: 5, placeholder: "What should be done, what good looks like, anything they need to know (optional)", "aria-label": "Details" }, text);
   const who = h("select", { "aria-label": "Assign to" }, org.members.map((m) => h("option", { value: m.bot, selected: m.bot === (owner || parent?.owner) }, `${m.title}, ${m.department}`)));
   const priority = h("select", { "aria-label": "Priority" }, ["urgent", "high", "normal", "low"].map((p) => h("option", { value: p, selected: p === (parent?.priority ?? "normal") }, PRIORITY_WORDS[p])));
   const got = await libDialog(
     parent ? `New sub-task of #${parent.number}` : "New task",
-    h("div", { class: "composeform" }, h("label", {}, "Task", title), h("label", {}, "Details", details), h("div", { class: "row" }, h("label", { class: "grow" }, "Assign to", who), h("label", {}, "Priority", priority)), (ui.goals ?? []).length || (ui.projects ?? []).length ? h("label", {}, "Serves", serves) : null, h("p", { class: "note small" }, "It goes into the agent's queue and starts when the agent is free, most important first. You'll review the result.")),
+    h("div", { class: "composeform" }, h("label", {}, "Task", title), h("label", {}, "Details", details), h("label", {}, "Assign to", who), h("details", { class: "taskmore", open: Boolean(projectId || goal) }, h("summary", {}, "More options"), h("label", {}, "Priority", priority), serving ? h("label", {}, "Serves", serves) : null), h("p", { class: "note small" }, "It goes into the agent's queue and starts when the agent is free, most important first. You'll review the result.")),
     [["Create task", () => ({ title: title.value.trim(), description: details.value.trim(), owner: who.value, priority: priority.value, ...(serves.value.startsWith("project:") ? { projectId: serves.value.slice(8) } : serves.value.startsWith("goal:") ? { goal: serves.value.slice(5) } : {}) }), true]],
   );
   if (!got || !(got.title || got.description)) return;
@@ -12033,8 +12055,6 @@ async function projectView() {
   const p = data.project;
   const again = () => projectView();
   const act = (fn) => attempt(async () => (await fn(), (ui.projects = null), await again()), col);
-  const tab = (ui.projectTab ??= "overview");
-  const tabBtn = (key, label) => h("button", { class: tab === key ? "on" : "", role: "tab", "aria-selected": String(tab === key), onclick: () => ((ui.projectTab = key), again()) }, label);
   const status = h("select", { "aria-label": "Status", onchange: (e) => act(() => api("PATCH", `projects/${p.id}`, { status: e.target.value })) }, Object.entries(PROJECT_STATUS_WORDS).map(([v, words]) => h("option", { value: v, selected: p.status === v }, words)));
   const taskRow = (t) => h("button", { class: "plain projectrow", onclick: () => openTask(t.id) }, h("span", { class: `taskdot st-${t.status}`, title: TASK_STATUS_WORDS[t.status] }), h("span", { class: "grow" }, `#${t.number} ${t.title}`), h("span", { class: "note small" }, `${t.ownerName}, ${TASK_STATUS_WORDS[t.status]}`));
   const needs = data.tasks.filter((t) => ["review", "waiting", "blocked"].includes(t.status));
@@ -12053,9 +12073,8 @@ async function projectView() {
     }, col);
   const remove = () => confirm(`Remove the project “${p.title}”?\n\nIts ${data.tasks.length} task${data.tasks.length === 1 ? "" : "s"} stay, without a project. Its chats move to General, and the project's own memory is deleted.`) && attempt(async () => (await api("DELETE", `projects/${p.id}`), (ui.projects = null), await loadSpaces().catch(() => {}), go("projects")), col);
   const overview = () => [
-    h("section", { class: "card" }, h("div", { class: "label" }, "What it covers"), p.description ? h("p", {}, p.description) : h("p", { class: "note" }, "No description yet. Press Edit to add one."), h("div", { class: "label" }, "Done when"), p.doneWhen ? h("p", {}, p.doneWhen) : h("p", { class: "note" }, "Not said yet. Saying what done looks like helps your agents aim at it.")),
-    h("section", { class: "card" }, h("div", { class: "label" }, `Needs you (${needs.length})`), needs.length ? needs.map(taskRow) : h("p", { class: "note" }, "Nothing in this project is waiting on you.")),
-    h("section", { class: "card" }, h("div", { class: "label" }, "Team"), p.team.length ? h("p", {}, p.team.join(", ")) : h("p", { class: "note" }, "Nobody yet. Agents join when they take a task in the project.")),
+    p.description || p.doneWhen ? h("section", { class: "card" }, p.description ? [h("div", { class: "label" }, "What it covers"), h("p", {}, p.description)] : null, p.doneWhen ? [h("div", { class: "label" }, "Done when"), h("p", {}, p.doneWhen)] : null) : h("p", { class: "note" }, "Press Edit to say what this project covers and when it is done. It helps your agents aim at it."),
+    needs.length ? h("section", { class: "card" }, h("div", { class: "label needs" }, `Needs you (${needs.length})`), needs.map(taskRow)) : null,
   ];
   const tasks = () => {
     const order = ["working", "review", "waiting", "blocked", "todo", "paused", "done"];
@@ -12075,18 +12094,24 @@ async function projectView() {
       openPage(made.id);
     }, col);
   const files = () => [
-    h("div", { class: "row wrap" }, h("span", { class: "grow note" }, "The documents, sheets, slides, notes and pages of this project. Agents working on the project's tasks are told about them. Add an existing file from its side panel, under Project."), ["doc", "sheet", "deck", "note"].map((k) => h("button", { class: "small", onclick: () => newFile(k) }, `+ ${FILE_KIND[k]}`))),
-    (data.files ?? []).length ? h("section", { class: "card" }, data.files.map((f) => h("button", { class: "plain projectrow", onclick: () => openPage(f.id) }, h("span", { class: "grow" }, f.title), h("span", { class: "note small" }, `${FILE_KIND[f.kind] ?? "File"}, ${f.updatedBy}, ${officeDay(f.updatedAt)}`)))) : h("p", { class: "note" }, "No files in this project yet."),
+    h("div", { class: "row wrap" }, h("span", { class: "grow note" }, "Agents working on this project are told about its files."), ["doc", "note", ...(lab("office") ? ["sheet", "deck"] : [])].map((k) => h("button", { class: "small", onclick: () => newFile(k) }, `+ ${FILE_KIND[k]}`))),
+    (data.files ?? []).length ? h("section", { class: "card" }, data.files.map((f) => h("button", { class: "plain projectrow", onclick: () => openPage(f.id) }, h("span", { class: "grow" }, f.title), h("span", { class: "note small" }, `${FILE_KIND[f.kind] ?? "File"}, ${f.updatedBy}, ${officeDay(f.updatedAt)}`)))) : null,
   ];
   const chats = () => [
-    h("div", { class: "row" }, h("span", { class: "grow note" }, "Chats in this project share the project's own memory, kept apart from other projects."), h("button", { class: "small primary", onclick: startChat }, "+ Chat in this project")),
-    data.chats.length ? h("section", { class: "card" }, data.chats.map((c) => h("button", { class: "plain projectrow", onclick: () => openChat(c) }, h("span", { class: "grow" }, c.title || "New chat"), h("span", { class: "note small" }, when(c.updatedAt))))) : h("p", { class: "note" }, "No chats yet."),
+    h("div", { class: "row" }, h("span", { class: "grow note" }, "Sessions here share the project's own memory, kept apart from other projects."), h("button", { class: "small", onclick: startChat }, "Ask in this project")),
+    data.chats.length ? h("section", { class: "card" }, data.chats.map((c) => h("button", { class: "plain projectrow", onclick: () => openChat(c) }, h("span", { class: "grow" }, c.title || "New session"), h("span", { class: "note small" }, ago(c.updatedAt))))) : null,
   ];
   fill(
     col,
     h("button", { class: "plain back", onclick: () => go("projects") }, "← All projects"),
-    h("div", { class: "row wrap projecthead" }, h("div", { class: "grow" }, h("h1", {}, p.title), h("div", { class: "note" }, [p.leadName ? `Led by ${p.leadName}` : "No lead", p.goalTitle ? `Serves: ${p.goalTitle}` : "No goal", p.due ? dueWords(p.due) : "No due day"].join(", "), p.healthWhy ? `, ${p.healthWhy}` : "")), healthTag(p), status, h("button", { class: "small", onclick: () => projectDialog({ project: p }) }, "Edit"), h("button", { class: "small plain danger", onclick: remove }, "Remove")),
-    h("div", { class: "segmented projecttabs", role: "tablist", "aria-label": "Parts of this project" }, tabBtn("overview", "Overview"), tabBtn("tasks", `Tasks (${data.tasks.length})`), tabBtn("files", `Files (${(data.files ?? []).length})`), tabBtn("chats", `Chats (${data.chats.length})`)),
-    tab === "tasks" ? tasks() : tab === "files" ? files() : tab === "chats" ? chats() : overview(),
+    h("div", { class: "row wrap projecthead" }, h("div", { class: "grow" }, h("h1", {}, p.title), h("div", { class: "note" }, [p.leadName ? `Led by ${p.leadName}` : "", p.goalTitle ? `Serves: ${p.goalTitle}` : "", p.due ? dueWords(p.due) : "", p.team.length ? `${p.team.join(", ")} on it` : "", p.healthWhy].filter(Boolean).join(", ") || "Nobody is on it yet. Agents join when they take one of its tasks.")), healthTag(p), status, h("button", { class: "small", onclick: () => projectDialog({ project: p }) }, "Edit")),
+    overview(),
+    h("h2", { class: "simplelabel" }, "Tasks"),
+    tasks(),
+    h("h2", { class: "simplelabel" }, "Files"),
+    files(),
+    h("h2", { class: "simplelabel" }, "Sessions"),
+    chats(),
+    h("div", { class: "projectend" }, h("button", { class: "plain small danger", onclick: remove }, "Remove this project")),
   );
 }

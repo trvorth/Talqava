@@ -76,17 +76,17 @@ Your mission is at the top. Below it are goal cards, grouped under "The whole or
 **Create a task**
 1. On the Board, click **+ New task**.
 2. Under **Task**, write a short title. Under **Details**, say what good looks like.
-3. Choose who does it under **Assign to**, and set the **Priority**.
-4. Optionally choose a goal or project under **Serves**.
+3. Choose who does it under **Assign to**.
+4. Optionally open **More options** to set the **Priority**, or to choose a project under **Serves** (goals are offered there when Goals is switched on).
 5. Click **Create task**. It joins the agent's queue, and its panel opens.
 
 **Open a task**
-1. Click any card. A panel opens on the right with its status, buttons, details, the agent's report, sub-tasks and comments.
+1. Click any card. A panel opens on the right. Under the title, one line says who has it, when you asked and what it has cost. Below that is the one button the task needs now (**Accept**, **Answer it**, **Try again** or **Resume**), then what you asked, the agent's report, sub-tasks and comments. **Details** at the bottom holds who it is assigned to, its priority and its project. The **⋯** at the top has the rest: **Accept as it is**, **Pause**, **Add a sub-task** and **Cancel task**.
 2. Click **✕** to close it.
 
 **Set or change the priority**
 1. Open the task.
-2. Choose **Urgent**, **High**, **Normal** or **Low** under **Priority**. Once a task is done or cancelled, you can't change it.
+2. Open **Details**, and choose **Urgent**, **High**, **Normal** or **Low** under **Priority**. Once a task is done or cancelled, you can't change it.
 
 **Reassign a task**
 1. Open a task that is still in **To do**.
@@ -100,14 +100,14 @@ Your mission is at the top. Below it are goal cards, grouped under "The whole or
 A task that is still working must be stopped first, and a finished task cannot be moved: create a new task instead.
 
 **Pause and resume a task**
-1. Open the task and press **⏸ Pause** (or **⏸ Pause it and its sub-tasks** when it has open sub-tasks).
-2. If it was working, it stops at a clean point and leaves a hand-over note. If it hadn't started, it stays in its queue without starting. Its card shows **⏸ Paused** in **To do**.
+1. Open the task, press **⋯** and choose **Pause** (or **Pause it and its sub-tasks** when it has open sub-tasks).
+2. If it was working, it stops at a clean point and leaves a hand-over note. If it hadn't started, it stays in its queue without starting. Its card shows **Paused** in **To do**.
 3. Press **Resume** when you're ready. It carries on from its hand-over note, and comments you left while it was paused reach the agent then.
 
 A paused task can also be given to someone else, the same way as a stuck one.
 
 **Pause one agent, or all work**
-1. On the Board, choose the agent under **Everyone**, then press **⏸ Pause the …**. Or press **⏸ Pause all work** to pause every agent on your chart.
+1. On the Board, choose the agent under **Everyone**, then press **Pause the …**. Or press **Pause all work** to pause every agent on your chart.
 2. Whatever a paused agent is doing stops at a clean point, and it starts nothing new: not its queued tasks, hand-offs from other agents, or questions. A banner says who is paused.
 3. Press **Resume the …**, **Resume all** or **Resume all work**. Work that the pause stopped carries on from its hand-over notes, and queues start again.
 
@@ -134,14 +134,14 @@ Chats with Talqava itself keep working while agents are paused.
 
 **Rename a task or link it to a project or goal**
 1. Open the task and edit the title at the top. It saves when you click away.
-2. Choose a **Project**, or choose a **Goal** if it has no project. A task in a project serves that project's goal.
+2. Open **Details** and choose a **Project**. Where Goals is switched on, choose a **Goal** if it has no project. A task in a project serves that project's goal.
 
 **Filter the board**
 1. Use **Find a task**, **Everyone** or **All goals and projects** above the columns.
 
 **Comment on a task**
 1. Open the task and write in the box at the bottom.
-2. Click **Comment**, or press ⌘↵ (Ctrl+Enter on Windows).
+2. Click **Comment**.
 
 **Accept or send back finished work**
 1. Open a task in **To review** and read **Its report**.
@@ -158,11 +158,11 @@ Chats with Talqava itself keep working while agents are paused.
 3. Click **Try again**. A task that never started goes back in the queue. One that stopped carries on from where it left off.
 
 **Cancel a task**
-1. Open the task and click **Cancel task** at the bottom.
+1. Open the task, press **⋯** and choose **Cancel task**.
 2. Confirm. Any open sub-tasks are cancelled too, and work done so far is kept.
 
 **Add a sub-task**
-1. Open the parent task and click **+ Sub-task**.
+1. Open the parent task, press **⋯** and choose **Add a sub-task**.
 2. Fill in the form as for a new task. It starts with the parent's agent and priority, and serves the same goal or project unless you choose another.
 
 **Set a goal**

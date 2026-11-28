@@ -492,3 +492,21 @@ details.agentmore > * + * { margin-top: 10px; }
 /* A link in the account menu (Follow us on X) looks like the rows around it. */
 a.acctrow { text-decoration: none; box-sizing: border-box; }
 a.acctrow:hover { text-decoration: none; }
+
+/* A task's panel: one line of who and when, one button, and the rest folded under Details. */
+.taskline { margin: -4px 0 2px; font-size: 13.5px; }
+.taskpanelhead .tasknum { color: var(--muted); font-size: 12.5px; }
+.taskmenu .automenulist { z-index: 50; }
+.taskmore { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.taskmore > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.taskmore > summary:hover { color: var(--text); }
+.taskmore[open] > summary { margin-bottom: 8px; }
+.composeform .taskmore { display: grid; gap: 10px; }
+/* Group headings are ordinary words everywhere, the Tasks list included. */
+h2.simplelabel, .simplelabel { font: 600 13.5px/20px var(--sans); letter-spacing: 0; text-transform: none; color: var(--soft); }
+h2.simplelabel.needs, .simplelabel.needs { color: var(--warn); }
+
+/* A project's page is one column: what it covers, what needs you, then its tasks, files and sessions. */
+.projectspage > h2.simplelabel { margin: 18px 0 6px; }
+.projectspage .label.needs { color: var(--warn); }
+.projectend { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
