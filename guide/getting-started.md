@@ -12,7 +12,7 @@ Talqava is not an AI itself. It uses an AI service you connect, such as Claude f
 
 ### 1. Install and open Talqava
 
-A ready-to-download Mac app is on its way. Until then, the simplest way is the one-line install. You need git and Node.js (version 22.18 or newer) on your Mac or Linux computer first. Then open the Terminal app, paste this line and press Return:
+A preview of the Mac app can be downloaded from the project's releases page on GitHub (github.com/Talqava/Talqava/releases); it is not yet signed by Apple, and the page says how to open it. The other simple way is the one-line install. You need git and Node.js (version 22.18 or newer) on your Mac or Linux computer first. Then open the Terminal app, paste this line and press Return:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Talqava/Talqava/main/install.sh | sh
