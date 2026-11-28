@@ -120,7 +120,7 @@ Chats with Talqava itself keep working while agents are paused.
 
 **See which model did each step**
 1. Open the task's **Receipt**, then open a part.
-2. Open its steps line (for example "6 steps · 48 s thinking"). Each step shows the model that answered, how long it took and what it cost. A step answered by a backup model is marked **backup**.
+2. Open its steps line (for example "6 steps, 48 s thinking"). Each step shows the model that answered, how long it took and what it cost. A step answered by a backup model is marked **backup**.
 
 **See what needs a look**
 1. At the top of the Board, the strip shows **Working now**, **Need you**, **Need a look**, **To review** and **Done today**.

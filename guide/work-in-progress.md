@@ -7,7 +7,7 @@ This page is **Work in progress**. It is set aside to keep Team simple: switch o
 **On the left: your agents**, grouped by department. Each shows its name, its job, and a status:
 
 - **Available**, with how many tasks it finished this week
-- **● Working · step 3**
+- **● Working, step 3**
 - **◌ Waiting on you**
 - **■ At its monthly budget**
 
