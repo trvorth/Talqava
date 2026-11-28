@@ -108,6 +108,17 @@ export function capOutput(content: ToolResult["content"]): ToolResult["content"]
 
 const dollars = (n: number) => `$${n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`;
 
+/**
+ * What "always allow" covers. For a tool that does several things (contacts: add, update, note), a yes to one
+ * action is a yes to that action only, so "always allow notes" never becomes "always allow adding people".
+ * A tool with no actions is covered as a whole, as are earlier answers that were kept by the tool's name alone.
+ */
+export const allowKey = (call: { name: string; input: unknown }): string => {
+  const action = (call.input as { action?: unknown } | null)?.action;
+  return typeof action === "string" && action ? `${call.name}:${action}` : call.name;
+};
+const allowedAlways = (conversation: Conversation, call: { name: string; input: unknown }) => conversation.allowed.includes(allowKey(call)) || conversation.allowed.includes(call.name);
+
 export class Engine {
   #runs = new Map<string, Run>();
   #conversations: ConversationStore;
@@ -182,7 +193,7 @@ export class Engine {
   #askApproval(conversation: Conversation, run: Run, spec: RunSpec, call: ToolCall): Promise<Decision> {
     const cautious = readOutsideContent(conversation, spec, call.id);
     const strict = Boolean(spec.alwaysAsk?.includes("*") || spec.alwaysAsk?.includes(call.name));
-    if (!cautious && !strict && (spec.approvalMode === "auto" || conversation.allowed.includes(call.name))) return Promise.resolve("allow");
+    if (!cautious && !strict && (spec.approvalMode === "auto" || allowedAlways(conversation, call))) return Promise.resolve("allow");
     if (run.abort.signal.aborted) return Promise.resolve("deny");
     const info: Approval = {
       id: crypto.randomBytes(8).toString("hex"),
@@ -220,7 +231,7 @@ export class Engine {
 
     if (tool.needsApproval(call.input)) {
       const decision = await this.#askApproval(conversation, run, spec, call);
-      if (decision === "always" && !conversation.allowed.includes(call.name)) conversation.allowed.push(call.name);
+      if (decision === "always" && !allowedAlways(conversation, call)) conversation.allowed.push(allowKey(call));
       if (decision === "deny") {
         return result(
           run.abort.signal.aborted
