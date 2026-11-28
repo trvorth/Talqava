@@ -2,6 +2,7 @@
 // Layout: a top bar (repository, command box, spending, settings) over a body
 // that each view fills: home base, a quest, a bot, chats, and the other pages.
 import { renderMarkdown } from "/markdown.js";
+import { NAMES, ago, basename, costWords, dueWords, money, officeDay, ordinal, plainStep, shortWhen, when } from "/words.js";
 
 const app = document.getElementById("app");
 const state: any = {
@@ -156,29 +157,6 @@ function toast(text, action = null) {
   setTimeout(() => box.remove(), action ? 12_000 : 6000);
 }
 
-const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never");
-/** When something happened, as a person would say it: "just now", "10 minutes ago", "yesterday", "on Tuesday", "12 Nov". */
-const ago = (iso) => {
-  if (!iso) return "";
-  const then = new Date(iso);
-  const mins = Math.round((Date.now() - then.getTime()) / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} minute${mins === 1 ? "" : "s"} ago`;
-  const days = Math.round((new Date(new Date().toDateString()).getTime() - new Date(then.toDateString()).getTime()) / 86_400_000);
-  if (days === 0) return `${Math.round(mins / 60)} hour${Math.round(mins / 60) === 1 ? "" : "s"} ago`;
-  if (days === 1) return "yesterday";
-  if (days < 7) return `on ${then.toLocaleDateString("en-GB", { weekday: "long" })}`;
-  return then.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(then.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
-};
-const shortWhen = (iso) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const today = new Date().toDateString() === d.toDateString();
-  return today ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
-};
-// Money as it is said: two places; a third only below one cent, where two would read as nothing.
-const money = (n) => `$${n < 0.01 && n > 0 ? n.toFixed(3) : n.toFixed(2)}`;
-const basename = (p) => String(p).split(/[\\/]/).filter(Boolean).pop() || p;
 
 // ---------- sign-in ----------
 async function showLogin() {
@@ -615,8 +593,6 @@ function enterPage() {
   flags.enterTimer = setTimeout(() => body.classList.remove("enter"), 700);
 }
 
-// The repository picker and quest spending only matter on the bot pages.
-const onBotPages = () => ["home", "quest", "bot", "team"].includes(state.view);
 
 function renderBody() {
   state.source?.close();
@@ -1278,41 +1254,7 @@ function summarize(name, input: any = {}) {
   return text === "{}" ? "" : text;
 }
 
-const NAMES = { bash: "Command", str_replace_based_edit_tool: "Files", web_search: "Web search", web_fetch: "Read page", http_request: "Web service", memory: "Memory", skill: "Skill", schedule: "Schedule", browser: "Browser", conversation_search: "Search chats", code_execution: "Calculation", assign_task: "Handed off" };
 
-/**
- * One step of the work, said so that anyone understands it: what was done, never the command or the address in full.
- * The exact command stays one click away, inside the step, for whoever wants it.
- */
-function plainStep(name, input: any = {}) {
-  const file = (path) => String(path ?? "").split("/").filter(Boolean).pop() || "a file";
-  const site = (url) => {
-    try {
-      return new URL(String(url)).hostname.replace(/^www\./, "");
-    } catch {
-      return "";
-    }
-  };
-  const quote = (text, n = 70) => ((t) => (t ? `“${t.length > n ? `${t.slice(0, n)}…` : t}”` : ""))(String(text ?? "").replace(/\s+/g, " ").trim());
-  if (name === "bash") return input.command ? "Ran a command on this computer" : "Restarted its command line";
-  if (name === "str_replace_based_edit_tool") return input.command === "view" ? `Read ${file(input.path)}` : input.command === "create" ? `Wrote ${file(input.path)}` : `Changed ${file(input.path)}`;
-  if (name === "web_search") return `Searched the web for ${quote(input.query) || "something"}`;
-  if (name === "web_fetch") return `Read a page on ${site(input.url) || "the web"}`;
-  if (name === "http_request") return /^(GET|HEAD)$/i.test(String(input.method ?? "GET")) ? `Read from ${site(input.url) || "a web service"}` : `Sent data to ${site(input.url) || "a web service"}`;
-  if (name === "browser") return site(input.url) ? `Opened ${site(input.url)} in the browser` : "Used the browser";
-  if (name === "conversation_search") return `Looked through past chats for ${quote(input.query) || "something"}`;
-  if (name === "assign_task") return `Gave a task to ${input.to || "someone on the team"}`;
-  if (name === "contacts") return input.action === "add" ? `Added ${input.name || "someone"} to Contacts` : input.action === "update" ? "Changed someone in Contacts" : input.action === "note" ? "Wrote a note about someone in Contacts" : input.action === "quiet" ? "Looked for people not contacted lately" : "Looked in Contacts";
-  if (name === "memory") return "Looked at what it remembers";
-  if (name === "skill") return input.action === "save" || input.action === "create" ? `Saved a skill ${quote(input.name, 40)}`.trim() : `Read a skill ${quote(input.name, 40)}`.trim();
-  if (name === "schedule") return "Looked at or changed an automation";
-  if (name === "code_execution") return "Worked something out";
-  if (name === "find_tools") return "Looked for the right tool";
-  // A connected service's step is named "<service>__<what it does>".
-  const [service, action] = String(name).split("__");
-  if (action) return `${service.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}: ${action.replace(/_/g, " ")}`;
-  return `Used ${NAMES[name] || String(name).replace(/_/g, " ")}`;
-}
 
 function toolCard(id, name, input, done) {
   const stateEl = h("span", { class: `state ${done ? "ok" : ""}` }, done ? "done" : "working…");
@@ -2301,7 +2243,6 @@ const seenUpdates = () => {
     return "";
   }
 };
-const unreadUpdates = () => ownTasks().filter((q) => !isLive(q) && String(q.updatedAt) > seenUpdates());
 
 /** One update from the team, as a message: who, what happened, what they said, what it cost. */
 function updateCard(q, { compact = false } = {}) {
@@ -2344,8 +2285,6 @@ const defaultAgentName = (id) => `${FIRST_NAMES[nameHash(id, 2166136261) % FIRST
 /** The name an agent goes by in the inbox: the one the owner gave it, or its job title, as everywhere else. */
 const agentRole = (bot) => (bot ? activeOrg()?.members?.find((m) => m.bot === bot.id)?.title || bot.title || bot.name : "Your workspace");
 const agentName = (bot) => (bot ? state.mail?.names?.[bot.id] || agentRole(bot) : "Talqava");
-/** "Name, Title" when the owner named the agent; just the title otherwise. */
-const agentWho = (bot) => (bot && state.mail?.names?.[bot.id] ? `${agentName(bot)}, ${agentRole(bot)}` : agentName(bot));
 
 /** Changes agents suggested to workspace pages, waiting for the owner. */
 async function loadPageSuggestions() {
@@ -2462,14 +2401,6 @@ const isUnread = (m) => {
   const seen = mark.readAt || (state.mail && Object.keys(state.mail.messages ?? {}).length ? "" : seenUpdates());
   return !seen || String(m.activityAt) > seen;
 };
-const MAIL_FOLDERS = [
-  ["inbox", "Inbox", (m, k) => !k.archived && !k.deletedAt],
-  ["starred", "Saved", (m, k) => k.starred && !k.deletedAt],
-  ["needs", "Needs you", (m, k) => (m.label === "needs" || m.label === "failed") && !k.deletedAt],
-  ["working", "In progress", (m, k) => m.label === "working" && !k.deletedAt],
-  ["archive", "Archive", (m, k) => k.archived && !k.deletedAt],
-  ["trash", "Trash", (m, k) => k.deletedAt && !k.purged],
-];
 const LABEL_WORDS = { needs: "Needs you", failed: "Problem", working: "In progress", done: "Done" };
 
 function syncInboxCount() {
@@ -2931,39 +2862,6 @@ function readMail(m) {
   return [tools, h("h2", { class: "readsubject" }, m.subject, m.label !== "done" ? h("span", { class: `mlabel ${m.label}` }, LABEL_WORDS[m.label]) : null), from, body, replyBox];
 }
 
-/** A new message to an agent or a team: it becomes a task, and their replies arrive in the inbox. */
-async function composeMail() {
-  await loadCrew();
-  const org = activeOrg();
-  const bots = (state.crew?.bots ?? []).filter((b) => !org.members.length || org.members.some((m) => m.bot === b.id));
-  const leads = bots.filter((b) => org.members.some((m) => m.manager === b.id));
-  const to = h(
-    "select",
-    { "aria-label": "To" },
-    leads.length ? h("optgroup", { label: "Teams (the lead shares the work out)" }, leads.map((b) => h("option", { value: `team:${b.id}` }, `${agentWho(b)}'s team`))) : null,
-    h("optgroup", { label: "Agents" }, bots.map((b) => h("option", { value: b.id }, agentWho(b)))),
-  );
-  const subject = h("input", { placeholder: "Subject", "aria-label": "Subject" });
-  const message = h("textarea", { rows: 7, placeholder: "What should they do? Say what a good result looks like.", "aria-label": "Message" });
-  const form = h("div", { class: "composeform" }, h("label", {}, "To", to), subject, message, h("p", { class: "note small" }, "Sending starts the work. Their reply arrives in your Inbox, with a receipt of what it cost."));
-  const chosen = await libDialog("New message", form, [["Send", () => ({ to: to.value, subject: subject.value.trim(), text: message.value.trim() }), true]]);
-  if (!chosen || (!chosen.subject && !chosen.text)) return;
-  const team = chosen.to.startsWith("team:");
-  const bot = team ? chosen.to.slice(5) : chosen.to;
-  const brief = [chosen.subject, chosen.text].filter(Boolean).join("\n\n");
-  const text = team ? `${brief}\n\n[This task is for your whole team, not for you alone. Split it into parts and hand each part to the right member of your team with assign_task. When their reports come back, check them, put them together, and give one combined result. Do only the parts that nobody on your team can do.]` : brief;
-  await attempt(async () => {
-    const started = await startTask({ bot, text, title: chosen.subject || undefined, project: state.project || undefined });
-    if (!started) return;
-    ui.mailNote = null;
-    await loadQuests();
-    ui.mailFolder = "inbox";
-    ui.mailOpen = started.id ? `task:${started.id}` : null;
-    if (!started.id) ui.mailNote = `Task #${started.queued.number} is waiting its turn in the ${started.queued.ownerName}'s queue.`;
-    renderInbox();
-    syncInboxCount();
-  }, ui.mailList);
-}
 
 // ---------- the organization ----------
 // The bots in roles: an org chart with the person at the top, departments, and
@@ -2978,47 +2876,6 @@ function governanceBox(bot) {
   return h("div", { class: "govern" }, col("Measured on", g.kpis), col("Decides itself", g.decides), col("Must escalate", g.escalates));
 }
 
-/**
- * A small picture of how each structure's chart is drawn: you at the top in
- * the accent colour, leads outlined, the rest filled. Solid lines are
- * reporting lines; dashed ones are a matrix's project lines or peer links.
- */
-function structureDiagram(id) {
-  const W = 22;
-  const H = 12;
-  const box = (x, y, kind = "") => `<rect class="sd-box ${kind}" x="${x - W / 2}" y="${y - H / 2}" width="${W}" height="${H}" rx="3.5"/>`;
-  const line = (x1, y1, x2, y2, kind = "") => `<path class="sd-line ${kind}" d="M${x1} ${y1}L${x2} ${y2}"/>`;
-  // A lead above a row of reports, joined by an elbow.
-  const fan = (px, py, xs, cy) => {
-    const mid = (py + cy) / 2;
-    return line(px, py + H / 2, px, mid) + (xs.length > 1 ? line(Math.min(...xs), mid, Math.max(...xs), mid) : "") + xs.map((x) => line(x, mid, x, cy - H / 2)).join("");
-  };
-  let body = "";
-  if (id === "hierarchical") {
-    body = fan(120, 14, [70, 170], 46) + fan(70, 46, [44, 96], 78) + fan(170, 46, [144, 196], 78) + [44, 96, 144, 196].map((x) => line(x, 84, x, 98) + box(x, 104)).join("") + box(120, 14, "top") + box(70, 46, "lead") + box(170, 46, "lead") + [44, 96, 144, 196].map((x) => box(x, 78, "lead")).join("");
-  } else if (id === "functional") {
-    const heads = [50, 120, 190];
-    body = fan(120, 14, heads, 46) + heads.map((x) => line(x, 52, x, 98) + box(x, 46, "lead") + box(x, 76) + box(x, 104)).join("") + box(120, 14, "top");
-  } else if (id === "divisional") {
-    const divs = [48, 120, 192];
-    body = fan(120, 12, divs, 44) + divs.map((x) => `<rect class="sd-group" x="${x - 32}" y="30" width="64" height="84" rx="7"/>` + fan(x, 46, [x - 15, x + 15], 76) + line(x - 15, 82, x - 15, 96) + line(x + 15, 82, x + 15, 96) + box(x, 46, "lead") + box(x - 15, 76) + box(x + 15, 76) + box(x - 15, 102) + box(x + 15, 102)).join("") + box(120, 12, "top");
-  } else if (id === "matrix") {
-    const cols = [92, 146, 200];
-    const rows = [64, 96];
-    body = fan(146, 12, cols, 36) + cols.map((x) => line(x, 42, x, 96)).join("") + rows.map((y) => line(38, y, 200, y, "dash")).join("") + rows.map((y) => box(38, y, "lead")).join("") + cols.map((x) => box(x, 36, "lead") + rows.map((y) => box(x, y)).join("")).join("") + box(146, 12, "top");
-  } else if (id === "team") {
-    const pods = [48, 120, 192];
-    body = fan(120, 12, pods, 44) + pods.map((x) => `<rect class="sd-group" x="${x - 32}" y="30" width="64" height="84" rx="32"/>` + line(x - 15, 76, x + 15, 76, "dash") + line(x - 15, 76, x, 100, "dash") + line(x + 15, 76, x, 100, "dash") + line(x, 52, x - 15, 70) + line(x, 52, x + 15, 70) + box(x, 46, "lead") + box(x - 15, 76) + box(x + 15, 76) + box(x, 100)).join("") + box(120, 12, "top");
-  } else if (id === "flat") {
-    const xs = [30, 66, 102, 138, 174, 210];
-    body = fan(120, 30, xs, 82) + line(30, 82, 210, 82, "dash") + xs.map((x) => box(x, 82)).join("") + box(120, 30, "top");
-  } else {
-    body = line(120, 26, 120, 44) + line(70, 44, 170, 44) + line(70, 44, 70, 58) + line(170, 44, 170, 58) + box(120, 20, "top") + `<rect class="sd-box ghost" x="59" y="58" width="22" height="12" rx="3.5"/><rect class="sd-box ghost" x="159" y="58" width="22" height="12" rx="3.5"/><rect class="sd-box ghost" x="109" y="88" width="22" height="12" rx="3.5"/>` + line(120, 82, 120, 70, "dash") + `<path class="sd-plus" d="M120 60v8M116 64h8"/>`;
-  }
-  const wrap = h("div", {});
-  wrap.innerHTML = `<svg viewBox="0 0 240 120" aria-hidden="true">${body}</svg>`;
-  return wrap.firstChild;
-}
 
 /**
  * The access graph: for each agent, and the assistant, what it may read, change, hand work to and ask, drawn from
@@ -7828,14 +7685,6 @@ function scheduleForm(col, job = null, done) {
   );
 }
 
-/** What an automation costs, said before it is switched on: for each run, and for a month on its schedule. */
-function costWords(c, { short = false } = {}) {
-  if (!c || c.from === "free") return short ? "Free" : "Free: uses no AI model";
-  if (c.perRun === null || c.from === "unknown") return short ? "Not known" : "Uses your AI model; its price is not listed, so the cost is not known";
-  const month = c.perRun * c.perMonth;
-  if (short) return `about ${money(month)} a month`;
-  return `About ${money(c.perRun)} each time, about ${money(month)} a month ${c.from === "history" ? "(from its past runs)" : "(estimate)"}`;
-}
 /** How a run turned out, as a word and a colour. */
 const OUTCOME_WORDS = { done: ["Done", "ok"], working: ["Working", ""], waiting: ["Needs you", "wait"], failed: ["Did not work", "bad"], skipped: ["Left out", "bad"] };
 
@@ -9349,7 +9198,6 @@ async function officeLoad(view, side, col) {
   return data;
 }
 const officeWho = (f) => (f.access.private ? "Private" : f.access.everyone ? "Every agent" : [...f.access.departments, ...(f.access.agents.length ? [`${f.access.agents.length} agent${f.access.agents.length === 1 ? "" : "s"}`] : [])].join(", ") || "Every agent");
-const officeDay = (iso) => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
 const officeNew = (kind, folder = "") =>
   attempt(async () => {
     const page = await api("POST", "workspace/pages", { kind, folder, title: "Untitled" });
@@ -11664,7 +11512,6 @@ const TASK_COLUMNS = [
 const PRIORITY_WORDS = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
 const TASK_STATUS_WORDS = { todo: "To do", working: "Working", waiting: "Needs you", blocked: "Stuck", review: "To review", done: "Done", cancelled: "Cancelled", paused: "Paused" };
 const columnOf = (t) => (t.status === "waiting" || t.status === "blocked" ? "needs" : t.status === "paused" ? "todo" : t.status);
-const ordinal = (n) => (n === 1 ? "Next" : `${n}${n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"} in queue`);
 
 /** The Tasks page's heading, with the Board / Goals switch. */
 /** Settings › What you use: how often each page was opened on this computer. Counted here, sent nowhere. */
@@ -12063,13 +11910,6 @@ async function createTask(payload) {
 // ---------- tasks: goals and projects ----------
 /** "12 of 40 customers" for a goal with a target, or "" without one. */
 const goalProgress = (g) => (g.target != null ? `${g.current ?? 0} of ${g.target}${g.unit ? ` ${g.unit}` : ""}` : "");
-/** "Due in 12 days", "Due today", "3 days overdue", or "". */
-function dueWords(due) {
-  if (!due) return "";
-  const days = Math.round((Date.parse(`${due}T12:00:00`) - Date.now()) / 86400_000);
-  const day = new Date(`${due}T12:00:00`).toLocaleDateString([], { day: "numeric", month: "short", year: days > 300 ? "numeric" : undefined });
-  return days < 0 ? `${-days} day${days === -1 ? "" : "s"} overdue (${day})` : days === 0 ? "Due today" : `Due ${day}, in ${days} day${days === 1 ? "" : "s"}`;
-}
 
 function drawGoals() {
   const col = ui.tasksCol;
