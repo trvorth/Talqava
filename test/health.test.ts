@@ -56,3 +56,14 @@ test("no style is kept for a class that no code uses", () => {
   const unused = [...classes].filter((c) => !new RegExp(`(?<![\\w-])${escape(c)}(?![\\w-])`).test(code) && ![...built].some((p) => c.startsWith(p))).sort();
   assert.deepEqual(unused, [], "these classes have styles and no code that uses them: remove the styles");
 });
+
+test("the screens' untyped values only get fewer", { timeout: 120_000 }, async () => {
+  // The screens are checked strictly except for one rule: a value with no stated type. Turning that rule on reports
+  // each such value; the count may only go down. Lower the number whenever it does.
+  const MOST = 1_924;
+  const { spawnSync } = await import("node:child_process");
+  const out = spawnSync("npx", ["tsc", "-p", "tsconfig.ui.json", "--noImplicitAny"], { cwd: root, encoding: "utf8" }).stdout;
+  const count = (out.match(/error TS/g) ?? []).length;
+  assert.ok(count > 0, "the check ran");
+  assert.ok(count <= MOST, `${count} values in the screens have no stated type, over the limit of ${MOST}: give the new ones a type`);
+});

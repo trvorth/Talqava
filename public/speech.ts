@@ -100,7 +100,7 @@ export async function speechReady() {
  */
 export function micButton(box, cls = "") {
   const MIC = "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7";
-  let recorder = null;
+  let recorder: any = null;
   const button = h("button", { type: "button", class: `plain micbutton ${cls}`, "aria-label": "Speak instead of typing", title: "Speak instead of typing. Your words are written out on this computer." });
   button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${MIC}"/></svg>`;
   const idle = () => ((recorder = null), button.classList.remove("recording", "working"), (button.disabled = false), button.setAttribute("aria-label", "Speak instead of typing"));
@@ -131,7 +131,7 @@ export function micButton(box, cls = "") {
         box.dispatchEvent(new Event("input", { bubbles: true }));
         box.focus();
       } catch (err) {
-        toast(err.message);
+        toast((err as Error).message);
       } finally {
         idle();
       }
@@ -169,7 +169,7 @@ async function askAccess(lib, bots, targets) {
 /** Asks which folder to move things to. Resolves with its path ("" for the top of the library), or null. */
 function askFolder(lib, moving) {
   const blocked = (p) => moving.some((m) => m.kind === "folder" && (p === m.path || p.startsWith(`${m.path}/`)));
-  let chosen = null;
+  let chosen: any = null;
   const list = h("div", { class: "folderpick", role: "listbox", "aria-label": "Folders" });
   const rows = [{ path: "", name: "Library (top)" }, ...lib.folders].filter((f) => !blocked(f.path));
   const draw = () =>
@@ -206,7 +206,7 @@ export async function libraryView() {
   try {
     [lib] = await Promise.all([api("GET", "library"), loadCrew()]);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "library") return;
   const bots = new Map<any, any>((state.crew?.bots ?? []).map((b) => [b.id, b]));
@@ -348,7 +348,7 @@ export async function libraryView() {
     }
     return h("span", { class: "fname" }, h("b", {}, label), sub ? h("span", { class: "fsub" }, sub) : null);
   };
-  const menu = (target, extra = []) =>
+  const menu = (target, extra: any[] = []) =>
     h(
       "span",
       { class: "rowacts" },
@@ -504,7 +504,7 @@ export async function libraryView() {
       const { hits } = await api("POST", "library/search", { query: query.value, as: as.value });
       fill(results, hits.length ? hits.map((x) => h("div", { class: "hit" }, h("div", { class: "label" }, `${x.path}, part ${x.part}`), h("p", {}, x.text.slice(0, 420)))) : h("p", { class: "note" }, as.value ? "Nothing this agent may use matches that." : "Nothing in the library matches that."));
     } catch (err) {
-      fill(results, h("div", { class: "banner error" }, err.message));
+      fill(results, h("div", { class: "banner error" }, (err as Error).message));
     }
   };
 

@@ -4,9 +4,7 @@
 // nothing here runs until the page has started.
 import { activeOrg, api, attempt, boot, fill, flags, go, h, keycap, lab, libDialog, loadCrew, loadOrgs, needsKey, page, showLogin, startTask, state, toast, ui } from "/app.js";
 
-import { byGroup, cap, within } from "/workdesk.js";
 import { TASK_STATUS_WORDS, newTaskDialog, openTask } from "/tasks.js";
-import { connect, speaker } from "/sessions.js";
 import { loadPageSuggestions } from "/mailbox.js";
 import { speechReady, toPlainSound, writeOut } from "/speech.js";
 import { packPreview } from "/marketplace.js";
@@ -15,7 +13,7 @@ import { officeDay, shortWhen, when } from "/words.js";
 
 // A tree of pages on the left; a page on the right, edited in place and saved as you type. Agents read pages,
 // file their results as pages, and suggest changes that wait here (and in the inbox) for the owner.
-let editorModule = null;
+let editorModule: any = null;
 // The page editor is one bundled file (see public/vendor/editor.LICENSES.txt); it has no types of its own.
 const EDITOR_FILE: string = "/vendor/editor.js";
 const loadEditor = () => (editorModule ??= import(EDITOR_FILE));
@@ -52,7 +50,7 @@ export async function workspaceView() {
   try {
     [data] = await Promise.all([api("GET", "workspace"), state.crew ? null : loadCrew()]);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "workspace") return;
   ui.ws.data = data;
@@ -63,7 +61,7 @@ export async function workspaceView() {
 }
 
 /** A new page, under `parent` (or at the top), opened with its title ready to type. */
-async function newPage(parent = null, title = "") {
+async function newPage(parent: any = null, title = "") {
   await attempt(async () => {
     const page = await api("POST", "workspace/pages", { parent, title: title || "Untitled" });
     if (parent) ui.ws.collapsed.delete(parent);
@@ -243,7 +241,7 @@ async function renderWsPage(col, id) {
   try {
     [page, suggestions] = await Promise.all([api("GET", `workspace/pages/${id}`), api("GET", `workspace/suggestions?page=${encodeURIComponent(id)}`)]);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   const { createEditor, BLOCKS } = await loadEditor();
   if (state.view !== (ui.ws.host ?? "workspace") || ui.ws.open !== id) return;
@@ -255,7 +253,7 @@ async function renderWsPage(col, id) {
 
   // ----- saving as you type -----
   let rev = page.rev;
-  let timer = null;
+  let timer: any = null;
   let saving = Promise.resolve();
   const status = h("span", { class: "wsstatus note small" }, "Saved");
   const conflict = h("div");
@@ -272,7 +270,7 @@ async function renderWsPage(col, id) {
         status.textContent = "Saved";
       } catch (err) {
         status.textContent = "Not saved";
-        fill(conflict, h("div", { class: "banner error" }, err.message, " ", h("button", { class: "small", onclick: () => wsReload() }, "Reload")));
+        fill(conflict, h("div", { class: "banner error" }, (err as Error).message, " ", h("button", { class: "small", onclick: () => wsReload() }, "Reload")));
       }
     });
     return saving;
@@ -370,7 +368,7 @@ async function renderWsPage(col, id) {
               await api("POST", `workspace/suggestions/${s.id}`, { decision });
             } catch (err) {
               // The page changed in the same places since the agent read it: the owner chooses.
-              if (err.status !== 409 || !confirm(`${err.message}\n\nUse the agent's version of the page? Your newer text stays in the page's history.`)) throw err;
+              if ((err as { status?: number }).status !== 409 || !confirm(`${(err as Error).message}\n\nUse the agent's version of the page? Your newer text stays in the page's history.`)) throw err;
               await api("POST", `workspace/suggestions/${s.id}`, { decision, replace: true });
             }
             loadPageSuggestions();
@@ -558,7 +556,7 @@ function attachmentsPart(page, id, col) {
   const remove = (f) => confirm(`Remove “${f.name}” from this ${page.kind === "note" ? "note" : "document"}? The file is deleted.`) && attempt(async () => (await api("DELETE", `workspace/pages/${id}/attachments/${f.id}`), openPage(id)), col);
   // A voice memo: recorded here with this computer's microphone and kept with the note. It is sent nowhere.
   const recordNote = h("p", { class: "note small", hidden: true, role: "status" });
-  let recorder = null;
+  let recorder: any = null;
   const recordButton = h("button", { class: "small", onclick: () => (recorder ? recorder.stop() : record()) }, "Record a voice memo");
   const record = () =>
     attempt(async () => {
@@ -638,8 +636,6 @@ function officePanel(page, id, surface, patch, col) {
   const local = (iso) => ((d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16))(new Date(iso));
   const remind = h("input", { type: "datetime-local", value: page.remindAt ? local(page.remindAt) : "", "aria-label": "Remind me at" });
   remind.addEventListener("change", () => patch({ remindAt: remind.value ? new Date(remind.value).toISOString() : null }));
-  const html = () => (surface.querySelector(".ProseMirror") ?? surface).innerHTML;
-  const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const forWord = () => downloadFrom(`workspace/pages/${id}/docx`, `${page.title}.docx`, col);
   const print = () => {
     document.body.classList.add("printing");
@@ -693,7 +689,7 @@ async function officeLoad(view, side, col) {
   try {
     [data] = await Promise.all([api("GET", "workspace/office"), state.crew ? null : loadCrew(), state.orgs ? null : loadOrgs()]);
   } catch (err) {
-    fill(col, h("div", { class: "banner error" }, err.message));
+    fill(col, h("div", { class: "banner error" }, (err as Error).message));
     return null;
   }
   if (state.view !== view) return null;
@@ -780,7 +776,7 @@ function slideChart(pageId, title) {
       if (page.kind !== "sheet") throw new Error("not a sheet");
       const file = eng.parseFile(page.markdown);
       const want = String(title ?? "").trim().toLowerCase();
-      let found = null;
+      let found: any = null;
       file.sheets.forEach((sh, tab) => sh.charts.forEach((ch) => (found ??= !want || String(ch.title ?? "").trim().toLowerCase() === want ? { ch, tab } : null)));
       if (!found) return fill(box, h("p", { class: "note small" }, want ? `The sheet “${page.title}” has no chart called “${title}”.` : `The sheet “${page.title}” has no chart yet.`));
       fill(box, h("figcaption", {}, h("b", {}, found.ch.title || "Chart"), h("span", { class: "note small" }, `, from ${page.title}`)), chartPicture(eng, found.ch.type, chartPoints(eng, eng.compute(file), found.tab, found.ch.range)));
@@ -809,7 +805,7 @@ async function pickSheetChart(done) {
       status.textContent = charts.length ? "The chart on the slide always shows the sheet as it is now." : "That sheet has no chart yet. Open it, select some numbers and press Add a chart.";
       add.disabled = !charts.length;
     } catch (err) {
-      status.textContent = err.message;
+      status.textContent = (err as Error).message;
     }
   };
   sheetSel.addEventListener("change", loadCharts);
@@ -823,7 +819,7 @@ async function pickSheetChart(done) {
     if (!sheets.length) status.textContent = "You have no sheets yet. Make one under Sheets, with a chart in it.";
     else await loadCharts();
   } catch (err) {
-    status.textContent = err.message;
+    status.textContent = (err as Error).message;
   }
 }
 /** A slide's text: Markdown, with any chart lines drawn in place. */
@@ -905,14 +901,14 @@ async function renderDeck(col, id) {
   try {
     [page, suggestions] = await Promise.all([api("GET", `workspace/pages/${id}`), api("GET", `workspace/suggestions?page=${encodeURIComponent(id)}`)]);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "slides" || ui.ws.open !== id) return;
   const org = activeOrg();
   let slides = parseDeck(page.markdown);
   let at = Math.min(ui.ws.slide?.[id] ?? 0, slides.length - 1);
   let rev = page.rev;
-  let timer = null;
+  let timer: any = null;
   const status = h("span", { class: "wsstatus note small" }, "Saved");
   const save = async () => {
     clearTimeout(timer);
@@ -923,7 +919,7 @@ async function renderDeck(col, id) {
       status.textContent = "Saved";
     } catch (err) {
       status.textContent = "Not saved";
-      toast(err.message, { label: "Reload", run: () => slidesView() });
+      toast((err as Error).message, { label: "Reload", run: () => slidesView() });
     }
   };
   const changed = () => ((status.textContent = "Editing…"), clearTimeout(timer), (timer = setTimeout(save, 700)));
@@ -977,7 +973,7 @@ async function renderDeck(col, id) {
       try {
         await api("POST", `workspace/suggestions/${sg.id}`, { decision });
       } catch (err) {
-        if (err.status !== 409 || !confirm(`${err.message}\n\nUse the agent's version of the slides? Yours stays in History.`)) throw err;
+        if ((err as { status?: number }).status !== 409 || !confirm(`${(err as Error).message}\n\nUse the agent's version of the slides? Yours stays in History.`)) throw err;
         await api("POST", `workspace/suggestions/${sg.id}`, { decision, replace: true });
       }
       loadPageSuggestions();
@@ -1163,7 +1159,7 @@ export async function setupView() {
       to("pick", su.mission.trim());
     } catch (err) {
       su.busy = false;
-      su.error = err.message;
+      su.error = (err as Error).message;
       draw();
     }
   };
@@ -1181,7 +1177,7 @@ export async function setupView() {
       to("done", `Add ${keep.length === 1 ? "this one" : `these ${keep.length}`}`);
     } catch (err) {
       su.busy = false;
-      su.error = err.message;
+      su.error = (err as Error).message;
       await Promise.all([loadOrgs(), loadCrew()]).catch(() => {});
       draw();
     }
@@ -1313,7 +1309,7 @@ export async function officeView() {
   try {
     [data, templates, library, , , market] = await Promise.all([api("GET", "workspace/office"), api("GET", "workspace/office-templates"), api("GET", "library").catch(() => ({ documents: [] })), state.crew ? null : loadCrew(), state.orgs ? null : loadOrgs(), api("GET", "marketplace").catch(() => ({ packs: [] }))]);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "office") return;
   const org = activeOrg();
@@ -1375,7 +1371,7 @@ export async function officeView() {
       aside ? h("p", { class: "note small" }, `${aside} sheet${aside === 1 ? " or presentation is" : "s and presentations are"} set aside and not listed. Switch on Sheets and Slides under Settings › Labs to see ${aside === 1 ? "it" : "them"}.`) : null,
     ];
   };
-  let timer = null;
+  let timer: any = null;
   q.addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
@@ -1560,7 +1556,7 @@ async function renderSheet(col, id) {
   try {
     [page, suggestions, eng] = await Promise.all([api("GET", `workspace/pages/${id}`), api("GET", `workspace/suggestions?page=${encodeURIComponent(id)}`), import("/sheet-engine.js")]);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "sheets" || ui.ws.open !== id) return;
   const org = activeOrg();
@@ -1575,7 +1571,7 @@ async function renderSheet(col, id) {
 
   // ----- saving as you type -----
   let rev = page.rev;
-  let timer = null;
+  let timer: any = null;
   let saving = Promise.resolve();
   const status = h("span", { class: "wsstatus note small", role: "status" }, "Saved");
   const conflict = h("div");
@@ -1590,7 +1586,7 @@ async function renderSheet(col, id) {
         status.textContent = "Saved";
       } catch (err) {
         status.textContent = "Not saved";
-        fill(conflict, h("div", { class: "banner error" }, err.message, " ", h("button", { class: "small", onclick: () => sheetsView() }, "Reload")));
+        fill(conflict, h("div", { class: "banner error" }, (err as Error).message, " ", h("button", { class: "small", onclick: () => sheetsView() }, "Reload")));
       }
     });
     return saving;
@@ -1778,7 +1774,7 @@ async function renderSheet(col, id) {
       try {
         await api("POST", `workspace/suggestions/${sg.id}`, { decision });
       } catch (err) {
-        if (err.status !== 409 || !confirm(`${err.message}\n\nUse the agent's version of the sheet? Your newer cells stay in its history.`)) throw err;
+        if ((err as { status?: number }).status !== 409 || !confirm(`${(err as Error).message}\n\nUse the agent's version of the sheet? Your newer cells stay in its history.`)) throw err;
         await api("POST", `workspace/suggestions/${sg.id}`, { decision, replace: true });
       }
       loadPageSuggestions();
@@ -1931,7 +1927,7 @@ export async function securityView() {
     data = await api("GET", "people");
   } catch (err) {
     // A member cannot see other people, but still manages their own sign-in.
-    data = { enabled: true, people: [], settings: null, roles: [], me: state.me?.person ?? null, own: true, why: err.message };
+    data = { enabled: true, people: [], settings: null, roles: [], me: state.me?.person ?? null, own: true, why: (err as Error).message };
   }
   if (state.view !== "security") return;
   const again = () => securityView();
@@ -2125,7 +2121,7 @@ function backupSection(canEdit) {
     try {
       b = await api("GET", "security-ops/backup");
     } catch (err) {
-      return fill(box, h("h2", {}, "Backups and stored data"), h("div", { class: "banner error" }, err.message));
+      return fill(box, h("h2", {}, "Backups and stored data"), h("div", { class: "banner error" }, (err as Error).message));
     }
     const act = (fn, done?) => attempt(async () => ((r) => (done && toast(typeof done === "function" ? done(r) : done), draw()))(await fn()), box);
     const pass = h("input", { type: "password", autocomplete: "new-password", placeholder: b.ready ? "A new passphrase (to replace the one in use)" : "A passphrase for your backups, at least 12 characters", "aria-label": "Backup passphrase" });
@@ -2250,12 +2246,12 @@ function waitingChangesSection() {
 /** Security › Directory sync: the company's identity provider adds people and switches them off, with a token made here. */
 function directorySection() {
   const box = h("section", { class: "isec" }, h("h2", {}, "Directory sync"));
-  const draw = async (shown = null) => {
+  const draw = async (shown: any = null) => {
     let d;
     try {
       d = await api("GET", "people/directory");
     } catch (err) {
-      return fill(box, h("h2", {}, "Directory sync"), h("div", { class: "banner error" }, err.message));
+      return fill(box, h("h2", {}, "Directory sync"), h("div", { class: "banner error" }, (err as Error).message));
     }
     const role = h("select", { "aria-label": "Role for new people" }, [["member", "Member"], ["manager", "Manager"], ["auditor", "Auditor"], ["admin", "Administrator"]].map(([v, t]) => h("option", { value: v, selected: d.role === v }, t)));
     const turnOn = () => attempt(async () => draw((await api("POST", "people/directory", { role: role.value })).token), box);
@@ -2295,7 +2291,7 @@ function ssoSection() {
     try {
       d = await api("GET", "people/sso");
     } catch (err) {
-      return fill(box, h("h2", {}, "Single sign-on"), h("div", { class: "banner error" }, err.message));
+      return fill(box, h("h2", {}, "Single sign-on"), h("div", { class: "banner error" }, (err as Error).message));
     }
     const c = d.sso ?? { issuer: "", clientId: "", domains: [], addPeople: false, role: "member", only: false, hasSecret: false };
     const issuer = h("input", { type: "url", value: c.issuer, placeholder: "Issuer address, e.g. https://login.microsoftonline.com/<your tenant>/v2.0", "aria-label": "Issuer address" });
@@ -2343,7 +2339,7 @@ function securityOpsSection(canEdit) {
     try {
       d = await api("GET", "security-ops");
     } catch (err) {
-      return fill(box, h("h2", {}, "Alerts and reviews"), h("div", { class: "banner error" }, err.message));
+      return fill(box, h("h2", {}, "Alerts and reviews"), h("div", { class: "banner error" }, (err as Error).message));
     }
     const act = (fn, done?) => attempt(async () => (await fn(), done && toast(done), draw()), box);
     const open = d.reviews.find((r) => !r.finishedAt);
@@ -2601,7 +2597,7 @@ function sensitivitySection(canEdit) {
     try {
       d = await api("GET", "sensitivity");
     } catch (err) {
-      return fill(box, h("h2", {}, "Sensitive information"), h("div", { class: "banner error" }, err.message));
+      return fill(box, h("h2", {}, "Sensitive information"), h("div", { class: "banner error" }, (err as Error).message));
     }
     const save = (patch) => attempt(async () => (await api("PUT", "settings", { sensitivity: patch }), toast("Saved. It applies to every task that starts from now on."), draw()), box);
     const outside = d.services.filter((x) => !x.local);
@@ -2670,7 +2666,7 @@ function guardrailsSection(canEdit) {
     try {
       data = await api("GET", "guardrails");
     } catch (err) {
-      return fill(box, h("h2", {}, "Agent guardrails"), h("div", { class: "banner error" }, err.message));
+      return fill(box, h("h2", {}, "Agent guardrails"), h("div", { class: "banner error" }, (err as Error).message));
     }
     const g = data.rules;
     const save = (patch) => attempt(async () => (await api("PUT", "settings", { guardrails: patch }), toast("Saved. It applies to every task that starts from now on."), draw()), box);
@@ -2776,7 +2772,7 @@ function columnsDialog(t, types, done) {
       close();
       done();
     } catch (err) {
-      status.textContent = err.message;
+      status.textContent = (err as Error).message;
       status.className = "note bad";
       save.disabled = false;
     }

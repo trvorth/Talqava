@@ -158,7 +158,7 @@ async function mailMark(ids, set) {
   try {
     state.mail = await api("PATCH", "inbox", { ids, ...set });
   } catch (err) {
-    ui.mailNote = err.message;
+    ui.mailNote = (err as Error).message;
   }
   renderInbox();
   syncInboxCount();
@@ -211,7 +211,7 @@ export function renderInbox() {
   const all = mailMessages().filter((m) => !markOf(m).purged && !markOf(m).deletedAt);
   const words = (ui.mailFind ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const haystack = (m) => `${agentName(m.bot)} ${agentRole(m.bot)} ${m.subject} ${m.snippet}`.toLowerCase();
-  const inTab = (id) => all.filter((m) => INBOX_TABS.find(([x]) => x === id)[2](m, markOf(m)));
+  const inTab = (id) => all.filter((m) => INBOX_TABS.find(([x]) => x === id)![2](m, markOf(m)));
   if (ui.mailJump && ui.mailOpen) {
     const target = all.find((m) => m.id === ui.mailOpen);
     if (target) ui.mailTab = INBOX_TABS.find(([, , test]) => test(target, markOf(target)))?.[0] ?? ui.mailTab;
@@ -238,7 +238,7 @@ export function renderInbox() {
   );
 
   // Typing an answer is never interrupted by a refresh.
-  const typing = ui.inbox.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName) && !document.activeElement.classList.contains("inboxfind");
+  const typing = ui.inbox.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName ?? "") && !document.activeElement?.classList.contains("inboxfind");
   const cardsMode = tab === "waiting" && !words.length;
   ui.inbox.classList.toggle("deciding", cardsMode);
 
@@ -264,7 +264,7 @@ export function renderInbox() {
       const meta = [who(m), m.q && m.kind === "need" ? `for “${m.q.title}”` : ""].filter(Boolean).join(", ");
       let title = m.subject.replace(/^(Approval needed|Plan to approve|Needs your answer before starting|To review|Ready for your review|Did not pass its check|Could not finish|Stopped at its budget|Suggested change|Table change|Proposal|Reminder): /, "");
       let body;
-      let reply = null;
+      let reply: any = null;
       if (m.kind === "need" && m.need.kind === "approval") {
         const ap = m.need.approval;
         title = stepWords(ap).ask;
@@ -423,7 +423,7 @@ function readMail(m) {
                 try {
                   state.mail = await api("PUT", `inbox/names/${encodeURIComponent(m.bot.id)}`, { name: value });
                 } catch (err) {
-                  ui.mailNote = err.message;
+                  ui.mailNote = (err as Error).message;
                 }
                 (document.activeElement as HTMLElement | null)?.blur();
                 renderInbox();

@@ -124,7 +124,6 @@ function renderConversation(conv, live) {
 function showUsage(usage) {
   const total = (usage?.input || 0) + (usage?.output || 0);
   const dollars = (n) => `$${n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`;
-  const cost = usage?.cost ? `, about ${dollars(usage.cost)}` : "";
   const cached = usage?.cached && usage.input ? `, ${Math.round((usage.cached / usage.input) * 100)}% from cache` : "";
   const saved = usage?.saved >= 0.001 ? `, about ${dollars(usage.saved)} saved` : "";
   ui.meta.textContent = total ? (usage?.cost ? `About ${dollars(usage.cost)}` : "Free") : "";
@@ -391,7 +390,7 @@ export function stepWords(approval) {
  * The card an agent's question is shown as, wherever it appears: who asks, the question in plain words, one line on
  * what exactly, the full details folded away, and one clear button. Nothing happens until the owner presses it.
  */
-export function approvalAsk(approval, { who, bot = null, decide, always = "", extra = null, id = "" }) {
+export function approvalAsk(approval, { who, bot = null, decide, always = "", extra = null, id = "" }: any) {
   const words = stepWords(approval);
   const full = approval.name === "bash" ? String(approval.input?.command ?? "") : JSON.stringify(approval.input ?? {}, null, 2);
   return h(

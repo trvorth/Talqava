@@ -10,7 +10,6 @@ import { chatView, connect, conversationPane, renderChatList, sessionsView, subm
 import { docsView, guideFor, notesView, officeView, openPage, securityView, setupView, setupWanted, sheetsView, showGuide, showWelcome, slidesView, workspaceView } from "/workspace.js";
 import { integrationsView } from "/connections.js";
 import { settingsView } from "/settings.js";
-import { drawGoals, goalDialog, projectDialog } from "/goals.js";
 import { teamView } from "/organization.js";
 import { LABEL_WORDS, inboxView, loadPageSuggestions, mailMessages, renderInbox, syncInboxCount } from "/mailbox.js";
 import { libraryView } from "/speech.js";
@@ -76,7 +75,7 @@ export function h(tag, props = {}, ...children) {
 // The mark: a white bar (the layer Talqava adds on top) over a green cursor (work under way), on a black tile.
 // The wordmark: TALQAVA drawn as strokes as thick as the bar. Both follow the brand guide; colours are fixed.
 const LOGO_WORD = "M0 4H40M20 0V56M58 56V16A12 12 0 0 1 70 4H78A12 12 0 0 1 90 16V56M58 32H90M112 0V52H148M178 4H186A12 12 0 0 1 198 16V40A12 12 0 0 1 186 52H178A12 12 0 0 1 166 40V16A12 12 0 0 1 178 4ZM188 42L202 56M220 56V16A12 12 0 0 1 232 4H240A12 12 0 0 1 252 16V56M220 32H252M274 0V28L290 48L306 28V0M328 56V16A12 12 0 0 1 340 4H348A12 12 0 0 1 360 16V56M328 32H360";
-function brandLogo({ mark = 26, word = 12, cursor = true } = {}) {
+function brandLogo({ mark = 26, word = 12, cursor = true }: any = {}) {
   const node = h("span", { class: "logo", "aria-hidden": "true" });
   node.innerHTML =
     `<svg class="logo-mark" viewBox="0 0 64 64" width="${mark}" height="${mark}"><rect width="64" height="64" rx="16" fill="#0A0A0A"/><rect x="0.5" y="0.5" width="63" height="63" rx="15.5" fill="none" stroke="#2A2A2A"/><rect x="14" y="16" width="36" height="8" fill="#F2F2F2"/><rect x="27" y="28" width="10" height="20" fill="#00D26A"/></svg>` +
@@ -160,7 +159,7 @@ export async function attempt(fn, where?) {
   try {
     return await fn();
   } catch (err) {
-    const box = h("div", { class: "banner error" }, err.message);
+    const box = h("div", { class: "banner error" }, (err as Error).message);
     (where || ui.log || ui.body || app).append(box);
     setTimeout(() => box.remove(), 8000);
   }
@@ -168,7 +167,7 @@ export async function attempt(fn, where?) {
 
 /** A short message at the bottom of the window that goes away by itself. */
 /** A short note at the bottom of the window. With an action ({ label, run }), it stays longer and offers a button, such as Undo. */
-export function toast(text, action = null) {
+export function toast(text, action: any = null) {
   document.querySelector(".toast")?.remove();
   const box = h("div", { class: "toast", role: "status" }, text, action ? h("button", { class: "plain small toastact", onclick: () => (box.remove(), Promise.resolve(action.run()).catch((err) => toast(err.message))) }, action.label) : null);
   document.body.append(box);
@@ -412,7 +411,7 @@ export const areaOf = (view) => (view === "quest" && ui.questFrom === "sessions"
 const lastIn = (area) => {
   try {
     const v = localStorage.getItem(`talqava.area.${area}`);
-    return AREAS[area].views.some(([x]) => x === v) && viewShown(v) && !FOLDED[v] ? v : AREAS[area].views[0][0];
+    return AREAS[area].views.some(([x]) => x === v) && viewShown(v) && !FOLDED[v as string] ? v : AREAS[area].views[0][0];
   } catch {
     return AREAS[area].views[0][0];
   }
@@ -583,7 +582,7 @@ export function renderRecent() {
   );
 }
 
-export function go(view, id = null) {
+export function go(view, id: any = null) {
   ui.wsFlush?.();
   // There is one place to ask: a new session. What used to be a separate home page leads there.
   if (view === "start") (view = "sessions"), (id = null);
@@ -928,7 +927,8 @@ export const botStyle = (bot) => {
 const DEFAULT_ACCENT = "green";
 let accentName = DEFAULT_ACCENT;
 try {
-  accentName = NEON[localStorage.getItem("talqava.accent")] ? localStorage.getItem("talqava.accent") : DEFAULT_ACCENT;
+  const saved = localStorage.getItem("talqava.accent") ?? "";
+  accentName = NEON[saved] ? saved : DEFAULT_ACCENT;
 } catch {}
 export function applyAccent(name) {
   accentName = NEON[name] ? name : DEFAULT_ACCENT;
@@ -957,7 +957,7 @@ export function swatches(current, onpick, label) {
     ),
   );
 }
-const escapeXml = (text) => String(text).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+const escapeXml = (text) => String(text).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string);
 export const legendOf = (character, type) => [...String(character?.legend || LEGENDS[type] || "?")].slice(0, 3).join("");
 /** How an agent's name and role read in two lines: the name, then its title, or its department when the name is the title. */
 export const roleLine = (bot, title) => {
@@ -1270,7 +1270,7 @@ async function auditView() {
   try {
     data = await api("GET", `audit?limit=1000&kind=${encodeURIComponent(f.kind)}&actor=${encodeURIComponent(f.actor)}&q=${encodeURIComponent(f.q)}&since=${encodeURIComponent(since)}`);
   } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, err.message));
+    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "audit") return;
   const again = () => auditView();
@@ -1349,7 +1349,7 @@ async function auditView() {
 
 // ---------- one quest ----------
 /** A plan an agent wrote before starting: waiting for the owner, being revised, or approved. */
-export function planCard(q, after = null) {
+export function planCard(q, after: any = null) {
   const p = q?.plan;
   if (!p) return null;
   const steps = p.steps?.length ? h("ol", { class: "plansteps" }, p.steps.map((st) => h("li", {}, st.what, h("span", { class: "note small" }, `, ${/^(you|me|myself)$/i.test(st.who) ? q.bot.name : st.who}`)))) : null;
@@ -1425,7 +1425,7 @@ function taskBoard() {
   const box = h("details", { class: "card taskboard" }, h("summary", {}, h("b", {}, "Task board"), h("span", { class: "note small count" })), list, form);
   return {
     node: box,
-    show(posts = []) {
+    show(posts: any[] = []) {
       box.querySelector(".count").textContent = posts.length ? `, ${posts.length} note${posts.length === 1 ? "" : "s"} from everyone on this task` : ", empty so far: agents post findings, decisions, questions and blockers here";
       if (posts.some((p) => p.kind === "blocker" || p.kind === "question") && !box.dataset.seen) (box.open = true), (box.dataset.seen = "1");
       fill(
@@ -1606,7 +1606,7 @@ async function afterDecision() {
 /** The diff of each file, keyed by its path. */
 function splitDiff(diff) {
   const files = new Map<any, any>();
-  let current = null;
+  let current: any = null;
   for (const line of diff.split("\n")) {
     const head = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
     if (head) files.set(head[2], (current = []));
@@ -1728,7 +1728,6 @@ async function fileAsPage(q, where) {
 
 function renderQuestRight(q) {
   const spend = q.budget?.spend;
-  const share = spend ? Math.min(1, (q.cost || 0) / spend) : q.budget?.steps ? Math.min(1, q.steps / q.budget.steps) : 0;
   const bot = state.crew?.bots.find((b) => b.id === q.bot.id);
   // The files and pages this task read, changed or made, so the link runs both ways.
   const filesBlock = h("section", { class: "panel-block" }, h("h2", { class: "label" }, "Files and pages"), h("p", { class: "note small" }, "Looking…"));
@@ -1794,7 +1793,7 @@ async function renderReceipt(q) {
   try {
     r = await api("GET", `quests/${q.id}/receipt`);
   } catch (err) {
-    return fill(panel, h("p", { class: "note" }, `The receipt could not be loaded: ${err.message}`));
+    return fill(panel, h("p", { class: "note" }, `The receipt could not be loaded: ${(err as Error).message}`));
   }
   if (!r || state.convId !== q.id) return;
   const open = new Set<any>([...panel.querySelectorAll("details[open]")].map((d) => d.dataset.id));

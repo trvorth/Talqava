@@ -18,7 +18,7 @@ import { shortWhen, when } from "/words.js";
 export function aiModelsSection(col) {
   const box = h("div", { class: "aimodels" }, h("p", { class: "note" }, "Loading the AI services…"));
   col.append(box);
-  let g = null;
+  let g: any = null;
   const refresh = async () => {
     g = await api("GET", "gateway").catch(() => null);
     state.config = await api("GET", "state").catch(() => state.config);
@@ -186,7 +186,7 @@ export function aiModelsSection(col) {
             const c = g?.connected.find((x) => x.id === r.provider);
             if (c) modelsDialog(c);
           } catch (err) {
-            status.textContent = err.message;
+            status.textContent = (err as Error).message;
             status.className = "note bad";
             go.disabled = false;
           }

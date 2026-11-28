@@ -1,7 +1,7 @@
 // A small Markdown renderer that builds DOM nodes directly, so text from the
 // model or the web can never be interpreted as HTML.
 
-function el(tag, children = [], attrs = {}) {
+function el(tag, children: any[] = [], attrs = {}) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
   node.append(...children);
@@ -18,7 +18,7 @@ function link(text, href) {
 }
 
 export function inline(text) {
-  const out = [];
+  const out: any[] = [];
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
     if (match.index > last) out.push(text.slice(last, match.index));
@@ -28,7 +28,7 @@ export function inline(text) {
     else if (match[3]) out.push(el("em", inline(token.slice(1, -1))));
     else if (match[4]) {
       const parts = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
-      out.push(link(parts[1], parts[2]));
+      if (parts) out.push(link(parts[1], parts[2]));
     } else out.push(link(token, token));
     last = match.index + token.length;
   }
@@ -50,7 +50,7 @@ export function renderMarkdown(source) {
     }
     const fence = /^\s*```/.test(line);
     if (fence) {
-      const code = [];
+      const code: any[] = [];
       i++;
       while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++]);
       i++;
@@ -70,7 +70,7 @@ export function renderMarkdown(source) {
     }
     if (line.includes("|") && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || "")) {
       const head = el("tr", cells(line).map((c) => el("th", inline(c))));
-      const body = [];
+      const body: any[] = [];
       i += 2;
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
         body.push(el("tr", cells(lines[i++]).map((c) => el("td", inline(c)))));
@@ -81,7 +81,7 @@ export function renderMarkdown(source) {
     const item = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(line);
     if (item) {
       const ordered = /\d/.test(item[1]);
-      const items = [];
+      const items: any[] = [];
       while (i < lines.length) {
         const next = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
         if (next) items.push(next[2]);
@@ -93,12 +93,12 @@ export function renderMarkdown(source) {
       continue;
     }
     if (/^\s*>/.test(line)) {
-      const quote = [];
+      const quote: any[] = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ""));
       root.append(el("blockquote", inline(quote.join(" "))));
       continue;
     }
-    const para = [];
+    const para: any[] = [];
     while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,4}\s|>|([-*+]|\d+[.)])\s)/.test(lines[i])) para.push(lines[i++]);
     if (!para.length) para.push(lines[i++]); // always move forward
     const p = el("p");

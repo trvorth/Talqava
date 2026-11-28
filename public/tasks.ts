@@ -89,7 +89,7 @@ export async function refreshTasks(full = false) {
   try {
     [data, planned] = await Promise.all([api("GET", "work"), api("GET", "goals")]);
   } catch (err) {
-    return ui.tasksCol && fill(ui.tasksCol, h("div", { class: "banner error" }, err.message));
+    return ui.tasksCol && fill(ui.tasksCol, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "tasks" || !ui.tasksCol) return;
   const signature = JSON.stringify([data.items.map((t) => [t.id, t.status, t.detail, t.queue, t.priority, t.title, t.comments, t.owner, t.subtasks.open, t.goal, t.projectId, t.pausedAt, t.attention?.words]), planned, data.pausedAgents]);
@@ -133,7 +133,7 @@ function drawTaskList() {
     return h("div", { class: `simplerow ${ui.taskOpen === t.id ? "on" : ""}` }, h("button", { class: "plain simplerowmain", onclick: () => open(t), title: t.title }, tile(t, t.status === "working" ? "working" : ""), h("span", { class: "simplewords" }, h("b", {}, t.title), h("span", { class: "note small" }, `${t.ownerName}, ${t.status === "working" ? `started ${ago(t.updatedAt)}` : t.status === "paused" ? "paused" : t.queue > 1 ? `number ${t.queue} on their list` : "next on their list"}`)), h("span", { class: `simplestate ${tone}` }, words)));
   };
   const doneRow = (t) => h("div", { class: "simplerow" }, h("button", { class: "plain simplerowmain done", onclick: () => open(t), title: t.title }, h("span", { class: "simpletick", "aria-hidden": "true" }, "✓"), h("span", { class: "simplewords" }, h("span", {}, t.title)), h("span", { class: "simplestate" }, [t.ownerName, t.cost >= 0.005 ? money(t.cost) : ""].filter(Boolean).join(", "))));
-  const group = (label, list, row, cls = "", more = null) => h("section", { class: "simplegroup" }, h("h2", { class: `simplelabel ${cls}` }, `${label} (${list.length})`), h("div", { class: "simplecard" }, list.length ? list.map(row) : h("p", { class: "note small simpleempty" }, "Nothing."), more));
+  const group = (label, list, row, cls = "", more: any = null) => h("section", { class: "simplegroup" }, h("h2", { class: `simplelabel ${cls}` }, `${label} (${list.length})`), h("div", { class: "simplecard" }, list.length ? list.map(row) : h("p", { class: "note small simpleempty" }, "Nothing."), more));
   const few = ui.taskDoneAll ? done : done.slice(0, 3);
   fill(
     col,
@@ -215,7 +215,7 @@ function todayStrip(f) {
   const today = new Date().toDateString();
   const count = (test) => tasks.filter(test).length;
   const look = count((t) => t.attention);
-  const tile = (n, label, hint, cls = "", onclick = null) => h(onclick ? "button" : "div", { class: `todaytile ${cls} ${onclick ? "plain" : ""}`, title: hint, ...(onclick ? { onclick, "aria-pressed": String(Boolean(f.look)) } : {}) }, h("b", {}, String(n)), h("span", {}, label));
+  const tile = (n, label, hint, cls = "", onclick: any = null) => h(onclick ? "button" : "div", { class: `todaytile ${cls} ${onclick ? "plain" : ""}`, title: hint, ...(onclick ? { onclick, "aria-pressed": String(Boolean(f.look)) } : {}) }, h("b", {}, String(n)), h("span", {}, label));
   return h(
     "div",
     { class: "todaystrip", role: "group", "aria-label": "At a glance" },
@@ -379,7 +379,7 @@ async function drawTaskPanel(id) {
 }
 
 /** A new task: what is wanted, who does it, how important it is. Under `parent` when given. */
-export async function newTaskDialog({ parent = null, owner = "", text = "", goal = "", projectId = "", name = "", onCreated = null } = {}) {
+export async function newTaskDialog({ parent = null, owner = "", text = "", goal = "", projectId = "", name = "", onCreated = null }: any = {}) {
   const org = activeOrg();
   if (!org.members.length) return go("team");
   if (!ui.goals) await api("GET", "goals").then((p) => ((ui.goals = p.goals), (ui.projects = p.projects))).catch(() => {});

@@ -100,7 +100,7 @@ function whoPicker(current = "") {
 }
 
 /** Adds a schedule, or changes one. */
-function scheduleForm(col, job = null, done) {
+function scheduleForm(col, job: any = null, done) {
   const name = h("input", { placeholder: "e.g. Morning news digest", value: job?.name ?? "", maxlength: 80 });
   const when = whenPicker(job?.schedule ?? "0 9 * * 1-5");
   // Opened from a position's panel, a new automation starts out belonging to that position.
@@ -251,7 +251,7 @@ export async function briefingEdit(b) {
     toast(`${b.name} is changed.`);
     return true;
   } catch (err) {
-    toast(err.message);
+    toast((err as Error).message);
     return false;
   }
 }
@@ -290,7 +290,7 @@ async function briefingOn(b) {
     toast(r.problem ? `${b.name} is on, but the first one could not start: ${r.problem}` : `${b.name} is on. The first one is on its way to your Inbox.`);
     return true;
   } catch (err) {
-    toast(err.message);
+    toast((err as Error).message);
     return false;
   }
 }

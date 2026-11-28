@@ -6,7 +6,7 @@ import { api, attempt, fill, h, knowledgeParts, page, state, toast } from "/app.
 
 
 /** Writes a new skill, or changes one: its name, when it is for, and its steps. */
-function skillDialog(existing = null) {
+function skillDialog(existing: any = null) {
   const name = h("input", { value: existing?.name ?? "", placeholder: "e.g. monthly-invoice-check", maxlength: 60, "aria-label": "Name" });
   const description = h("input", { value: existing?.description ?? "", placeholder: "When to use it, in one line", maxlength: 300, "aria-label": "When it is for" });
   const content = h("textarea", { rows: 12, placeholder: "The steps, in order, as you would explain them to a new colleague.", "aria-label": "Steps" }, existing?.content ?? "");
@@ -27,7 +27,7 @@ function skillDialog(existing = null) {
             toast(existing ? "Skill saved." : "Skill added. Agents can follow it from now on.");
             skillsView();
           } catch (err) {
-            status.textContent = err.message;
+            status.textContent = (err as Error).message;
             status.className = "note bad";
           }
         },
