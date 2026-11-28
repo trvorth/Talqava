@@ -2,7 +2,8 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { add, api, attempt, fill, h, knowledgeParts, loadSpaces, page, refreshList, remember, spaceName, state, ui } from "/app.js";
+import { api, attempt, fill, h, knowledgeParts, loadSpaces, page, refreshList, remember, spaceName, state, ui } from "/app.js";
+import { add } from "/messages.js";
 import { when } from "/words.js";
 
 /** Everything remembered, one space at a time: add, edit, move and forget entries, and manage the spaces. */

@@ -2,7 +2,11 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { POWER_NAMES, activeOrg, add, api, attempt, botStyle, chatWith, fill, go, h, keycap, lab, loadCrew, loadOrgs, look, officeTemplateCard, openPage, openTask, page, remember, renderBody, state, toast, ui, workspaceView } from "/app.js";
+import { POWER_NAMES, activeOrg, api, attempt, botStyle, fill, go, h, keycap, lab, loadCrew, loadOrgs, look, page, remember, renderBody, state, toast, ui } from "/app.js";
+import { add } from "/messages.js";
+import { openTask } from "/tasks.js";
+import { chatWith } from "/sessions.js";
+import { officeTemplateCard, openPage, workspaceView } from "/workspace.js";
 import { governanceBox } from "/organization.js";
 import { money, when } from "/words.js";
 

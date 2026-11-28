@@ -2,7 +2,8 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { AUDIO_TYPES, IMAGE_TYPES, KIND_COLORS, LEVEL_NAMES, VIDEO_TYPES, accessLabel, api, app, attempt, fill, go, h, libBase, libDialog, libIcon, libParent, loadCrew, page, sizeWords, state, toast, ui } from "/app.js";
+import { AUDIO_TYPES, IMAGE_TYPES, KIND_COLORS, VIDEO_TYPES, accessLabel, api, app, attempt, fill, go, h, libBase, libDialog, libIcon, libParent, loadCrew, page, sizeWords, state, toast, ui } from "/app.js";
+import { LEVEL_NAMES } from "/workspace.js";
 import { shortWhen, when } from "/words.js";
 
 /** Any recording as the plain sound the speech program takes: one channel, 16,000 samples a second, 16 bits (WAV). */

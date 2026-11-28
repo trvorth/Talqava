@@ -2,7 +2,9 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, add, api, attempt, botStyle, chatWith, fill, go, h, heroVideo, isLive, keycap, lab, libDialog, loadCrew, loadOrgs, mood, page, state, ui } from "/app.js";
+import { activeOrg, api, attempt, botStyle, fill, go, h, heroVideo, isLive, keycap, lab, libDialog, loadCrew, loadOrgs, mood, page, state, ui } from "/app.js";
+import { add } from "/messages.js";
+import { chatWith } from "/sessions.js";
 import { answerProposal } from "/mailbox.js";
 import { loadMarket } from "/marketplace.js";
 import { money, when } from "/words.js";

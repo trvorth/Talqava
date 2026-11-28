@@ -4,7 +4,8 @@
 // rest) from app.ts, which in turn shows these screens: the two files point at each other, which works because
 // nothing here runs until a screen is opened. As the building blocks move into a file of their own, the pointer
 // back to app.ts goes away.
-import { activeOrg, api, areaOf, attempt, fill, go, h, icon, lab, libDialog, newTaskDialog, state, toast, ui } from "/app.js";
+import { activeOrg, api, areaOf, attempt, fill, go, h, icon, lab, libDialog, state, toast, ui } from "/app.js";
+import { newTaskDialog } from "/tasks.js";
 import { ago, importWords } from "/words.js";
 
 /**
