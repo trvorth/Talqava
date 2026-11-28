@@ -2,6 +2,7 @@
 import { contacts } from "./contacts.ts";
 import { pageFile } from "./static.ts";
 import { HttpError, refused } from "./refusals.ts";
+import { rightTry, tooManyTries, wrongTry } from "./signin-limit.ts";
 import { forgetFound } from "./tool-discovery.ts";
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -1093,11 +1094,14 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     return send(res, 200, { ok: true }, sessionCookie("", 0));
   }
   if (route === "POST login") {
+    if (tooManyTries()) throw new HttpError(429, "Too many wrong passwords. Wait a minute, then try again.");
     const ok = PASSWORD && crypto.timingSafeEqual(passwordKey(String(body.password || "").slice(0, 1000)), ownPasswordKey());
     if (!ok) {
+      wrongTry();
       await new Promise((r) => setTimeout(r, 1000)); // slows password guessing
       throw new HttpError(401, "Wrong password.");
     }
+    rightTry();
     const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
     return send(res, 200, { ok: true }, { "set-cookie": `${SESSION_COOKIE}=${sessionToken()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}` });
   }

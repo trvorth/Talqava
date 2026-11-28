@@ -53,7 +53,10 @@ test("changes in connected services and websites called are listed; the content 
 
 test("each day is separate, and lines older than 30 days are left out", () => {
   const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
-  const yesterday = new Date(Date.now() - 86_400_000);
+  // Noon yesterday by the calendar, so the test is right on a day with 23 or 25 hours and just after midnight.
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  yesterday.setHours(12, 0, 0, 0);
   fs.appendFileSync(path.join(dir, "sent.log"), `${JSON.stringify({ at: old, kind: "web", to: "old.example.com" })}\n${JSON.stringify({ at: yesterday.toISOString(), kind: "web", to: "yesterday.example.com" })}\nnot a line\n`);
   const today = sent.sentOn();
   assert.equal(today.days.length, 2);

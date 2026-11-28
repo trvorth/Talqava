@@ -266,3 +266,11 @@ test("a saved key in what a tool returns never reaches the AI model or the chat'
   assert.equal(JSON.stringify(sent.map((r) => r.body)).includes("SAVED-KEY-0123456789"), false, "not in anything sent to the AI service");
   assert.match(JSON.stringify(sent[1].body), /region=eu/, "the rest of the result is sent as it is");
 });
+
+test("'always allow' covers one action of a tool that does several, and the whole of a tool that does one thing", async () => {
+  const { allowKey } = await import("../../src/core/engine.ts");
+  assert.equal(allowKey({ name: "contacts", input: { action: "note" } }), "contacts:note");
+  assert.notEqual(allowKey({ name: "contacts", input: { action: "note" } }), allowKey({ name: "contacts", input: { action: "add" } }));
+  assert.equal(allowKey({ name: "bash", input: { command: "ls" } }), "bash");
+  assert.equal(allowKey({ name: "write_note", input: null }), "write_note");
+});

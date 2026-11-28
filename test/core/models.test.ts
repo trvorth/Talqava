@@ -445,6 +445,7 @@ test("several keys take turns; a key at its rate limit rests while another takes
   script.push({ status: 429, headers: { "retry-after": "600" } });
   const quick = Date.now();
   await assert.rejects(make("long", "key-d").call(request(), calls), /rate limit/);
-  assert.ok(Date.now() - quick < 2000);
+  // Well under the ten minutes it was told to wait; generous, so a busy machine does not fail it.
+  assert.ok(Date.now() - quick < 10_000);
   script.length = 0;
 });
