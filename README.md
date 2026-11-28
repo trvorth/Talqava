@@ -196,7 +196,7 @@ and open <http://localhost:8787>. Tailscale, or an HTTPS reverse proxy such as C
 | --- | --- |
 | `src/core` | The shared core: the agent loop, budgets, the system prompt, and the tools every edition has. It reaches storage only through interfaces. |
 | `src/core/models` | The model layer: one interface, with an adapter for Claude and one for chat-completions services, prices, and the model check. |
-| `src/local` | This edition: file storage, the team (`orgs.ts`), tasks and their journal (`quests.ts`, `work.ts`), files (`library.ts`, `workspace.ts`), contacts (`contacts.ts`), budgets (`spend.ts`), the activity log, connections, the MCP server, and the web server (`server.ts`). |
+| `src/local` | This edition: file storage, the team (`orgs.ts`), tasks and their journal (`quests.ts`, `work.ts`), files (`library.ts`, `workspace.ts`), contacts (`contacts.ts`), budgets (`spend.ts`), the activity log, connections, the MCP server, and the web server (`server.ts`, with each section of its answers in a file under `routes/`). |
 | `public` | The screens: TypeScript served to the browser with its types taken out (`app.ts`, with pieces such as `words.ts` in files of their own), the stylesheets and fonts. |
 | `crew` | The six starter agents, one YAML file each. |
 | `marketplace` | The ready-made roles behind Add someone, and the ready-made teams (`teams.yaml`). |

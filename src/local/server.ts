@@ -4,6 +4,10 @@ import { pageFile } from "./static.ts";
 import { HttpError, refused } from "./refusals.ts";
 import { rightTry, tooManyTries, wrongTry } from "./signin-limit.ts";
 import { passwordSessions } from "./password-sessions.ts";
+import { gatewayRoutes } from "./routes/gateway.ts";
+import { questsRoutes } from "./routes/quests.ts";
+import { conversationsRoutes } from "./routes/conversations.ts";
+import { orgsRoutes } from "./routes/orgs.ts";
 import { marketplaceRoutes } from "./routes/marketplace.ts";
 import { integrationsRoutes } from "./routes/integrations.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
@@ -513,7 +517,7 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, urlPath: string)
   send(res, 200, found.body, found.headers);
 }
 
-function conversationOr404(id: string) {
+export function conversationOr404(id: string) {
   const conversation = /^[a-f0-9]{16}$/.test(id) ? conversations.get(id) : null;
   if (!conversation) throw new HttpError(404, "Conversation not found.");
   return conversation;
@@ -721,7 +725,7 @@ const readOutside = (conversation: Conversation | null, extra: string[] = []) =>
   Boolean(conversation && outsideContentRead(conversation.messages, [...CAUTION_TOOLS, ...extra]));
 
 /** The latest thing an agent wrote in a task, shortened: what the person sees as its update or its report. */
-function lastWords(conversation: Conversation | null): string {
+export function lastWords(conversation: Conversation | null): string {
   for (const message of [...(conversation?.messages ?? [])].reverse()) {
     if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
     const text = message.content.map((b) => (b.type === "text" ? b.text : "")).join("\n").trim();
@@ -766,7 +770,7 @@ function actionsOf(conversation: Conversation | null) {
  * The receipt for a task the person assigned: every part it was split into, who did each part, each
  * action taken and whether it worked, what was left undone, and what each agent cost.
  */
-function receiptOf(rootId: string) {
+export function receiptOf(rootId: string) {
   const root = questStore.get(rootId);
   if (!root) return null;
   const parts = chainOf(rootId).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
@@ -902,7 +906,7 @@ export function questSummary(quest: Quest) {
 }
 
 /** How big a chart is: its agents, the departments (or teams) they sit in, and how many levels deep it goes below the person. */
-function chartSize(seats: ReturnType<typeof seatsFor>) {
+export function chartSize(seats: ReturnType<typeof seatsFor>) {
   const categories = new Map(loadMarketplace().bots.map((m) => [m.bot.id, m.listing.category]));
   const depth = (bot: string): number => ((m) => (m ? 1 + depth(m) : 1))(seats.find((x) => x.bot === bot)?.manager ?? null);
   return { agents: seats.length, departments: new Set(seats.map((x) => x.department ?? categories.get(x.bot) ?? "Other")).size, levels: seats.length ? Math.max(...seats.map((x) => depth(x.bot))) : 0 };
@@ -973,7 +977,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, approved
     }
   };
   // What each section in a file of its own is handed. Its `send` answers and says the request is dealt with.
-  const asked: Asked = { req, res, url, parts, route, body, send: (to, status, payload, headers) => (send(to, status, payload, headers), true), attempt };
+  const asked: Asked = { req, res, url, parts, route, body, me: personOf(req), send: (to, status, payload, headers) => (send(to, status, payload, headers), true), attempt };
 
   const secureCookie = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
   const sessionCookie = (token: string, maxAge: number) => ({ "set-cookie": `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secureCookie}` });
@@ -1295,140 +1299,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
       }),
     );
   }
-  if (parts[0] === "conversations") {
-    const [, id, action, actionId] = parts;
-    if (!id) {
-      if (req.method === "GET") {
-        // Quests are listed on the crew page, not with the chats.
-        const chats = conversations.list().filter((c) => c.source !== "quest");
-        return send(res, 200, chats.map((c) => ({ ...c, running: engine.isRunning(c.id), needsApproval: engine.awaitingApproval(c.id) })));
-      }
-      if (req.method === "POST") {
-        // A chat started in a space stays in it: its memory and searches are kept to that space.
-        if (body.space && !spaces.get(String(body.space))) throw new HttpError(400, "No such project.");
-        // A chat with one bot in its role answers as that bot, with its powers and limits.
-        const withBot = body.bot ? loadCrew().bots.find((b) => b.id === body.bot) : undefined;
-        if (body.bot && !withBot) throw new HttpError(400, "There is no such agent.");
-        return send(res, 200, conversations.create({ ...(body.space ? { space: String(body.space) } : {}), ...(withBot ? { bot: withBot.id, title: `Chat with ${withBot.name}` } : {}) }));
-      }
-    }
-    const conversation = conversationOr404(id);
-    if (!action && req.method === "GET") return send(res, 200, { ...conversation, live: engine.liveState(id) });
-    if (!action && req.method === "PATCH") {
-      // Pins or unpins a chat, and moves it to another project (or to General with space: null).
-      // While the agent is working it saves the chat itself, so a change made now could be overwritten.
-      if (engine.isRunning(id)) throw new HttpError(409, "Wait for the agent to finish, then try again.");
-      if ("pinned" in body) {
-        if (body.pinned) conversation.pinned = true;
-        else delete conversation.pinned;
-      }
-      // Putting a session away, or bringing it back. It is kept either way.
-      if ("archived" in body) {
-        if (body.archived) (conversation.archived = true), delete conversation.pinned;
-        else delete conversation.archived;
-      }
-      // A new name, for a chat or a task alike.
-      if ("title" in body) {
-        const title = String(body.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
-        if (!title) throw new HttpError(400, "Give it a name.");
-        conversation.title = title;
-        const quest = questStore.get(id);
-        if (quest) questStore.save({ ...quest, title });
-      }
-      if ("space" in body) {
-        if (body.space && !spaces.get(String(body.space))) throw new HttpError(400, "No such project.");
-        if (body.space) conversation.space = String(body.space);
-        else delete conversation.space;
-      }
-      conversations.save(conversation, { touch: false });
-      return send(res, 200, { ok: true, space: conversation.space ?? null, pinned: Boolean(conversation.pinned), archived: Boolean(conversation.archived), title: conversation.title });
-    }
-    if (!action && req.method === "DELETE") {
-      engine.stop(id);
-      conversations.remove(id);
-      forgetFound(id);
-      return send(res, 200, { ok: true });
-    }
-    if (action === "messages" && req.method === "POST") {
-      const text = String(body.text || "").trim();
-      if (!text) throw new HttpError(400, "Type a message first.");
-      if (engine.isRunning(id)) throw new HttpError(409, "The agent is still working. Stop it first.");
-      if (questStore.get(id)?.outcome) throw new HttpError(409, "This quest is closed. Send a new quest instead.");
-      // Carrying on with a quest is new work for its bot, so its monthly budget applies.
-      const questBot = questStore.get(id)?.bot;
-      const blocked = questBot ? budgetBlock(loadCrew().bots.find((b) => b.id === questBot.id) ?? questBot) : null;
-      if (blocked) throw new HttpError(409, blocked);
-      // Say plainly what is missing, instead of the model library's error about headers.
-      if (!questStore.get(id) && getConfig().model.startsWith("anthropic/") && !publicConfig().hasApiKey) {
-        throw new HttpError(400, "No AI model is set up yet. Open Connections → AI models and connect one: Anthropic (Claude), OpenAI, Gemini and many more, or a free model on this computer.");
-      }
-      await engine.startRun(id, text);
-      return send(res, 200, { ok: true });
-    }
-    // One press on an agent's "before I start" message: switch on the abilities it asked for, and start the task.
-    if (action === "grant" && req.method === "POST") {
-      const quest = questStore.get(id);
-      if (!quest || quest.status !== "asking" || !quest.grant?.length) throw new HttpError(409, "This task is not waiting for an ability to be switched on.");
-      if (engine.isRunning(id)) throw new HttpError(409, "The agent is still working. Stop it first.");
-      const add = quest.grant.filter((p) => GRANTABLE.includes(p));
-      const bot = grantPowers(quest.bot.id, add);
-      // The task holds its own copy of the agent, so that copy gets the abilities too.
-      questStore.save({ ...quest, bot: { ...quest.bot, powers: bot.powers }, grant: undefined });
-      audit({ ...requestActor(req), kind: "agent", task: id, action: `Switched on for the ${bot.title || bot.name}: ${add.map(powerWords).join("; ")}`, detail: "Asked for by the agent before starting a task" });
-      const blocked = budgetBlock(bot);
-      if (blocked) throw new HttpError(409, blocked);
-      await engine.startRun(id, `I have switched this on for you: ${add.map(powerWords).join("; ")}. Go ahead with the task. For anything else you asked that I have not answered, use your own judgment and say what you assumed.`);
-      return send(res, 200, { ok: true, powers: bot.powers });
-    }
-    if (action === "stop" && req.method === "POST") {
-      if (questStore.get(id)) quests.stop(id);
-      else engine.stop(id);
-      return send(res, 200, { ok: true });
-    }
-    // Try again after an answer failed: the same request is put to the model once more, with nothing added to the
-    // chat. A step that had begun when it failed is not repeated blindly; the model is told it was interrupted.
-    if (action === "retry" && req.method === "POST") {
-      if (questStore.get(id)) throw new HttpError(400, "Try a task again from the Tasks page.");
-      if (engine.isRunning(id)) throw new HttpError(409, "It is already working on this.");
-      const last = conversations.get(id)?.messages.at(-1);
-      const begun = last?.role === "assistant" && Array.isArray(last.content) ? (last.content as { type: string; id?: string }[]).filter((b) => b.type === "tool_use" && b.id).map((b) => b.id!) : [];
-      const run = await engine.resumeRun(id, new Set(begun), "Trying again.");
-      if (!run) throw new HttpError(409, "There is nothing to try again: the last answer finished.");
-      return send(res, 200, { ok: true });
-    }
-    if (action === "approvals" && req.method === "POST") {
-      if (!["allow", "always", "deny"].includes(body.decision)) throw new HttpError(400, "Bad decision.");
-      // The organization may name who approves each kind of step, and ask for two people.
-      const asked = engine.liveState(id).approvals.find((a) => a.id === actionId);
-      if (!asked) throw new HttpError(404, "That request is no longer waiting.");
-      let answer;
-      try {
-        answer = decideStep(`${id}:${actionId}`, stepKind(asked.name, asked.input, toolActionKind), me ? { id: me.id, name: me.name } : null, body.decision, people.list().map((p) => p.id));
-      } catch (err) {
-        if ((err as { forbidden?: boolean }).forbidden) throw new HttpError(403, (err as Error).message);
-        throw err;
-      }
-      if (!answer.go) {
-        audit({ ...requestActor(req), kind: "approval", task: id, action: "Approved a step that needs two people; it waits for a second person" });
-        return send(res, 200, { ok: true, waiting: true, message: answer.message });
-      }
-      if (!engine.resolveApproval(id, actionId, answer.decision as Decision)) throw new HttpError(404, "That request is no longer waiting.");
-      return send(res, 200, { ok: true });
-    }
-    if (action === "events" && req.method === "GET") {
-      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no" });
-      const write = (event: RunEvent | { type: "sync"; conversation: unknown; live: unknown }) => res.write(`data: ${JSON.stringify(event)}\n\n`);
-      // The snapshot and the subscription happen in the same tick, so nothing is missed between them.
-      write({ type: "sync", conversation, live: engine.liveState(id) });
-      const unsubscribe = engine.subscribe(id, write);
-      const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
-      req.on("close", () => {
-        clearInterval(ping);
-        unsubscribe();
-      });
-      return;
-    }
-  }
+  if ((parts[0] === "conversations") && (await conversationsRoutes(asked))) return;
 
   if (parts[0] === "providers" && parts[2] === "models" && req.method === "GET") {
     // The models a service has, so people choose from a list instead of typing names.
@@ -1480,117 +1351,9 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     return send(res, 200, { ok: true });
   }
 
-  if (parts[0] === "quests") {
-    const [, id, action] = parts;
-    if (!id && req.method === "GET") return send(res, 200, questStore.together(() => questStore.list().map(questSummary)));
-    if (!id && req.method === "POST") {
-      // With no repository chosen and exactly one connected, that one is meant: a task about "our repository" should find it.
-      const onlyOne = !body.project && body.project !== "" && getConfig().projects.length === 1 ? getConfig().projects[0] : null;
-      const project = body.project ? projectOrNull(String(body.project)) : onlyOne;
-      if (body.project && !project) throw new HttpError(400, "Connect that repository under Connections → Git first.");
-      if (body.template) {
-        // A core quest: its own bot unless another was chosen.
-        try {
-          const template = findTemplate(String(body.template));
-          const crew = loadCrew(project ?? undefined).bots;
-          const bot = crew.find((b) => b.id === (body.bot || template.bot));
-          if (!bot) throw new Error(`${template.name} needs the bot "${body.bot || template.bot}", which is not in the crew.`);
-          const given = body.inputs && typeof body.inputs === "object" ? body.inputs : {};
-          return send(res, 200, questSummary(await quests.startTemplate({ template, bot, given, project: project ?? undefined })));
-        } catch (err) {
-          throw refused(err);
-        }
-      }
-      const text = String(body.text || "").trim();
-      if (!text) throw new HttpError(400, "Say what the quest is.");
-      const bot = loadCrew(project ?? undefined).bots.find((b) => b.id === body.bot);
-      if (!bot) throw new HttpError(400, "Choose a bot from the crew.");
-      // What the task cannot do without is checked first, for free. The person can still start it anyway where that makes sense.
-      const needs = needsFor({ bot, text, project });
-      const blocking = needs.filter((n) => !n.canSkip || body.anyway !== true);
-      if (blocking.length) {
-        audit({ actor: "owner", actorName: "You", kind: "task", ok: false, action: `Tried to assign a task to the ${bot.title || bot.name}; not started`, detail: blocking.map((n) => `${n.title}: ${n.detail}`).join(" | ") });
-        return send(res, 200, { needs: blocking, repositories: getConfig().projects });
-      }
-      audit({ actor: "owner", actorName: "You", kind: "task", action: `Assigned a task to the ${bot.title || bot.name}`, detail: String(body.title || text).slice(0, 300) });
-      try {
-        return send(res, 200, questSummary(await quests.start({ bot, text, title: typeof body.title === "string" && body.title.trim() ? body.title.trim() : undefined, project: project ?? undefined })));
-      } catch (err) {
-        throw refused(err);
-      }
-    }
-    const quest = id ? questStore.get(id) : null;
-    if (!quest) throw new HttpError(404, "Quest not found.");
-    const attemptQuest = async <T>(fn: () => Promise<T>) => {
-      try {
-        return await fn();
-      } catch (err) {
-        throw new HttpError(409, (err as Error).message);
-      }
-    };
-    // One task: everything about it, its journal, and the shared board of the task tree it belongs to.
-    if (!action && req.method === "GET") return send(res, 200, { ...questSummary(quest), journal: journal.read(id), board: board.list(orgs.active(), rootOf(quest)) });
-    // The owner approves an agent's plan, or asks for changes; either way the agent carries on.
-    if (action === "plan" && req.method === "POST") return send(res, 200, questSummary(await attemptQuest(() => quests.decidePlan(id, body.decision, body.comment))));
-    // The owner posts to that board: the agents on the task see it when they next read it or start.
-    if (action === "board" && req.method === "POST") {
-      try {
-        return send(res, 200, board.post(orgs.active(), rootOf(quest), "owner", body.kind, body.text));
-      } catch (err) {
-        throw refused(err);
-      }
-    }
-    // The receipt covers the whole task: asked for from one of its parts, it is the receipt of the task that part came from.
-    if (action === "receipt" && req.method === "GET") return send(res, 200, receiptOf(rootOf(quest)));
-    // A finished task's report, saved as a page in the workspace.
-    if (action === "file" && req.method === "POST") {
-      const text = lastWords(conversations.get(quest.id));
-      if (!text) throw new HttpError(400, "This task has no report to save yet.");
-      try {
-        return send(res, 200, fileReport(orgs.active(), quest.id, String(body.title ?? "").trim() || quest.title, text, body.parent));
-      } catch (err) {
-        throw refused(err);
-      }
-    }
-    if (action === "stop" && req.method === "POST") {
-      quests.stop(id);
-      return send(res, 200, { ok: true });
-    }
-    if (action === "escalate" && req.method === "POST") {
-      const cfg = getConfig();
-      // Hand it to Claude: the default model if that is Claude, else Claude's strongest.
-      const model = typeof body.model === "string" && body.model ? body.model : cfg.model.startsWith("anthropic/") ? cfg.model : "anthropic/claude-opus-5-5";
-      if (model.startsWith("anthropic/") && !publicConfig().hasApiKey) throw new HttpError(400, "Connect Anthropic (Claude) under Connections → AI models to hand tasks to Claude.");
-      return send(res, 200, await attemptQuest(async () => (await quests.escalate(id, model), { ok: true, model })));
-    }
-    if (action === "changes" && req.method === "GET") return send(res, 200, await attemptQuest(() => quests.changes(id)));
-    if (action === "accept" && req.method === "POST") return send(res, 200, await attemptQuest(() => quests.accept(id)));
-    if (action === "undo" && req.method === "POST") return send(res, 200, await attemptQuest(async () => (await quests.undo(id), { ok: true })));
-    if (!action && req.method === "DELETE") {
-      if (engine.isRunning(id)) throw new HttpError(409, "Stop the quest first.");
-      if (quest.copy && !quest.outcome) await attemptQuest(() => quests.undo(id));
-      conversations.remove(id);
-      questStore.remove(id);
-      return send(res, 200, { ok: true });
-    }
-  }
+  if ((parts[0] === "quests") && (await questsRoutes(asked))) return;
 
-  // The gateway to AI models: every service Talqava can connect, and the ones that are.
-  if (parts[0] === "gateway") {
-    if (req.method === "GET" && !parts[1]) return send(res, 200, await gatewayState());
-    // What has stopped working: AI services, and connections to other services whose key is no longer accepted.
-    if (req.method === "GET" && parts[1] === "problems") {
-      // A Telegram bot that has stopped answering is a problem like any other broken connection.
-      const tg = telegramStatus();
-      return send(res, 200, [...serviceProblems(), ...connectionProblems(), ...(tg.state !== "off" && tg.problem ? [{ id: "telegram", name: "Telegram", problem: tg.problem, integration: "telegram" }] : [])]);
-    }
-    if (req.method === "POST" && parts[1] === "check") return send(res, 200, await attempt(async () => (await refreshHealth(true), serviceProblems())));
-    if (req.method === "POST" && parts[1] === "find-local") return send(res, 200, await attempt(() => findLocal()));
-    if (req.method === "PUT" && parts[1] === "backups") return send(res, 200, await attempt(() => setBackups(body.backups)));
-    if (req.method === "POST" && parts[1] && parts[2] === "connect") return send(res, 200, await attempt(() => connect(parts[1], body)));
-    if (req.method === "POST" && parts[1] && parts[2] === "keys") return send(res, 200, await attempt(() => addKey(parts[1], body.key)));
-    if (req.method === "DELETE" && parts[1]) return send(res, 200, await attempt(() => disconnect(parts[1])));
-  }
+  if ((parts[0] === "gateway") && (await gatewayRoutes(asked))) return;
 
 
   if (route === "GET memory") return send(res, 200, memory.list());
@@ -1642,84 +1405,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
 
   if ((parts[0] === "integrations") && (await integrationsRoutes(asked))) return;
 
-  // Organizations: bots in roles, with titles, departments and managers.
-  if (parts[0] === "orgs") {
-    const [, orgId, sub, memberId] = parts;
-    if (route === "GET orgs" && !orgId) {
-      const listed = orgs.list();
-      // Each organization comes with the rule its structure sets; the structures themselves are sent once.
-      return send(res, 200, { ...listed, orgs: listed.orgs.map((o) => ({ ...o, assignRule: assignRule(o), requestRule: requestRule(o), groupSpend: groupSpend(o.id), proposals: listProposals(o.id).filter((p) => p.status === "open") })),
-        structures: STRUCTURES,
-        assignRules: ASSIGN_RULES,
-        requestRules: REQUEST_RULES,
-        // For each kind of business, the agents each structure would seat, so the page can say what setting one up adds.
-        industries: INDUSTRIES.map((i) => ({ id: i.id, name: i.name, examples: i.examples, recommended: i.recommended, why: i.why, seats: Object.fromEntries(STRUCTURES.map((x) => [x.id, seatsFor(x.id, i).map((seat) => seat.bot)])), sizes: Object.fromEntries(STRUCTURES.map((x) => [x.id, chartSize(seatsFor(x.id, i))])) })),
-      });
-    }
-    // An organization as one readable file, and a file imported as a new organization.
-    if (route === "POST orgs" && orgId === "import") return send(res, 200, await attempt(() => importOrg(body.text)));
-    if (route === "GET orgs" && sub === "export") return send(res, 200, await attempt(() => exportOrg(orgId)));
-    if (route === "POST orgs" && !orgId) return send(res, 200, await attempt(() => orgs.create(body.name, body.mission, body.structure)));
-    if (route === "POST orgs" && sub === "build") return send(res, 200, await attempt(() => buildStructure(orgId, String(body.structure ?? ""), body.industry === undefined ? undefined : String(body.industry), body.exact !== false)));
-    if (route === "POST orgs" && sub === "reset") {
-      // Start over, at the owner's request: an empty chart, or an empty chart with the organization's example copied onto it.
-      return send(res, 200, await attempt(() => {
-        const org = orgs.list().orgs.find((o) => o.id === orgId);
-        if (!org) throw new Error("No such organization.");
-        orgs.clear(orgId);
-        if (body.mode === "empty") return orgs.active();
-        return buildStructure(orgId, org.structure);
-      }));
-    }
-    // The app no longer redraws an owner's chart from a structure: lines are only ever drawn by the owner.
-    if (route === "POST orgs" && sub === "arrange") throw new HttpError(410, "The chart is no longer redrawn from a structure. Drag positions to set who reports to whom.");
-    if (route === "POST orgs" && sub === "suggest") return send(res, 200, await attempt(() => suggestPositions(orgId, body.mission, Number(body.limit) || 6)));
-    if (route === "POST orgs" && sub === "accept") return send(res, 200, await attempt(() => acceptSuggestion(orgId, body)));
-    // A ready-made team dropped where the owner put it: under a position, into a group, or under the owner.
-    if (route === "POST orgs" && sub === "pack" && !marketAllowed(`team:${String(body.team ?? "")}`)) return send(res, 403, notApproved(`team:${String(body.team ?? "")}`));
-    if (route === "POST orgs" && sub === "pack") return send(res, 200, await attempt(() => addPack(orgId, String(body.team ?? ""), { under: body.under, group: body.group })));
-    // Positions the agents proposed, and the owner's answer to one.
-    if (route === "GET orgs" && sub === "proposals") return send(res, 200, listProposals(orgId));
-    // The access graph: what each agent, and the assistant, may read, change, hand work to and ask.
-    if (route === "GET orgs" && sub === "access") {
-      const org = orgs.list().orgs.find((o) => o.id === orgId);
-      if (!org) throw new HttpError(404, "There is no such organization.");
-      return send(res, 200, await attempt(() => (memberId ? accessGraph(org, decodeURIComponent(memberId)) : accessGraphs(org))));
-    }
-    if (route === "POST orgs" && sub === "proposals" && parts[3]) return send(res, 200, await attempt(() => decide(orgId, parts[3], body.decision, body.answer)));
-    if (route === "PUT orgs" && sub === "chart") return send(res, 200, await attempt(() => orgs.replaceChart(orgId, body)));
-    if (route === "POST orgs" && sub === "groups") return send(res, 200, await attempt(() => orgs.addGroup(orgId, body)));
-    if (route === "PATCH orgs" && sub === "groups" && memberId) return send(res, 200, await attempt(() => orgs.updateGroup(orgId, memberId, body)));
-    if (route === "DELETE orgs" && sub === "groups" && memberId) return send(res, 200, await attempt(() => orgs.removeGroup(orgId, memberId, url.searchParams.get("moveTo") ?? body.moveTo)));
-    if (route === "POST orgs" && sub === "members" && memberId && parts[4] === "agent") {
-      return send(res, 200, await attempt(async () => {
-        const org = orgs.swapAgent(orgId, memberId, body.to);
-        // A routine belongs to the position, not to the agent in it: it carries on with whoever fills the position now.
-        const to = String(body.to ?? "");
-        for (const job of await jobs.list()) if (job.owner === memberId && (job.org ?? orgId) === orgId && to) await jobs.edit(job.id, { owner: to, org: orgId });
-        return org;
-      }));
-    }
-    if (route === "GET orgs" && sub === "memory") return send(res, 200, orgMemory.list(orgId));
-    if (route === "POST orgs" && sub === "memory") {
-      return send(res, 200, await attempt(() => {
-        const shelf = body.shelf === "dept" || body.shelf === "agent" ? body.shelf : "org";
-        return orgMemory.add({ org: orgId, shelf, key: String(body.key ?? ""), text: body.text, by: "You" });
-      }));
-    }
-    if (route === "PATCH orgs" && sub === "memory" && memberId) return send(res, 200, await attempt(() => orgMemory.update(orgId, memberId, body.text)));
-    if (route === "DELETE orgs" && sub === "memory" && memberId) return send(res, 200, await attempt(() => (orgMemory.remove(orgId, memberId), { ok: true })));
-    if (route === "PATCH orgs" && orgId && !sub) {
-      return send(res, 200, await attempt(() => {
-        if (body.active) orgs.setActive(orgId);
-        return orgs.update(orgId, { name: body.name, mission: body.mission, structure: body.structure, philosophy: body.philosophy, assign: body.assign, industry: body.industry, approvalLimit: body.approvalLimit });
-      }));
-    }
-    if (route === "DELETE orgs" && orgId && !sub) return send(res, 200, await attempt(() => (orgs.remove(orgId), orgMemory.purge(orgId), removeLibrary(orgId), { ok: true })));
-    if (route === "PUT orgs" && sub === "members") return send(res, 200, await attempt(() => orgs.setMember(orgId, body)));
-    if (route === "DELETE orgs" && sub === "members" && memberId) return send(res, 200, await attempt(() => orgs.removeMember(orgId, memberId)));
-    if (route === "DELETE orgs" && sub === "teams" && memberId) return send(res, 200, await attempt(() => orgs.removeTeam(orgId, memberId)));
-  }
+  if ((parts[0] === "orgs") && (await orgsRoutes(asked))) return;
 
   if (route === "GET spaces") return send(res, 200, spaces.list());
   if (route === "POST spaces") return send(res, 200, await attempt(() => spaces.create(body.name)));
@@ -1857,7 +1543,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
 }
 
 /** Who to name in the activity log for a request: the signed-in person, or "You" when people are not set up. */
-const requestActor = (req: IncomingMessage) => ((p) => (p ? { actor: `person:${p.id}`, actorName: `${p.name} (${ROLE_WORDS[p.role].name})` } : { actor: "owner", actorName: "You" }))((req as { person?: Person | null }).person);
+export const requestActor = (req: IncomingMessage) => ((p) => (p ? { actor: `person:${p.id}`, actorName: `${p.name} (${ROLE_WORDS[p.role].name})` } : { actor: "owner", actorName: "You" }))((req as { person?: Person | null }).person);
 
 export async function handle(req: IncomingMessage, res: ServerResponse) {
   try {
