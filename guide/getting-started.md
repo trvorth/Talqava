@@ -85,10 +85,10 @@ The strip at the left has five places, each with its name under its icon: **Home
 
 **Inbox** (near the bottom of the strip, with a number when something waits on you): the one place you act on what needs you: plans to approve, questions, finished work to accept, changes agents want to make, and reminders. A **Review**, **Answer** or **Read and accept** button anywhere else in the app opens that item here.
 
-**Tasks**: All the work, in three tabs.
+**Tasks**: All the work, in two tabs (three once you use projects).
 - **Tasks**: the work you handed to your team, as one list in three groups: **Needs you**, **Being worked on** and **Done this week**. **Board** shows the same tasks in columns, with search. See [Tasks](tasks.md).
 - **Repeating**: work your agents do by themselves on a schedule, such as a morning news digest every weekday. See [Automations](schedules.md).
-- **By project**: one card for each piece of work, with its goal, how far along it is, what it has cost and whether it needs you. See [Projects](projects.md).
+- **By project** appears once a project has tasks in it, or when you switch on **Projects** under Settings › Labs: one card for each piece of work, with its goal, how far along it is, what it has cost and whether it needs you. See [Projects](projects.md).
 
 **Team**: Who does the work, and what they know. Its tabs:
 - **People**: one card for each agent: its job, what it is doing now, what it got done this week, and a **Give a task** button (or **Answer**, when it is waiting for you). **Add someone** opens a short list of twelve jobs to add, with a search for the rest. See [Add someone](marketplace.md).
