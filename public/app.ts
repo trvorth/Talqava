@@ -10,6 +10,7 @@ import { createTask, openTask, refreshTasks, tasksView } from "/tasks.js";
 import { chatView, connect, conversationPane, renderChatList, sessionsView, submit } from "/sessions.js";
 import { showTerms } from "/terms.js";
 import { docsView, guideFor, notesView, officeView, openPage, securityView, setupView, setupWanted, sheetsView, showGuide, showWelcome, slidesView, workspaceView } from "/workspace.js";
+import { helpView } from "/help.js";
 import { integrationsView } from "/connections.js";
 import { settingsView } from "/settings.js";
 import { teamView } from "/organization.js";
@@ -526,6 +527,7 @@ function renderRail() {
     h(
       "div",
       { class: "railgroup railend" },
+      item("help", "Help", v === "help", "guide", "", () => showGuide(null)),
       inbox,
       account,
     ),
@@ -642,7 +644,7 @@ export function renderBody() {
   state.source = null;
   ui.log = null;
   ui.body.className = "body";
-  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView };
+  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView, help: helpView };
   (views[state.view] || homeView)();
 }
 

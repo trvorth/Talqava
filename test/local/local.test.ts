@@ -2170,7 +2170,7 @@ test("the user guides: one for every page, and every link between them leads som
   const screens = path.join(import.meta.dirname, "..", "..", "public");
   const views = fs.readdirSync(screens).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(screens, f), "utf8")).join("\n").match(/const GUIDES_BY_VIEW = (\{[^}]+\})/)![1];
   for (const id of new Set(Object.values(JSON.parse(views.replace(/(\w[\w-]*):/g, '"$1":')) as Record<string, string>))) assert.ok(files.includes(`${id}.md`), `${id}.md is written`);
-  const server = fs.readFileSync(path.join(import.meta.dirname, "..", "..", "src", "local", "server.ts"), "utf8");
+  const server = fs.readFileSync(path.join(import.meta.dirname, "..", "..", "src", "local", "guides.ts"), "utf8");
   for (const f of files) {
     assert.ok(server.includes(`["${f.replace(/\.md$/, "")}", `), `${f} is listed in the app`);
     const text = fs.readFileSync(path.join(dir, f), "utf8");

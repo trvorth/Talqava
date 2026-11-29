@@ -103,6 +103,7 @@ import { chainBudget, chainCost, chainOf, chainSize, journal, questStore, quests
 import { GRANTABLE, powerWords } from "./readiness.ts";
 import type { Quest } from "./quests.ts";
 import { currentBranch, repoRoot } from "./git.ts";
+import { GUIDES } from "./guides.ts";
 
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT || 8787);
@@ -111,32 +112,6 @@ const SESSION_COOKIE = `${BRAND.slug}_session`;
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 const PUBLIC = path.join(ROOT, "public");
 /** The documents shown under About and legal, in order. Each lives in the repository and ships with the app. */
-/** The user guides, in the order of the menu. Each page's Guide button opens its own. */
-const GUIDES = [
-  ["getting-started", "Getting started"],
-  ["chat", "Chat"],
-  ["inbox", "Inbox"],
-  ["tasks", "Tasks and goals"],
-  ["projects", "Projects"],
-  ["work-in-progress", "Agents"],
-  ["schedules", "Schedules"],
-  ["organization", "Organization"],
-  ["marketplace", "Marketplace"],
-  ["workspace", "Workspace"],
-  ["apps", "Apps"],
-  ["contacts", "Contacts"],
-  ["office", "Files: Documents, Sheets and Notes"],
-  ["security", "Security: people, roles and sign-in"],
-  ["glossary", "Words Talqava uses"],
-  ["library", "Library"],
-  ["memory", "Memory"],
-  ["skills", "Skills"],
-  ["audit-log", "Activity log"],
-  ["integrations", "Connections"],
-  ["ai-models", "AI models"],
-  ["settings", "Settings and AI models"],
-].map(([id, title]) => ({ id, title, file: `guide/${id}.md` }));
-
 const LEGAL_DOCS = [
   { id: "terms", title: "Terms of Use", file: "legal/TERMS.md" },
   { id: "privacy", title: "Privacy Policy", file: "legal/PRIVACY.md" },
@@ -1378,10 +1353,11 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
   // ---------- the user guides ----------
   if (parts[0] === "guide" && req.method === "GET") {
     const ready = GUIDES.filter((g) => fs.existsSync(path.join(ROOT, g.file)));
-    if (!parts[1]) return send(res, 200, ready.map(({ id, title }) => ({ id, title })));
+    // The list carries every guide's text too, so the Help page can search all of them without asking again.
+    if (!parts[1]) return send(res, 200, ready.map(({ id, title, group, file }) => ({ id, title, group, markdown: fs.readFileSync(path.join(ROOT, file), "utf8") })));
     const doc = ready.find((g) => g.id === parts[1]);
     if (!doc) throw new HttpError(404, "There is no such guide.");
-    return send(res, 200, { id: doc.id, title: doc.title, markdown: fs.readFileSync(path.join(ROOT, doc.file), "utf8") });
+    return send(res, 200, { id: doc.id, title: doc.title, group: doc.group, markdown: fs.readFileSync(path.join(ROOT, doc.file), "utf8") });
   }
 
   // ---------- the app's licence, privacy policy, terms and other policies, for the About and legal pages ----------

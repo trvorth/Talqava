@@ -18,7 +18,7 @@ const LIMITS: Record<string, number> = {
   "public/app.ts": 1_850,
   // The Files screens came out of app.ts whole; they are next to be split by kind of file.
   "public/workspace.ts": 3_000,
-  "src/local/server.ts": 1_650,
+  "src/local/server.ts": 1_626,
 };
 
 test("the largest files only get smaller", () => {

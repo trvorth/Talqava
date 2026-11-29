@@ -2,6 +2,12 @@
 
 One word for each thing, the same in every screen and guide.
 
+## In short
+
+- An **agent** does the work; a **task** is one piece of it.
+- Anything that waits for your yes is in the **Inbox**.
+- **Protected** means agents only suggest changes; **Private** means no agent sees it.
+
 ## The work
 
 - **Task**: one piece of work you give to an agent or a team. It has an owner, a status, a cost and a result.
@@ -23,7 +29,7 @@ One word for each thing, the same in every screen and guide.
 
 ## What you make and know
 
-- **Office**: documents, sheets, slides and notes you and your agents work on.
+- **Files**: documents, notes, and files from your computer, in one app.
 - **Document**: writing, such as a letter or proposal. **Sheet**: numbers that calculate. **Slides**: a presentation. **Note**: quick and private until you share it.
 - **Workspace page**: how your business works, written down: procedures, price lists, decisions. Agents follow these.
 - **Table**: records with typed columns on a page, such as a customer list.
@@ -51,10 +57,20 @@ One word for each thing, the same in every screen and guide.
 - **Key**: a secret from another service that lets Talqava use your account there.
 - **Single sign-on**: signing in with your company account.
 
+## Your copy of Talqava
+
+- **Palette**: the greys behind everything: Talqava, Slate, Paper or Graphite. See [Look and themes](look.md).
+- **Accent colour**: the colour of buttons and highlights.
+- **Talqava account**: optional. Adds an off-site backup and support. See [Your account](account.md).
+- **Backup**: an encrypted copy of everything, made every night. See [Backups](backups.md).
+- **Passphrase**: the words that unlock your backups. Nobody can recover it.
+- **Labs**: parts that are set aside until you switch them on, under Settings.
+
 ## Older words you may still see
 
-- **Bot** meant agent. **Quest** meant task. **Schedule** meant repeating job. **Work in progress** was the name of the Agents page.
+- **Bot** meant agent. **Quest** meant task. **Schedule** meant repeating job. **Office** meant Files. **Work in progress** was the name of the Agents page.
 
 ## Related guides
 
 - [Getting started](getting-started.md)
+- [Look and themes](look.md)
