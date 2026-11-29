@@ -5,10 +5,11 @@ Security is where you decide who can open Talqava, how they prove who they are, 
 ## What you'll see
 
 - The account button at the bottom left, then **Security**.
-- **When you are the only person using Talqava**, the page opens with one sentence on where you stand, and **Stop all agents** at the top right, which pauses every agent at once. Below are three tabs.
-  - **Your protections**: what is **On**, and what is **Worth switching on**, each with its control on the same line: **Always ask me first**, **Set a limit** (which opens the spending limits under Rules for agents), **Set up backups**, **Turn on** for hiding personal details, and **Choose websites**. Two folds follow: **If more people will use Talqava** (sign-in for each person, a second step, who may see what, and the form to add people) and **Alerts, reviews and what was sent out**. **Save a security report** lists every setting in force, for your records or an auditor; it is not a certificate.
-  - **Rules for agents**: first **Spending, asking and privacy**: the monthly limit for all agents together, the most one task may spend, whether agents ask before they run a command, change a file or send anything, and whether personal details are hidden from AI services. Each saves as you change it, and this is the only place they are set. Then what your agents may and may not do, and what they can never get around.
-  - **Backups**: whether your disk is encrypted, encrypted backups, and restoring.
+- **When you are the only person using Talqava**, the page opens with one sentence and a bar on how protected you are, such as "5 of 7 protections are on. 2 are worth switching on." Only protections that apply to one owner are counted. **Stop all agents** at the top right pauses every agent at once. Below are four tabs.
+  - **Your protections**: first what is **Worth switching on**, each with its control on the same line: **Always ask me first**, **Set a limit** (which opens the spending limits under What agents may do), **Set up backups**, **Turn on** for hiding personal details, and **Choose websites**. Then what is **On**. Then **What agents cannot get around**: what Talqava enforces whatever is switched on. A fold holds **Alerts, reviews and what was sent out**. **Save a security report** lists every setting in force, for your records or an auditor; it is not a certificate.
+  - **What agents may do**: the rules above every agent, asked as four questions, each answered by picking a sentence: **When an agent wants to change something**, **The web**, **Running commands on this computer** and **The services you connected**. A choice saves as you make it and applies to tasks that start from then on. Below is **Spending, asking and privacy**: the monthly limit for all agents together, the most one task may spend, whether agents ask before they run a command, change a file or send anything, and whether personal details are hidden from AI services; this is the only place they are set. **Less common rules** opens the full form: approved websites and services, who approves each kind of step, the longest a task may run, a daily limit, and what these rules refused.
+  - **Backups**: at the top, when the last backup was, with **Back up now**; or, before any is set up, that nothing is backed up yet and what to do. Below: whether your disk is encrypted, the passphrase and folder, testing a restore, and restoring.
+  - **People**: for when someone else will use Talqava. What each role may do (**Member**, **Manager**, **Administrator**, **Auditor**), and the form that turns sign-in on. While company features are set aside under Settings › Labs, the tab says so.
 - **Once you add people**, or switch on **Company features** under Settings › Labs, the page has more tabs (**Overview**, **People and sign-in**, and the others below), and **Overview** lists every protection with how many are on.
 - **Before you turn it on:** a note that one person uses Talqava without signing in, and a form to make your own account.
 - **After you turn it on:**
@@ -52,7 +53,7 @@ These limits are enforced by the app itself. A person who tries something their 
 
 **Alerts and reviews.** Under **Alerts and reviews**, Talqava lists what deserves a look from the last 7 days: a run of refused sign-ins, changes to people or rules, and agents refused again and again. Alerts are shown here and in your monitoring system if you connect one; Talqava does not send email.
 
-**Agent guardrails are rules above every agent.** Under **Agent guardrails** you set rules for the whole installation: whether changes always ask a person, whether agents may run commands, use connected services or the web, which sites are approved, and the most a task may spend or run. An agent's own settings can be stricter than these, never looser. They work whether or not people and sign-in are turned on, and apply to tasks that start after you change them.
+**Agent guardrails are rules above every agent.** With one owner, the four most used are questions under **What agents may do**, and the full form, headed **Agent guardrails**, opens under **Less common rules** on that tab. Under **Agent guardrails** you set rules for the whole installation: whether changes always ask a person, whether agents may run commands, use connected services or the web, which sites are approved, and the most a task may spend or run. An agent's own settings can be stricter than these, never looser. They work whether or not people and sign-in are turned on, and apply to tasks that start after you change them.
 
 ## How to…
 
@@ -269,7 +270,7 @@ Such a step is approved each time, never "always". The first approval of a two-p
 
 ### Set a spending limit, or change whether agents ask first
 
-1. Open **Security**, then **Rules for agents**.
+1. Open **Security**, then **What agents may do**.
 2. Under **Spending, asking and privacy**, type an amount for **All agents together, in a month** or **One task, with everything handed on from it**. Empty the box for no limit. At the monthly limit nothing new starts until you raise it or the month turns; a task stops before going over its own limit, and you can tell it to continue.
 3. Use the switches for **Agents ask before they run a command, change a file or send anything** and **Hide personal details from AI services**. Switching asking off needs a confirmation: only do it on a computer with nothing you would mind losing.
 

@@ -5,6 +5,7 @@
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
 import { api, attempt, fill, go, h, state, toast, ui } from "/app.js";
+import { ago } from "/words.js";
 import { backupSection, guaranteesCard, guardrailsSection, securityOpsSection, sentSection } from "/workspace.js";
 
 /** One protection, as the server reports it. */
@@ -21,7 +22,7 @@ const TO_DO: Record<string, string> = { masking: "Hide personal details from AI 
 
 /** Protections that only mean something once several people use Talqava. */
 const FOR_A_TEAM = new Set(["people", "second-step", "sensitivity"]);
-const TABS: [string, string][] = [["overview", "Your protections"], ["agents", "Rules for agents"], ["backups", "Backups"]];
+const TABS: [string, string][] = [["overview", "Your protections"], ["agents", "What agents may do"], ["backups", "Backups"], ["people", "People"]];
 
 /** Pauses every agent at once: the one thing needed in a hurry, so it is always in view. */
 const stopAll = (where: HTMLElement) => confirm("Pause every agent now?\n\nWork in progress stops where it is and can be resumed from Tasks. Nothing is lost.") && attempt(async () => (await api("POST", "work/agents/pause", { all: true }), toast("Every agent is paused. Resume them from Tasks.")), where);
@@ -30,11 +31,14 @@ const stopAll = (where: HTMLElement) => confirm("Pause every agent now?\n\nWork 
 export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
   if (!TABS.some(([id]) => id === ui.securityTab)) ui.securityTab = "overview";
   const body = h("div", { class: "secbody" });
+  const lead = h("p", { class: "lead" }, "You are the only person using Talqava on this computer.");
+  const meter = h("div", { class: "secmeter", role: "img" });
   const bar = h("div", { class: "row wrap simplechips", role: "tablist", "aria-label": "Parts of Security" });
   const show = () => {
     fill(bar, TABS.map(([id, label]) => h("button", { class: `chip ${ui.securityTab === id ? "on" : ""}`, role: "tab", "aria-selected": String(ui.securityTab === id), onclick: () => ((ui.securityTab = id), show()) }, label)));
-    if (ui.securityTab === "agents") return fill(body, moneyAndAsking(), guardrailsSection(true), guaranteesCard());
-    if (ui.securityTab === "backups") return fill(body, backupSection(true));
+    if (ui.securityTab === "agents") return rules();
+    if (ui.securityTab === "backups") return backups();
+    if (ui.securityTab === "people") return people();
     protections();
   };
   const save = (patch: Record<string, unknown>, done: string) => attempt(async () => (await api("PUT", "settings", patch), (state.config = await api("GET", "state")), toast(done), show()), col);
@@ -60,7 +64,7 @@ export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
     return h(
       "section",
       { class: "isec" },
-      h("h2", {}, "Spending, asking and privacy"),
+      h("h2", { class: "simplelabel" }, "Spending, asking and privacy"),
       h(
         "div",
         { class: "simplecard" },
@@ -69,6 +73,78 @@ export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
         h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, "Agents ask before they run a command, change a file or send anything"), h("span", { class: "note" }, asks ? "On. Each such step waits for your yes." : "Off: everything runs without asking. Only sensible on a machine with nothing you would mind losing.")), flip(asks, "Agents ask first", (next) => (next || confirm("Let agents run everything without asking?\n\nCommands, file changes and sending all happen straight away.")) && save({ approvalMode: next ? "ask" : "auto" }, next ? "Agents ask first." : "Agents no longer ask."))),
         h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, "Hide personal details from AI services"), h("span", { class: "note" }, "Email addresses, phone numbers and card numbers are swapped for stand-ins before your text is sent, and put back in the answer.")), flip(hides, "Hide personal details", (next) => save({ privacy: next ? "mask" : "off" }, next ? "Personal details are hidden from AI services." : "Personal details are sent as they are."))),
       ),
+    );
+  }
+
+  /** A question answered by picking one sentence. */
+  const question = (title: string, options: [string, string, string][], current: string, pick: (value: string) => void) =>
+    h("div", { class: "card pickcard" }, h("b", {}, title), options.map(([value, label, about]) => h("label", { class: `pickone ${value === current ? "on" : ""}` }, h("input", { type: "radio", name: `rule-${title}`, checked: value === current, onchange: () => pick(value) }), h("span", {}, h("b", {}, label), h("span", { class: "note small" }, about)))));
+
+  /**
+   * What agents may do: the rules above every agent, asked as questions. An agent's own settings can be stricter than
+   * these, never looser. The rules that are rarely touched are one fold away, in the form they always had.
+   */
+  async function rules() {
+    fill(body, h("p", { class: "note" }, "Looking at your rules…"));
+    let data: { rules: Record<string, any>; connected: { id: string; name: string }[] };
+    try {
+      data = await api("GET", "guardrails");
+    } catch (err) {
+      return fill(body, h("div", { class: "banner error" }, (err as Error).message));
+    }
+    if (state.view !== "security" || ui.securityTab !== "agents") return;
+    const g = data.rules;
+    const set = (patch: Record<string, unknown>, said: string) => attempt(async () => (await api("PUT", "settings", { guardrails: patch }), toast(`${said} It applies to every task that starts from now on.`), rules()), col);
+    const more = h("details", { class: "connmore", open: Boolean(ui.securityMore) }, h("summary", {}, "Less common rules: approved websites and services, who approves each kind of step, the longest a task may run, a daily limit"));
+    more.addEventListener("toggle", () => ((ui.securityMore = more.open), more.open && !more.querySelector(".isec") && more.append(guardrailsSection(true))));
+    if (ui.securityMore) more.append(guardrailsSection(true));
+    const openMore = () => ((more.open = true), more.scrollIntoView({ block: "start", behavior: "smooth" }));
+    fill(
+      body,
+      h("p", { class: "note secabove" }, "These rules sit above every agent. An agent's own settings can be stricter, never looser."),
+      h(
+        "div",
+        { class: "pickgrid" },
+        question("When an agent wants to change something", [["ask", "Always ask me first", "A file, a page or another system: each change waits for your yes."], ["agent", "Follow each agent's own setting", "Agents you trusted to act alone do so."]], g.changes, (v) => set({ changes: v }, v === "ask" ? "Every change asks you first." : "Each agent's own setting decides.")),
+        question("The web", [["any", "Any website", "Agents with the web ability may read any page."], ["approved", "Only websites I approve", g.web === "approved" ? `${g.sites.length} approved. The list is under the less common rules.` : "You keep a short list."], ["never", "No web at all", "Nothing is looked up online."]], g.web, (v) => (set({ web: v }, v === "any" ? "Any website may be read." : v === "approved" ? "Only approved websites may be read." : "The web is off for every agent."), v === "approved" && ((ui.securityMore = true), openMore()))),
+        question("Running commands on this computer", [["allowed", "Agents I gave that ability may", "Each agent's own setting decides whether it asks first. Some commands are never run."], ["ask", "Always ask me first", "Every command waits for your yes."], ["never", "No agent may run commands", "Safest, if your team only reads and writes."]], g.commands, (v) => set({ commands: v }, v === "never" ? "No agent may run commands." : v === "ask" ? "Every command asks you first." : "Agents with the ability may run commands.")),
+        question("The services you connected", [["allowed", "Agents may use all of them", "Their tools still ask before changing anything, as each connection says."], ["approved", "Only the ones I approve", g.connectors === "approved" ? `${g.services.length} of ${data.connected.length} approved. The list is under the less common rules.` : "You tick which ones."], ["never", "None", "No agent uses a connected service."]], g.connectors, (v) => (set({ connectors: v }, v === "allowed" ? "Agents may use every connected service." : v === "approved" ? "Only approved services may be used." : "No agent may use a connected service."), v === "approved" && ((ui.securityMore = true), openMore()))),
+      ),
+      moneyAndAsking(),
+      more,
+    );
+  }
+
+  /** Backups: when the last one was, with the one button that makes another; then where they go and getting work back. */
+  async function backups() {
+    const top = h("div", { class: "secbackuptop" });
+    fill(body, top, backupSection(true));
+    let b: any;
+    try {
+      b = await api("GET", "security-ops/backup");
+    } catch {
+      return;
+    }
+    if (state.view !== "security" || ui.securityTab !== "backups") return;
+    const now = () => attempt(async () => ((r) => (toast(`Backup made: ${r.files} files.`), backups()))(await api("POST", "security-ops/backup/now")), col);
+    fill(
+      top,
+      b.ready
+        ? h("div", { class: `secline secbackup ${b.lastAt ? "ok" : ""}` }, h("span", { class: "simpletick", "aria-hidden": "true" }, b.lastAt ? "✓" : "!"), h("div", { class: "seclinewords" }, h("b", {}, b.lastAt ? `Backed up ${ago(b.lastAt)}` : "Set up, and no backup made yet"), h("span", { class: "note" }, `Everything in Talqava, locked with your passphrase, in ${b.folder}. ${b.nightly ? "Another is made every night while Talqava is open." : "Backups are made when you press the button."} The newest ${b.keep} are kept.`)), h("button", { class: "small primary", onclick: now }, "Back up now"))
+        : h("div", { class: "secline secbackup" }, h("span", { class: "simpletick", "aria-hidden": "true" }, "!"), h("div", { class: "seclinewords" }, h("b", {}, "Nothing is backed up yet"), h("span", { class: "note" }, "If this computer is lost, so is everything in Talqava. Choose a passphrase below, at least 12 characters, and press the button under it. Write the passphrase down: without it a backup cannot be opened, by anyone."))),
+    );
+  }
+
+  /** People: for when someone else will use Talqava. What each role may do, and the form that turns sign-in on. */
+  function people() {
+    const ROLES: [string, string][] = [["Member", "Gives tasks, approves steps and edits files. Cannot change settings, connections or the team."], ["Manager", "Everything a member can, plus the team, budgets and repeating jobs."], ["Administrator", "Everything except changing or removing you, the owner."], ["Auditor", "Reads everything, including the Activity log. Changes nothing."]];
+    fill(
+      body,
+      h("p", { class: "note secabove" }, h("b", {}, "Only you use Talqava on this computer. "), "Adding someone means everyone signs in, you included. You make your own account first and become the Owner; then you add the others and choose a role for each."),
+      h("h2", { class: "simplelabel" }, "What each role may do"),
+      h("div", { class: "simplecard" }, ROLES.map(([name, about]) => h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, name), h("span", { class: "note" }, about))))),
+      addPeople,
+      h("p", { class: "note small" }, "For a company there is also a second step when signing in, your company's own sign-in, and reviews of who has access. They appear here once people are added."),
     );
   }
 
@@ -82,7 +158,6 @@ export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
     }
     if (state.view !== "security" || ui.securityTab !== "overview") return;
     const mine = o.protections.filter((x) => !FOR_A_TEAM.has(x.id));
-    const team = o.protections.filter((x) => FOR_A_TEAM.has(x.id));
     /** What puts a protection right, on the same line. */
     const control = (x: Protection): Node | null => {
       if (x.id === "changes") return h("button", { class: "small", onclick: () => save({ guardrails: { changes: "ask" } }, "From now on every change asks you first.") }, "Always ask me first");
@@ -103,17 +178,14 @@ export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       }, col);
+    fill(lead, h("b", {}, `${on.length} of ${mine.length} protections are on.`), todo.length ? ` ${todo.length} ${todo.length === 1 ? "is" : "are"} worth switching on.` : " Everything that applies to one owner is on.", " Nothing leaves this computer except what your agents send to the services you connected.");
+    fill(meter, h("i", { style: `width:${mine.length ? Math.round((on.length / mine.length) * 100) : 0}%` }));
+    meter.setAttribute("aria-label", `${on.length} of ${mine.length} protections are on`);
     fill(
       body,
-      on.length ? [h("h2", { class: "simplelabel" }, "On"), h("div", { class: "simplecard" }, on.map((x) => row(x, false)))] : null,
-      todo.length ? [h("h2", { class: "simplelabel needs" }, "Worth switching on"), h("div", { class: "simplecard" }, todo.map((x) => row(x, true)))] : h("p", { class: "note simplecalm" }, "Everything that applies to one owner is on."),
-      h(
-        "details",
-        { class: "connmore secteam" },
-        h("summary", {}, "If more people will use Talqava: sign-in for each person, a second step, and who may see what"),
-        h("div", { class: "simplecard" }, team.map((x) => h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, x.name), h("span", { class: "note" }, x.words))))),
-        addPeople,
-      ),
+      todo.length ? [h("h2", { class: "simplelabel needs" }, "Worth switching on ", h("span", { class: "simplecount" }, String(todo.length))), h("div", { class: "simplecard" }, todo.map((x) => row(x, true)))] : null,
+      on.length ? [h("h2", { class: "simplelabel" }, "On ", h("span", { class: "simplecount" }, String(on.length))), h("div", { class: "simplecard" }, on.map((x) => row(x, false)))] : null,
+      guaranteesCard(),
       h("details", { class: "connmore" }, h("summary", {}, "Alerts, reviews and what was sent out"), securityOpsSection(true), sentSection()),
       h("p", { class: "note small" }, h("button", { class: "plain link", onclick: report }, "Save a security report"), ", a list of every setting in force. It supports an audit; it is not a certificate."),
     );
@@ -122,7 +194,8 @@ export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
   fill(
     col,
     h("div", { class: "row sechead" }, h("h1", { class: "grow" }, "Security"), h("button", { class: "small secstop", onclick: () => stopAll(col) }, "Stop all agents")),
-    h("div", { class: "simplecard secstatus" }, h("span", { class: "simpletick", "aria-hidden": "true" }, "✓"), h("div", {}, h("b", {}, "You are the only person using Talqava on this computer"), h("span", { class: "note" }, "That is safe as long as only you use it. Nothing leaves this computer except what your agents send to the services you connected."))),
+    lead,
+    meter,
     bar,
     body,
   );

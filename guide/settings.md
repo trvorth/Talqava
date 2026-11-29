@@ -17,7 +17,7 @@ If no AI service is connected yet, a banner at the top links to **Connections**.
 
 ## Key ideas
 
-- **One place for each setting.** The monthly limit, the limit for one task, whether agents ask first, and hiding personal details are set under **Security › Rules for agents**, and nowhere else, so two settings can never disagree. **Usage** shows how you stand against the monthly limit.
+- **One place for each setting.** The monthly limit, the limit for one task, whether agents ask first, and hiding personal details are set under **Security › What agents may do**, and nowhere else, so two settings can never disagree. **Usage** shows how you stand against the monthly limit.
 - **The team's model** is chosen in **Connections**. Settings shows it and lets you test it.
 - **Choices take effect on work that starts next.** A task already running finishes the way it began.
 
@@ -84,7 +84,7 @@ On **More**, under **About and legal**, press **Terms of Use**, **Privacy Policy
 ## If something goes wrong
 
 - **"Choose a model" or "Add your Anthropic key" before a task starts.** The model is not connected. Press **Open AI models** in that message, connect the service, then try the task again.
-- **A task keeps stopping short.** It reached its limit. Say "continue" in the task, or raise the limit for one task under **Security › Rules for agents**.
+- **A task keeps stopping short.** It reached its limit. Say "continue" in the task, or raise the limit for one task under **Security › What agents may do**.
 - **Nothing happens when I change how carefully agents think.** That choice only applies to Claude models.
 
 ## Related guides
