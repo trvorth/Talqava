@@ -2,11 +2,9 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, attempt, fill, h, lab, loadCrew, remember, renderTop, state, toast, ui } from "/app.js";
-
-
+import { activeOrg, api, attempt, fill, h, lab, libDialog, loadCrew, remember, renderTop, state, toast, ui } from "/app.js";
 import { aiModelsSection } from "/settings.js";
-import { money, shortWhen } from "/words.js";
+import { ago, money, shortWhen } from "/words.js";
 
 // The outside tools agents work with, filed by category. Git is the first:
 // repositories agents may work on, each task in a branch and copy of its own.
@@ -443,10 +441,12 @@ export async function integrationsView() {
   fill(ui.body, h("main", { class: "center" }, col));
   const again = () => integrationsView();
   let list, git;
+  let spent = 0;
   try {
     [list, git] = await Promise.all([api("GET", "integrations"), ["git", "mcp", "openrouter"].includes(ui.integration) ? api("GET", `integrations/${ui.integration}`) : null]);
     // What has stopped working, for the line at the top of the list.
     state.serviceProblems = await api("GET", "gateway/problems").catch(() => state.serviceProblems ?? []);
+    spent = ui.integration ? 0 : await api("GET", "usage?days=30").then((u) => u.total?.cost ?? 0, () => 0);
   } catch (err) {
     return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
@@ -465,80 +465,98 @@ export async function integrationsView() {
     return fill(col, ...openrouterIntegrationPage(git, act, col, again));
   }
 
-  // One directory: every service, connected, available or coming, filed under plain categories, with a search box.
+  // A short status page: the AI model, what is connected and whether it works, and what to add next. The whole list
+  // is one link away, and a service Talqava does not offer can be asked for.
   // Git repositories are set aside unless switched on under Labs, or already in use.
   const all = list.integrations.filter((i) => i.id !== "git" || lab("git") || i.state === "connected");
-  const count = (state) => all.filter((i) => (state === "available" ? i.state === "needs-setup" || i.state === "unavailable" : i.state === state)).length;
-  // In view to begin with: the AI model, and the eight services most owners connect. What is already connected is
-  // always shown. The rest, and the settings for connecting by hand, are under More services.
-  const CORE = new Set(["ai-models", "service:gmail", "service:googlecalendar", "service:outlook", "service:googledrive", "service:onedrive", "service:slack", "wordpress", "telegram"]);
-  const inView = (i) => CORE.has(i.id) || i.state === "connected";
-  const SHOW = [
-    ["all", `All (${all.length - count("coming")})`],
-    ["connected", `Connected (${count("connected")})`],
-  ];
-  const open = async (i) => {
-    if (i.state === "coming") return;
-    (ui.integration = i.id), again();
+  const ai = all.find((i) => i.id === "ai-models");
+  const connected = all.filter((i) => i.state === "connected" && i.id !== "ai-models");
+  const offered = all.filter((i) => i.state !== "connected" && i.state !== "coming" && i.id !== "ai-models");
+  const coming = all.filter((i) => i.state === "coming");
+  const open = (i) => ((ui.integration = i.id), again());
+  const markOf = (i, c = "") => (INTEGRATION_MARKS[i.id] ? integrationMark(i.id) : h("span", { class: `packicon conn ${c}`, "aria-hidden": "true" }, i.name[0].toUpperCase()));
+  /** The first sentence of what a service is for. */
+  const short = (i) => String(i.summary).split(/(?<=\.)\s/)[0];
+  const problems = state.serviceProblems ?? [];
+  const broken = (i) => i.problem || problems.find((x) => x.integration === i.id || `service:${x.id}` === i.id)?.problem;
+  const row = (i) => {
+    const bad = broken(i);
+    const use = i.lastUsed ? `Used ${ago(i.lastUsed.at)} by ${i.lastUsed.by}.` : i.signedInAs ? "Not used yet." : "";
+    const words = bad ? bad : [i.signedInAs ? `${i.signedInAs}.` : i.status, use].filter(Boolean).join(" ");
+    return h(
+      "div",
+      { class: `connrow ${bad ? "bad" : ""}` },
+      h("button", { class: "plain connmain", onclick: () => open(i), title: `Open ${i.name}` }, markOf(i), h("span", { class: "connwords" }, h("b", {}, i.name), h("span", { class: "note" }, words))),
+      h("span", { class: `chip ${bad ? "bad" : "on"}` }, bad ? "Not working" : "Working"),
+      bad ? h("button", { class: "primary small", onclick: () => open(i) }, "Fix it") : h("button", { class: "plain small", onclick: () => open(i) }, "Open"),
+    );
   };
-  const order = { connected: 0, "needs-setup": 1, unavailable: 1, coming: 2 };
-  const cards = all
-    .slice()
-    .sort((x, y) => order[x.state] - order[y.state])
-    .map((i) => {
-      const mark = INTEGRATION_MARKS[i.id] ? integrationMark(i.id) : h("span", { class: "packicon conn", "aria-hidden": "true" }, i.name[0].toUpperCase());
-      const inside = [h("div", { class: "ihead" }, mark, h("div", { class: "grow" }, h("b", {}, i.name), h("div", { class: "by" }, i.status)), h("span", { class: `chip ${STATE_WORDS[i.state][1]}` }, STATE_WORDS[i.state][0])), h("p", { class: "mdesc" }, i.summary)];
-      const node = i.state === "coming" ? h("article", { class: "icard coming" }, ...inside) : h("button", { class: "icard", onclick: () => attempt(() => open(i), col) }, ...inside, h("span", { class: "ilink" }, i.state === "connected" ? "Manage" : i.connector ? "See what it can do" : "Set up"));
-      return { i, node, words: `${i.name} ${i.summary} ${i.category}`.toLowerCase() };
-    });
-  const sections = list.categories.map((c) => ({ c, mine: cards.filter((x) => x.i.category === c), node: null })).filter((x) => x.mine.length);
-  for (const sec of sections) sec.node = h("section", { class: "icat" }, h("h2", {}, sec.c), h("div", { class: "igrid" }, sec.mine.map((x) => x.node)));
-  const none = h("p", { class: "note", role: "status", hidden: true }, "Nothing matches. Any service that offers a connector (an MCP server) can be added by hand under Connectors and AI apps.");
-  const search = h("input", { type: "search", class: "isearch", placeholder: "Search for a service, such as Asana or email", "aria-label": "Search integrations", value: ui.integrationSearch ?? "" });
-  const showPills = h("div", { class: "pills", role: "group", "aria-label": "Show" });
-  const moreBox = h("div", { class: "imore" });
-  // The kinds of service are one menu beside the search box; the list below is already set out under the same headings.
-  const catPick = h("select", { class: "icatpick", "aria-label": "Kind of service" });
-  catPick.addEventListener("change", () => ((ui.integrationCategory = catPick.value), apply()));
+  const aiRow = () => {
+    const on = ai?.state === "connected";
+    const cost = spent >= 0.005 ? ` ${money(spent)} used in the last 30 days.` : "";
+    return h(
+      "div",
+      { class: "connrow" },
+      h("button", { class: "plain connmain", onclick: () => open(ai), title: "Open AI models" }, markOf(ai), h("span", { class: "connwords" }, h("b", {}, on ? "Your AI model" : "No AI model yet"), h("span", { class: "note" }, on ? `${ai.status.replace(/ · /g, ", ")}. Your team thinks with it.${cost}` : "Your team needs one to do anything. Connect a service, or use a free model on this computer."))),
+      on ? h("span", { class: "chip on" }, "Working") : null,
+      on ? h("button", { class: "plain small", onclick: () => open(ai) }, "Change") : h("button", { class: "primary small", onclick: () => open(ai) }, "Connect"),
+    );
+  };
+  // What to suggest: mail, calendar and files first, since most small businesses use them. A connected one makes room for the next.
+  const SUGGEST = ["service:gmail", "service:googlecalendar", "service:outlook", "service:googledrive", "service:onedrive", "service:slack", "wordpress", "telegram"];
+  const suggested = SUGGEST.map((id) => offered.find((i) => i.id === id)).filter(Boolean).slice(0, 4);
+  const tile = (i) => h("div", { class: "conntile" }, h("div", { class: "row" }, markOf(i), h("b", {}, i.name)), h("span", { class: "note small" }, short(i)), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
+  const wanted = async (name = "") => {
+    const box = h("input", { value: name, maxlength: 80, placeholder: "e.g. QuickBooks", "aria-label": "Which service" });
+    const got = await libDialog("Ask for a service", h("div", { class: "composeform" }, h("label", {}, "Which service would you like Talqava to connect to?", box), h("p", { class: "note small" }, "It is noted on this computer, in your Activity log. Tell us on the project's GitHub page too, so it can be counted with other people's requests.")), [["Ask for it", () => box.value.trim(), true]]);
+    if (got) await attempt(async () => (await api("POST", "integrations/wanted", { name: got }), toast(`Noted: you would like ${got}.`)), col);
+  };
+  const search = h("input", { type: "search", class: "isearch", placeholder: "Find a service, such as Outlook or Slack", "aria-label": "Find a service", value: ui.integrationSearch ?? "" });
+  const found = h("div", { class: "connfound" });
+  const everything = h("div", { class: "connall" });
+  const listRow = (i) => h("div", { class: "connrow" }, h("button", { class: "plain connmain", onclick: () => open(i) }, markOf(i), h("span", { class: "connwords" }, h("b", {}, i.name), h("span", { class: "note" }, short(i)))), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
   const apply = () => {
     const q = (ui.integrationSearch ?? "").trim().toLowerCase();
-    const show = ui.integrationShow ?? "all";
-    const cat = ui.integrationCategory ?? "All";
-    const wide = Boolean(q) || Boolean(ui.integrationMore) || cat !== "All" || show !== "all";
-    const fits = (x) => (wide || inView(x.i)) && (!q || q.split(/\s+/).every((w) => x.words.includes(w))) && (show === "all" ? Boolean(q) || x.i.state !== "coming" : (show === "available" ? x.i.state === "needs-setup" || x.i.state === "unavailable" : x.i.state === show));
-    let any = false;
-    for (const sec of sections) {
-      let seen = false;
-      for (const x of sec.mine) {
-        const on = fits(x) && (cat === "All" || sec.c === cat);
-        x.node.hidden = !on;
-        seen = seen || on;
-      }
-      sec.node.hidden = !seen;
-      any = any || seen;
+    const fits = (i) => q.split(/\s+/).every((w) => `${i.name} ${i.summary} ${i.category}`.toLowerCase().includes(w));
+    if (!q) {
+      fill(found, suggested.length ? h("div", { class: "conngrid" }, suggested.map(tile)) : h("p", { class: "note" }, "Everything Talqava suggests first is connected. The full list is below."));
+    } else {
+      const hits = offered.filter(fits);
+      const later = coming.filter(fits);
+      fill(
+        found,
+        hits.length ? h("div", { class: "simplecard" }, hits.map(listRow)) : null,
+        later.map((i) => h("div", { class: "connrow quiet" }, h("span", { class: "connmain" }, markOf(i), h("span", { class: "connwords" }, h("b", {}, i.name), h("span", { class: "note" }, "Talqava does not connect to this yet."))), h("button", { class: "small", onclick: () => wanted(i.name) }, "Ask for it"))),
+        !hits.length && !later.length ? h("p", { class: "note", role: "status" }, "Nothing matches. ", h("button", { class: "plain link", onclick: () => wanted(search.value.trim()) }, "Ask for it"), ", or add any service that offers a connector under ", h("button", { class: "plain link", onclick: () => ((ui.integration = "mcp"), again()) }, "Connectors and AI apps"), ".") : null,
+      );
     }
-    none.hidden = any;
-    const rest = all.filter((i) => i.state !== "coming" && !inView(i)).length;
-    fill(moreBox, rest && !q && cat === "All" && show === "all" ? h("button", { class: "plain link small", onclick: () => ((ui.integrationMore = !ui.integrationMore), apply()) }, ui.integrationMore ? "Show only the main services" : `More services, ${rest}`) : null);
-    fill(showPills, SHOW.map(([id, words]) => h("button", { class: `mpill ${id === show ? "on" : ""}`, "aria-pressed": String(id === show), onclick: () => ((ui.integrationShow = id), apply()) }, words)));
-    fill(catPick, ["All", ...sections.map((x) => x.c)].map((c) => h("option", { value: c, selected: c === cat }, c === "All" ? "Every kind" : c)));
+    // The whole list, by kind, when asked for.
+    fill(
+      everything,
+      ui.integrationMore && !q
+        ? list.categories.map((c) => ((mine) => (mine.length ? h("section", { class: "icat" }, h("h2", { class: "simplelabel" }, c), h("div", { class: "simplecard" }, mine.map(listRow))) : null))(offered.filter((i) => i.category === c)))
+        : null,
+    );
   };
   search.addEventListener("input", () => ((ui.integrationSearch = search.value), apply()));
-  if (ui.integrationCategory && !sections.some((x) => x.c === ui.integrationCategory)) ui.integrationCategory = "All";
-  if (ui.integrationShow === "available" || ui.integrationShow === "coming") ui.integrationShow = "all";
   fill(
     col,
-    h("div", {}, h("h1", {}, "Connections"), h("p", { class: "lead" }, "Connect the tools your business already uses, so your agents can work where the work is. Each integration says exactly what agents can and cannot do with it.")),
-    // Anything that has stopped working is said first, with the way to put it right.
-    (state.serviceProblems ?? []).length
-      ? h("div", { class: "banner error brokenlist", role: "alert" }, h("b", {}, (state.serviceProblems ?? []).length === 1 ? "One connection has stopped working." : `${state.serviceProblems.length} connections have stopped working.`), (state.serviceProblems ?? []).map((p) => h("div", { class: "row" }, h("span", { class: "grow" }, `${p.name}: ${p.problem}`), p.integration ? h("button", { class: "small", onclick: () => ((ui.integration = p.integration), again()) }, "Put it right") : null)))
-      : null,
-    h("div", { class: "row ifind" }, search, catPick),
-    showPills,
-    none,
-    ...sections.map((x) => x.node),
-    moreBox,
-    h("p", { class: "note" }, "A service that is planned but not built yet shows up when you search for it. Any service that offers a connector (an MCP server) can already be added under ", h("button", { class: "plain link", onclick: () => ((ui.integration = "mcp"), again()) }, "Connectors and AI apps"), "."),
+    h("div", {}, h("h1", {}, "Connections"), h("p", { class: "lead" }, "What Talqava is signed in to. Your team uses these, and never sees your passwords.")),
+    h("h2", { class: "simplelabel" }, "Your AI model"),
+    h("div", { class: "simplecard" }, aiRow()),
+    h("h2", { class: `simplelabel ${connected.some(broken) ? "needs" : ""}` }, connected.length ? `Connected (${connected.length})` : "Connected"),
+    connected.length ? h("div", { class: "simplecard" }, [...connected].sort((x, y) => Number(Boolean(broken(y))) - Number(Boolean(broken(x)))).map(row)) : h("p", { class: "note simplecalm" }, "Nothing yet. Pick one below: mail and calendar are where most people start."),
+    h("h2", { class: "simplelabel" }, "Add a connection"),
+    search,
+    found,
+    h(
+      "p",
+      { class: "note connlinks" },
+      h("button", { class: "plain link", onclick: () => ((ui.integrationMore = !ui.integrationMore), again()) }, ui.integrationMore ? "Show fewer" : `Show all ${offered.length} services`),
+      " or ",
+      h("button", { class: "plain link", onclick: () => wanted() }, "ask for one we do not have"),
+    ),
+    everything,
   );
   apply();
 }

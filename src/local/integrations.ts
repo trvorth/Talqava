@@ -21,6 +21,14 @@ export interface IntegrationInfo {
   state: "connected" | "needs-setup" | "unavailable" | "coming";
   /** One line on where it stands. */
   status: string;
+  /** For something connected: which account it is, as the service names it. */
+  signedInAs?: string;
+  /** Why it has stopped working, in plain words, when it has. */
+  problem?: string;
+  /** Who used it last and when. Missing when nobody has yet. */
+  lastUsed?: { at: string; by: string };
+  /** Everyone who has used it, newest first. */
+  users?: { name: string; at: string }[];
 }
 
 /** The categories integrations are filed under, in the order they are shown. */
@@ -162,9 +170,19 @@ export async function listIntegrations(): Promise<{ categories: string[]; integr
   // And the services built on Talqava's own connector kit.
   const { listServices } = await import("./connector-kit.ts");
   await import("./services/index.ts");
+  const { loadCrew } = await import("./crew.ts");
+  const titles = new Map(loadCrew().bots.map((b) => [b.id, b.name]));
   for (const s of listServices()) {
     const bad = s.connections.filter((c) => c.problem).length;
+    // Who used it, by job title, newest first, across its accounts.
+    const users = Object.entries(Object.assign({}, ...s.connections.map((c) => c.users ?? {})) as Record<string, string>)
+      .map(([id, at]) => ({ name: id ? (titles.get(id) ?? "An agent no longer on your team") : "Your assistant", at }))
+      .sort((a, b) => b.at.localeCompare(a.at));
     services.push({
+      signedInAs: s.connections.map((c) => c.label).join(", ") || undefined,
+      problem: s.connections.find((c) => c.problem)?.problem,
+      lastUsed: users[0] ? { at: users[0].at, by: users[0].name } : undefined,
+      users: users.length ? users : undefined,
       id: `service:${s.id}`,
       name: s.name,
       category: s.category,

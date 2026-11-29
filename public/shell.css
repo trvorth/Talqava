@@ -547,3 +547,25 @@ button.plain.apptile:hover { border-color: var(--line2); }
 .appback { color: var(--muted); }
 .appsep { color: var(--muted); padding: 0; }
 @media (max-width: 720px) { .areatabs { padding: 0 10px; } }
+
+/* Connections: a status page. A row for what is connected, tiles for what to add. */
+.connrow { display: flex; align-items: center; gap: 12px; padding: 0 14px 0 0; border-bottom: 1px solid var(--line); }
+.connrow:last-child { border-bottom: 0; }
+.connrow.quiet { border: 1px dashed var(--line2); border-radius: 12px; margin-top: 8px; }
+.connmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 4px 12px 14px; text-align: left; color: var(--text); min-height: 0; border-radius: 12px; }
+button.connmain:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.connwords { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.connwords b { font-weight: 600; }
+.connwords .note { margin: 0; }
+.connrow.bad .connwords .note { color: var(--bad, #b42318); }
+.conngrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.conntile { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.conntile .row { align-items: center; gap: 10px; }
+.conntile button { align-self: flex-start; margin-top: auto; }
+.connlinks { margin: 2px 0 0; }
+.connall { display: grid; gap: 14px; }
+.integrations > .simplelabel { margin: 14px 0 -4px; }
+.integrations .isearch { width: 100%; }
+/* A problem that needs the owner: a dot on the account button. */
+.acctbutton.alert { position: relative; }
+.acctbutton.alert::after { content: ""; position: absolute; top: -1px; right: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--bad, #b42318); border: 2px solid var(--bg); }
