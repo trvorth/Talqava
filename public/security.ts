@@ -7,6 +7,7 @@
 import { api, attempt, fill, go, h, state, toast, ui } from "/app.js";
 import { ago } from "/words.js";
 import { backupSection, guaranteesCard, guardrailsSection, securityOpsSection, sentSection } from "/workspace.js";
+import { offsiteSection } from "/account.js";
 
 /** One protection, as the server reports it. */
 interface Protection {
@@ -118,7 +119,9 @@ export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
   /** Backups: when the last one was, with the one button that makes another; then where they go and getting work back. */
   async function backups() {
     const top = h("div", { class: "secbackuptop" });
-    fill(body, top, backupSection(true));
+    fill(body, top, backupSection(true), offsiteSection());
+    // A backup brought back from off-site joins the list above.
+    document.addEventListener("talqava:backups", () => state.view === "security" && ui.securityTab === "backups" && backups(), { once: true });
     let b: any;
     try {
       b = await api("GET", "security-ops/backup");

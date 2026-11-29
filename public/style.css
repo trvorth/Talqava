@@ -1893,3 +1893,7 @@ button.todaytile.on { background: color-mix(in srgb, var(--warn) 12%, var(--pane
 .login.termsgate { max-width: 460px; margin-top: 12vh; }
 .login.termsgate ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .login.termsgate h2 { margin: 0; }
+
+/* The optional Talqava account (Settings › General) */
+.accountcode { display: block; margin: 6px 0; font: 600 24px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.12em; color: var(--accent-ink, currentColor); }
+.accountemail { min-width: 220px; }

@@ -60,6 +60,9 @@
       "/goals.js": [
         "./public/goals.ts"
       ],
+      "/account.js": [
+        "./public/account.ts"
+      ],
       "/settings.js": [
         "./public/settings.ts"
       ],
