@@ -554,7 +554,8 @@ function accountMenu(anchor) {
     menu,
     h("div", { class: "accthead" }, h("span", { class: "acctavatar", "aria-hidden": "true" }, initials), h("div", { class: "who" }, h("b", {}, me?.name || org.name || "You"), h("span", {}, me ? `${state.me.role.name}${org.name ? `, ${org.name}` : ""}` : "On this computer"))),
     h("div", { class: "acctsep" }),
-    row("integrations", "Connections", () => go("integrations")),
+    // From the menu, Connections opens on its list, not on the service last looked at.
+    row("integrations", "Connections", () => ((ui.integration = null), go("integrations"))),
     row("security", "Security", () => go("security")),
     row("audit", "Activity log", () => go("audit")),
     row("usage", "Usage", () => go("usage")),
