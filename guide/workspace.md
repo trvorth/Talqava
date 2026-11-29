@@ -8,7 +8,7 @@ The Workspace is where you write down how your business runs: procedures, checkl
 - **Small marks on a page's row.** A number means agents have suggested that many changes to it. A lock (🔒) means the page is private.
 - **Deleted (number)** at the bottom of the list, when you have deleted pages. Open it to **Restore** any of them.
 - **The home screen.** A search box (**Search every page**), then **Waiting for you** (changes agents have suggested), **Recently changed** pages, and **Start from a template**.
-- **An open page.** The path to the page at the top, its icon and title, who last edited it and when, then a small toolbar and the page itself. Press **Details**, beside who last edited it, to open a settings panel on the right (the choice is remembered): **Who can see it**, **When agents want to change it**, **Protected**, **Give this page to an agent**, **Used by**, and the **History** and **Delete** buttons.
+- **An open page.** The page is the writing. A line above it has **‹ Files** (back to your files), **Show the list** (the list of other files beside this one; closed to begin with, and your choice is remembered), and three buttons: **Ask your team**, **Sharing** and **⋯** (**Earlier versions** and **Delete**). The toolbar is in words: **Text**, **Heading**, **Smaller heading**, **Bold**, **Italic**, **List**, **Numbered list**, **Table**, **Link**, and **More** for a checklist, a quote and the rest. When your team wants to change the file, **Changes from your team** opens beside the writing: each change says who wants it and why, shows what would be added and removed, and has **Accept** and **Leave as it is**. **Sharing** asks one question, **What your team may do with this file**: **Read it, and suggest changes** (how files start), **Read it, and change it without asking**, or **Nothing: keep it private**; a **Protected** switch means your team can never change it without asking. Folded under it are **Only some of your team**, levels and sensitivity, and **More about this file** (its folder or notebook, comments, turning it into something else, downloading it, and what uses it).
 
 ## Key ideas
 
@@ -60,7 +60,7 @@ A simple rule: if you would write it yourself and want it followed, make it a pa
 
 1. Type **/** at the start of a line to open the block menu.
 2. Pick **Text**, **Heading 1**, **Heading 2**, **Heading 3**, **Bulleted list**, **Numbered list**, **Checklist**, **Table**, **Quote**, **Code** or **Divider**. Type a word after the / to narrow the list, use the arrow keys, and press Enter.
-3. For bold, italic, strike-through, code or a link, select some text and use the toolbar buttons.
+3. For bold, italic or a link, select some text and press **Bold**, **Italic** or **Link** in the toolbar.
 
 ### Change a page's icon
 
@@ -96,9 +96,9 @@ A simple rule: if you would write it yourself and want it followed, make it a pa
 ### Give a page to an agent
 
 1. Open the page.
-2. Under **Give this page to an agent**, pick the agent.
-3. Say what to do with it, for example "Follow this procedure for this week's orders". Leave it empty and the agent is simply asked to follow the page.
-4. Press **Give the task**.
+2. Press **Ask your team**.
+3. Say what to do with it, for example "Follow this procedure for this week's orders", or press a shortcut such as **Make it shorter**. Talqava suggests who should do it.
+4. Press **Give the task**. What they would change in the page comes back as changes for you to accept.
 
 ### Keep a table of records on a page
 

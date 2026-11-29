@@ -1221,7 +1221,6 @@ details.trysearch[open] summary { margin-bottom: 10px; }
 .wsmeta { margin: 4px 0 14px; }
 .wstoolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 6px 4px; margin-bottom: 8px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .wstool { min-width: 30px; justify-content: center; color: var(--soft); }
-.wshintkey { margin-left: 8px; }
 .wsstatus { white-space: nowrap; }
 
 /* The page's text, as it is edited. */
