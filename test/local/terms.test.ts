@@ -86,14 +86,19 @@ test("the record sent holds only a random number, the terms' date, when, and the
     assert.equal(body.installId, T.installId(), "the same number each time");
 
     // Once signed in, the same record goes again with the session, so the service files it under the account.
+    process.env.TALQAVA_ACCOUNT_URL = "https://example.test/v1";
     saveConfig({ account: { token: "session-secret", email: "mo@example.com", signedInAt: new Date().toISOString() } });
     assert.equal(await T.linkTermsRecord(post), true);
     assert.equal(sent.length, 3);
-    assert.match(sent[2].headers.cookie, /^a_session_talqava=session-secret$/);
+    assert.match(sent[2].headers.cookie, /^a_session_6b0c9eb9003662dc21cf=session-secret$/);
     assert.deepEqual(sent[2].body, body, "still nothing about the person in the record itself");
+    process.env.TALQAVA_ACCOUNT_URL = "https://elsewhere.test/v1";
+    await T.linkTermsRecord(post);
+    assert.equal(sent.at(-1).headers.cookie, undefined, "the session never goes to another address");
     saveConfig({ account: undefined });
     assert.equal(await T.linkTermsRecord(post), false, "not without an account");
   } finally {
+    delete process.env.TALQAVA_ACCOUNT_URL;
     process.env.TALQAVA_TERMS_RECORD_URL = "off";
   }
 });

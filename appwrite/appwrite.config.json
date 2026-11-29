@@ -1,5 +1,5 @@
 {
-  "projectId": "talqava",
+  "projectId": "6b0c9eb9003662dc21cf",
   "projectName": "Talqava",
   "settings": {
     "services": {
@@ -43,11 +43,15 @@
     {
       "$id": "backups",
       "name": "Backups",
-      "$permissions": ["create(\"users\")"],
+      "$permissions": [
+        "create(\"users\")"
+      ],
       "fileSecurity": true,
       "enabled": true,
       "maximumFileSize": 50000000,
-      "allowedFileExtensions": ["tqbackup"],
+      "allowedFileExtensions": [
+        "tqbackup"
+      ],
       "compression": "none",
       "encryption": true,
       "antivirus": false
@@ -69,12 +73,45 @@
       "$permissions": [],
       "enabled": true,
       "columns": [
-        { "key": "userId", "type": "string", "size": 36, "required": true },
-        { "key": "fileId", "type": "string", "size": 36, "required": true },
-        { "key": "bytes", "type": "integer", "required": true, "min": 0, "max": 50000000 },
-        { "key": "receivedAt", "type": "datetime", "required": true }
+        {
+          "key": "userId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "fileId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "bytes",
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 50000000
+        },
+        {
+          "key": "receivedAt",
+          "type": "datetime",
+          "required": true
+        }
       ],
-      "indexes": [{ "key": "by_user", "type": "key", "columns": ["userId", "receivedAt"], "orders": ["ASC", "DESC"] }]
+      "indexes": [
+        {
+          "key": "by_user",
+          "type": "key",
+          "columns": [
+            "userId",
+            "receivedAt"
+          ],
+          "orders": [
+            "asc",
+            "desc"
+          ]
+        }
+      ]
     },
     {
       "$id": "support",
@@ -84,13 +121,50 @@
       "$permissions": [],
       "enabled": true,
       "columns": [
-        { "key": "userId", "type": "string", "size": 36, "required": true },
-        { "key": "email", "type": "string", "size": 190, "required": true },
-        { "key": "subject", "type": "string", "size": 120, "required": false, "default": "" },
-        { "key": "message", "type": "string", "size": 20000, "required": true },
-        { "key": "appVersion", "type": "string", "size": 20, "required": false, "default": "" }
+        {
+          "key": "userId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "email",
+          "type": "varchar",
+          "size": 190,
+          "required": true
+        },
+        {
+          "key": "subject",
+          "type": "varchar",
+          "size": 120,
+          "required": false,
+          "default": ""
+        },
+        {
+          "key": "message",
+          "type": "mediumtext",
+          "required": true
+        },
+        {
+          "key": "appVersion",
+          "type": "varchar",
+          "size": 20,
+          "required": false,
+          "default": ""
+        }
       ],
-      "indexes": [{ "key": "by_user", "type": "key", "columns": ["userId"], "orders": ["ASC"] }]
+      "indexes": [
+        {
+          "key": "by_user",
+          "type": "key",
+          "columns": [
+            "userId"
+          ],
+          "orders": [
+            "asc"
+          ]
+        }
+      ]
     },
     {
       "$id": "terms",
@@ -100,28 +174,82 @@
       "$permissions": [],
       "enabled": true,
       "columns": [
-        { "key": "installId", "type": "string", "size": 36, "required": true },
-        { "key": "termsEffective", "type": "string", "size": 40, "required": true },
-        { "key": "agreedAt", "type": "datetime", "required": true },
-        { "key": "appVersion", "type": "string", "size": 20, "required": false, "default": "" },
-        { "key": "userId", "type": "string", "size": 36, "required": false }
+        {
+          "key": "installId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "termsEffective",
+          "type": "varchar",
+          "size": 40,
+          "required": true
+        },
+        {
+          "key": "agreedAt",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "appVersion",
+          "type": "varchar",
+          "size": 20,
+          "required": false,
+          "default": ""
+        },
+        {
+          "key": "userId",
+          "type": "varchar",
+          "size": 36,
+          "required": false
+        }
       ],
       "indexes": [
-        { "key": "by_install", "type": "key", "columns": ["installId"], "orders": ["ASC"] },
-        { "key": "by_user", "type": "key", "columns": ["userId"], "orders": ["ASC"] }
+        {
+          "key": "by_install",
+          "type": "key",
+          "columns": [
+            "installId"
+          ],
+          "orders": [
+            "asc"
+          ]
+        },
+        {
+          "key": "by_user",
+          "type": "key",
+          "columns": [
+            "userId"
+          ],
+          "orders": [
+            "asc"
+          ]
+        }
       ]
     }
   ],
-  "topics": [{ "$id": "support", "name": "Support team", "subscribe": [] }],
+  "topics": [
+    {
+      "$id": "support",
+      "name": "Support team",
+      "subscribe": []
+    }
+  ],
   "functions": [
     {
       "$id": "terms",
       "name": "Terms record",
       "runtime": "node-22",
       "specification": "s-0.5vcpu-512mb",
-      "execute": ["any"],
+      "execute": [
+        "any"
+      ],
       "events": [],
-      "scopes": ["rows.read", "rows.write"],
+      "scopes": [
+        "rows.read",
+        "rows.write"
+      ],
       "schedule": "",
       "timeout": 15,
       "enabled": true,
@@ -132,51 +260,32 @@
     },
     {
       "$id": "support",
-      "name": "Support message",
+      "name": "Account (support, deletion, backup limits)",
       "runtime": "node-22",
       "specification": "s-0.5vcpu-512mb",
-      "execute": ["users"],
-      "events": [],
-      "scopes": ["users.read", "rows.write", "messages.write"],
+      "execute": [
+        "users"
+      ],
+      "events": [
+        "buckets.backups.files.*.create",
+        "buckets.backups.files.*.delete"
+      ],
+      "scopes": [
+        "users.read",
+        "users.write",
+        "rows.read",
+        "rows.write",
+        "files.read",
+        "files.write",
+        "messages.write"
+      ],
       "schedule": "",
-      "timeout": 15,
+      "timeout": 60,
       "enabled": true,
       "logging": false,
       "entrypoint": "src/main.js",
       "commands": "npm install --omit=dev",
       "path": "functions/support"
-    },
-    {
-      "$id": "delete-account",
-      "name": "Delete account",
-      "runtime": "node-22",
-      "specification": "s-0.5vcpu-512mb",
-      "execute": ["users"],
-      "events": [],
-      "scopes": ["users.read", "users.write", "rows.read", "rows.write", "files.read", "files.write"],
-      "schedule": "",
-      "timeout": 60,
-      "enabled": true,
-      "logging": false,
-      "entrypoint": "src/main.js",
-      "commands": "npm install --omit=dev",
-      "path": "functions/delete-account"
-    },
-    {
-      "$id": "trim-backups",
-      "name": "Trim backups",
-      "runtime": "node-22",
-      "specification": "s-0.5vcpu-512mb",
-      "execute": [],
-      "events": ["buckets.backups.files.*.create", "buckets.backups.files.*.delete"],
-      "scopes": ["rows.read", "rows.write", "files.read", "files.write"],
-      "schedule": "",
-      "timeout": 60,
-      "enabled": true,
-      "logging": false,
-      "entrypoint": "src/main.js",
-      "commands": "npm install --omit=dev",
-      "path": "functions/trim-backups"
     }
   ]
 }

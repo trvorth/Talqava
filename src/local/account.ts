@@ -30,11 +30,11 @@ export { ACCOUNT_URL, accountsOff } from "./appwrite.ts";
 type Fetch = typeof fetch;
 const MAGIC = "TALQAVA-BACKUP-1\n";
 
-/** What each account may keep off-site. The service enforces the same numbers (appwrite/functions/trim-backups). */
+/** What each account may keep off-site. The service enforces the same numbers (appwrite/functions/support). */
 export const SPACE = { cap: 50_000_000, keep: 3 } as const;
 const BUCKET = "backups";
-const SUPPORT_FUNCTION = "support";
-const DELETE_FUNCTION = "delete-account";
+/** The service's account function (appwrite/functions/support): support messages and account deletion. */
+const ACCOUNT_FUNCTION = "support";
 /** Appwrite takes files over 5 MB in pieces of this size. */
 const CHUNK = 5 * 1024 * 1024;
 
@@ -301,8 +301,8 @@ async function runFunction(id: string, body: unknown, what: string, get: Fetch) 
 export async function deleteAccount(confirm: unknown, get: Fetch = fetch) {
   const email = getConfig().account?.email ?? "";
   if (String(confirm ?? "").trim().toLowerCase() !== email.toLowerCase()) throw new Error("Type your account's email address to delete it.");
-  // Only the service can delete an account and its files: its delete-account function does, for whoever calls it.
-  await runFunction(DELETE_FUNCTION, { confirm: email }, "Deleted the Talqava account", get);
+  // Only the service can delete an account and its files: its account function does, for whoever calls it.
+  await runFunction(ACCOUNT_FUNCTION, { action: "delete-account", confirm: email }, "Deleted the Talqava account", get);
   saveConfig({ account: undefined });
   audit({ actor: "system", actorName: "Talqava", kind: "security", action: "Deleted the Talqava account and its off-site backups", detail: email });
   return accountState();
@@ -446,6 +446,6 @@ export async function writeToSupport(input: { subject?: unknown; message?: unkno
   if (message.length > 20000) throw new Error("That message is too long. Keep it under 20,000 characters.");
   // The support function files it under the account it came from, and emails it to the team. Nobody outside the team
   // can read it back, the sender included.
-  await runFunction(SUPPORT_FUNCTION, { subject: String(input.subject ?? "").trim().slice(0, 120), message, appVersion: appVersion() }, "A message to support", get);
+  await runFunction(ACCOUNT_FUNCTION, { action: "support", subject: String(input.subject ?? "").trim().slice(0, 120), message, appVersion: appVersion() }, "A message to support", get);
   return { ok: true, email: getConfig().account?.email ?? null };
 }

@@ -32,7 +32,7 @@ function fakeSite() {
     const method = init.method ?? "GET";
     const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
     asked.push({ method, url, headers, body });
-    if (headers["x-appwrite-project"] !== "talqava") return err(404, "project_not_found");
+    if (headers["x-appwrite-project"] !== "6b0c9eb9003662dc21cf") return err(404, "project_not_found");
     const route = new URL(url).pathname.replace(/^\/v1/, "");
     if (route === "/functions/terms/executions") return json(201, { status: "completed", responseStatusCode: 201, responseBody: "{}" });
     if (route === "/account/tokens/email") return json(201, { $id: "tok", userId: "user1", secret: "", expire: new Date(Date.now() + 900_000).toISOString(), phrase: "Brave Owl" });
@@ -40,16 +40,16 @@ function fakeSite() {
       if (body.userId !== "user1" || body.secret !== code) return err(401, "user_invalid_token");
       signedIn = true;
       deleted = false;
-      return json(201, { $id: "sess1", userId: "user1", secret: "" }, { "set-cookie": `a_session_talqava=${secret}; expires=Wed, 01 Jan 2031 00:00:00 GMT; path=/; secure; httponly` });
+      return json(201, { $id: "sess1", userId: "user1", secret: "" }, { "set-cookie": `a_session_6b0c9eb9003662dc21cf=${secret}; expires=Wed, 01 Jan 2031 00:00:00 GMT; path=/; secure; httponly` });
     }
-    if (!signedIn || deleted || !String(headers.cookie ?? "").includes(`a_session_talqava=${secret}`)) return err(401, "general_unauthorized_scope");
+    if (!signedIn || deleted || !String(headers.cookie ?? "").includes(`a_session_6b0c9eb9003662dc21cf=${secret}`)) return err(401, "general_unauthorized_scope");
     if (route === "/account" && method === "GET") return json(200, { $id: "user1", email: "owner@example.com", name, registration: "2026-11-29T00:00:00Z" });
     if (route === "/account/name") return ((name = body.name), json(200, {}));
     if (route === "/account/prefs" && method === "GET") return json(200, prefs);
     if (route === "/account/prefs") return ((prefs = body.prefs), json(200, prefs));
     if (route === "/account/sessions") return json(200, { sessions: [{ $id: "sess1", $createdAt: "2026-11-29T00:00:00Z", $updatedAt: "2026-11-30T00:00:00Z", current: true, clientName: "Node", osName: "macOS" }] });
     if (route === "/account/sessions/current") return ((signedIn = false), new Response(null, { status: 204 }));
-    if (route === "/functions/delete-account/executions") {
+    if (route === "/functions/support/executions" && JSON.parse(body.body).action === "delete-account") {
       const asked = JSON.parse(body.body);
       if (asked.confirm !== "owner@example.com") return json(201, { status: "completed", responseStatusCode: 400, responseBody: JSON.stringify({ error: "Type the account's email address to delete it." }) });
       kept.splice(0);
@@ -217,7 +217,7 @@ test("support messages go through the service's support function, signed in", as
   assert.equal((await A.writeToSupport({ subject: "Hello", message: "It works." }, site.get)).email, "owner@example.com");
   const sent = site.asked.at(-1)!;
   assert.match(sent.url, /\/functions\/support\/executions$/);
-  assert.deepEqual(Object.keys(JSON.parse((sent.body as { body: string }).body)).sort(), ["appVersion", "message", "subject"], "the account it came from is known to the service; the app does not say");
+  assert.deepEqual(Object.keys(JSON.parse((sent.body as { body: string }).body)).sort(), ["action", "appVersion", "message", "subject"], "the account it came from is known to the service; the app does not say");
 });
 
 test("signing out or deleting the account forgets the session; a revoked session is forgotten too", async () => {

@@ -99,7 +99,13 @@ export function termsRecord(answer: Agreed) {
 
 /** Sends one record to the service's terms function, with the owner's session when they are signed in. */
 async function post(answer: Agreed, get: typeof fetch) {
-  const ran = await runServiceFunction(TERMS_RECORD_URL(), ACCOUNT_PROJECT(), TERMS_FUNCTION, termsRecord(answer), { session: getConfig().account?.token, timeout: 15_000 }, get);
+  const base = TERMS_RECORD_URL().replace(/\/+$/, "");
+  const run = (session?: string) => runServiceFunction(base, ACCOUNT_PROJECT(), TERMS_FUNCTION, termsRecord(answer), { session, timeout: 15_000 }, get);
+  // The session goes only to the service it came from, never to another address the record was pointed at.
+  const session = !accountsOff() && base === ACCOUNT_URL() ? getConfig().account?.token : undefined;
+  const ran = await run(session);
+  // A session that has ended must not stop the record: it goes without one.
+  if (session && ran.reached === 401) return (await run()).ok;
   return ran.ok;
 }
 const canSend = () => ((url) => url !== "off" && /^https?:\/\//.test(url))(TERMS_RECORD_URL());

@@ -7,9 +7,9 @@ import { setting } from "../core/index.ts";
 
 type Fetch = typeof fetch;
 
-/** Talqava's own accounts service. Changed here once the Appwrite project exists. */
+/** Talqava's own accounts service: an Appwrite Cloud project in New York. Its ID is public, like the address. */
 export const DEFAULT_URL = "https://nyc.cloud.appwrite.io/v1";
-export const DEFAULT_PROJECT = "talqava";
+export const DEFAULT_PROJECT = "6b0c9eb9003662dc21cf";
 
 export const ACCOUNT_URL = () => (setting("ACCOUNT_URL") || DEFAULT_URL).replace(/\/+$/, "");
 export const ACCOUNT_PROJECT = () => setting("ACCOUNT_PROJECT") || DEFAULT_PROJECT;

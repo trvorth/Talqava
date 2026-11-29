@@ -1,6 +1,6 @@
 # Talqava's accounts service
 
-The optional Talqava account, the off-site copy of backups, support messages and the record that the Terms of Use were agreed to all run on one [Appwrite](https://appwrite.io) project. This folder sets that project up. The app's side is in `src/local/appwrite.ts`, `src/local/account.ts` and `src/local/terms.ts`.
+The optional Talqava account, the off-site copy of backups, support messages and the record that the Terms of Use were agreed to all run on one [Appwrite](https://appwrite.io) project. This folder sets that project up. Appwrite's free plan allows two functions, so `terms` takes the record anyone may send, and `support` does everything for signed-in people. The app's side is in `src/local/appwrite.ts`, `src/local/account.ts` and `src/local/terms.ts`.
 
 Talqava works without any of this. Nothing here sees what is in a backup: backups are encrypted on the owner's computer, with a passphrase that never leaves it, before they are sent.
 
@@ -10,9 +10,9 @@ Talqava works without any of this. Nothing here sees what is in a backup: backup
 | --- | --- | --- |
 | Email code sign-in | Signing in with a 6-digit code and a matching phrase. No passwords | Anyone with an email address |
 | `backups` bucket | Encrypted backups, up to 50 MB each, `.tqbackup` only | Signed-in people add files; each file is readable and removable only by its owner |
-| `trim-backups` function | After each upload: removes anything that is not a Talqava backup, and keeps each account to its newest 3 backups within 50 MB | Runs on bucket events only |
-| `support` function and table | Messages to support, filed with the sender's account and email, emailed to the `support` topic when an email provider is set up | Signed-in people send; only the team reads |
-| `delete-account` function | Deletes the caller's account, backups and support messages, and unlinks their terms records | Signed-in people, for their own account |
+| `support` function: after each upload or removal | Removes anything that is not a Talqava backup, and keeps each account to its newest 3 backups within 50 MB, noted in the `backups` table | Runs on bucket events |
+| `support` function: `{ "action": "support" }` | Messages to support, filed in the `support` table with the sender's account and email, emailed to the `support` topic when an email provider is set up | Signed-in people send; only the team reads |
+| `support` function: `{ "action": "delete-account" }` | Deletes the caller's account, backups and support messages, and unlinks their terms records | Signed-in people, for their own account |
 | `terms` function and table | The record that the terms were agreed to: a random number for the copy of Talqava, the terms' date, when, and the app's version. Filed under the account once its owner signs in | Anyone |
 
 Every table has row security on and no row permissions, so only the functions (with their own short-lived keys) read or write them. No API key is stored anywhere: each function gets one from Appwrite with only the scopes listed in `appwrite.config.json`. Function logging is off, so nobody's messages end up in execution logs.
