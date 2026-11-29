@@ -24,7 +24,7 @@ If you have been given the Talqava Mac app, copy it to your Applications folder.
 
 ### Agree to the terms
 
-The very first screen asks you to agree to the Terms of Use. It gives the main points in four lines, and the links under them open the Terms of Use, the Privacy Policy and the Acceptable Use Policy in full. Press **I agree** to carry on. You are asked once; if the terms change in a later version, you are asked again. Your answer is kept on your computer and sent nowhere. You can read all three again under **Settings**, **About and legal**.
+The very first screen asks you to agree to the Terms of Use. It gives the main points at the top, and under them you can read the Terms of Use, the Privacy Policy and the Acceptable Use Policy in full. Press **I agree** to carry on. You are asked once; if the terms change in a later version, you are asked again. Your answer is saved in your settings, and Settings, About and legal shows when you agreed. A short record with nothing about you in it (a random number for your copy of Talqava, the date of the terms, when you agreed, and Talqava's version) is sent to talqava.com so we can show the terms were agreed to; if you are offline it is sent later. You can read all three again under **Settings**, **About and legal**.
 
 ### The set-up chat
 

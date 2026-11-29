@@ -93,7 +93,7 @@ export const termsPoints = () => [
   "Talqava is free and comes as it is, with no warranty and no promise of support.",
   "You pay your own AI and service costs. The budgets in Talqava are estimates and may not stop the spending.",
   "You are responsible for what your agents do. Check their work before you rely on it.",
-  "Your data stays on this computer, and we have no copy. Keep your own backups.",
+  "Your data stays on this computer, and we have no copy. Keep your own backups. We only receive a record, with nothing about you, that you agreed.",
 ];
 
 /** The sentence above those lines: a first agreement, or the terms changed since the owner last agreed. */
