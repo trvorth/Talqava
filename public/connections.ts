@@ -7,6 +7,19 @@ import { aiModelsSection } from "/settings.js";
 import { createTask, openTask } from "/tasks.js";
 import { ago, money, shortWhen } from "/words.js";
 
+/** One line of the Connections list, as the server gives it. */
+interface Listed {
+  id: string;
+  name: string;
+  summary: string;
+  category: string;
+  state: "connected" | "needs-setup" | "unavailable" | "coming";
+  status: string;
+  signedInAs?: string;
+  problem?: string;
+  lastUsed?: { at: string; by: string };
+}
+
 // The outside tools agents work with, filed by category. Git is the first:
 // repositories agents may work on, each task in a branch and copy of its own.
 const INTEGRATION_MARKS: Record<string, string> = {
@@ -204,7 +217,7 @@ async function servicePage(col, again, id) {
     });
   };
   const waitingTask = ui.afterConnect?.service === id ? h("div", { class: "banner" }, `“${String(ui.afterConnect.payload.title || ui.afterConnect.payload.description || "Your task").slice(0, 80)}” is waiting. It starts by itself once ${svc.name} is connected.`) : null;
-  const can = (kind) => svc.actions.filter((x) => x.kind === kind).map((x) => x.summary.replace(/ \(always asks you first\)$/, "").replace(/\.$/, ""));
+  const can = (kind: string): string[] => svc.actions.filter((x: { kind: string }) => x.kind === kind).map((x: { summary: string }) => x.summary.replace(/ \(always asks you first\)$/, "").replace(/\.$/, ""));
   const promise = h(
     "div",
     { class: "card form connpromise" },
@@ -285,7 +298,7 @@ async function servicePage(col, again, id) {
   };
   const crewNames = new Map<any, any>((state.crew?.bots ?? []).map((bot) => [bot.id, bot.name]));
   const card = (c) => {
-    const setRule = (id) => (id !== "auto" || confirm(`Let your team change things in ${svc.name} (${c.label}) without asking?\n\nChanges happen straight away in your real account. Choose this only when you trust the work and check it regularly.`)) && act(() => api("PATCH", `integrations/services/connections/${c.id}`, { rule: id }), "Saved.");
+    const setRule = (id: string) => (id !== "auto" || confirm(`Let your team change things in ${svc.name} (${c.label}) without asking?\n\nChanges happen straight away in your real account. Choose this only when you trust the work and check it regularly.`)) && act(() => api("PATCH", `integrations/services/connections/${c.id}`, { rule: id }), "Saved.");
     const choices = d.rules.map((r) =>
       h(
         "label",
@@ -522,20 +535,20 @@ export async function integrationsView() {
   // A short status page: the AI model, what is connected and whether it works, and what to add next. The whole list
   // is one link away, and a service Talqava does not offer can be asked for.
   // Git repositories are set aside unless switched on under Labs, or already in use.
-  const all = list.integrations.filter((i) => i.id !== "git" || lab("git") || i.state === "connected");
-  const ai = all.find((i) => i.id === "ai-models");
+  const all: Listed[] = list.integrations.filter((i: Listed) => i.id !== "git" || lab("git") || i.state === "connected");
+  const ai = all.find((i) => i.id === "ai-models")!;
   const connected = all.filter((i) => i.state === "connected" && i.id !== "ai-models");
   const offered = all.filter((i) => i.state !== "connected" && i.state !== "coming" && i.id !== "ai-models");
   const coming = all.filter((i) => i.state === "coming");
-  const open = (i) => ((ui.integration = i.id), again());
-  const markOf = (i, c = "") => (INTEGRATION_MARKS[i.id] ? integrationMark(i.id) : h("span", { class: `packicon conn ${c}`, "aria-hidden": "true" }, i.name[0].toUpperCase()));
+  const open = (i: Listed) => ((ui.integration = i.id), again());
+  const markOf = (i: Listed, c = "") => (INTEGRATION_MARKS[i.id] ? integrationMark(i.id) : h("span", { class: `packicon conn ${c}`, "aria-hidden": "true" }, i.name[0].toUpperCase()));
   /** The first sentence of what a service is for. */
-  const short = (i) => String(i.summary).split(/(?<=\.)\s/)[0];
+  const short = (i: Listed) => String(i.summary).split(/(?<=\.)\s/)[0];
   const problems = state.serviceProblems ?? [];
-  const broken = (i) => i.problem || problems.find((x) => x.integration === i.id || `service:${x.id}` === i.id)?.problem;
-  const row = (i) => {
+  const broken = (i: Listed): string | undefined => i.problem || problems.find((x: { integration?: string; id: string; problem: string }) => x.integration === i.id || `service:${x.id}` === i.id)?.problem;
+  const row = (i: Listed) => {
     const bad = broken(i);
-    const use = i.lastUsed ? `Used ${ago(i.lastUsed.at)} by ${i.lastUsed.by}.` : i.signedInAs ? "Not used yet." : "";
+    const use = i.lastUsed ? `Used ${ago(i.lastUsed.at)} by ${i.lastUsed.by === "Your assistant" ? "your assistant" : `the ${i.lastUsed.by}`}.` : i.signedInAs ? "Not used yet." : "";
     const words = bad ? bad : [i.signedInAs ? `${i.signedInAs}.` : i.status, use].filter(Boolean).join(" ");
     return h(
       "div",
@@ -558,8 +571,8 @@ export async function integrationsView() {
   };
   // What to suggest: mail, calendar and files first, since most small businesses use them. A connected one makes room for the next.
   const SUGGEST = ["service:gmail", "service:googlecalendar", "service:outlook", "service:googledrive", "service:onedrive", "service:slack", "wordpress", "telegram"];
-  const suggested = SUGGEST.map((id) => offered.find((i) => i.id === id)).filter(Boolean).slice(0, 4);
-  const tile = (i) => h("div", { class: "conntile" }, h("div", { class: "row" }, markOf(i), h("b", {}, i.name)), h("span", { class: "note small" }, short(i)), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
+  const suggested = SUGGEST.map((id) => offered.find((i) => i.id === id)).filter((i): i is Listed => Boolean(i)).slice(0, 4);
+  const tile = (i: Listed) => h("div", { class: "conntile" }, h("div", { class: "row" }, markOf(i), h("b", {}, i.name)), h("span", { class: "note small" }, short(i)), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
   const wanted = async (name = "") => {
     const box = h("input", { value: name, maxlength: 80, placeholder: "e.g. QuickBooks", "aria-label": "Which service" });
     const got = await libDialog("Ask for a service", h("div", { class: "composeform" }, h("label", {}, "Which service would you like Talqava to connect to?", box), h("p", { class: "note small" }, "It is noted on this computer, in your Activity log. Tell us on the project's GitHub page too, so it can be counted with other people's requests.")), [["Ask for it", () => box.value.trim(), true]]);
@@ -568,10 +581,10 @@ export async function integrationsView() {
   const search = h("input", { type: "search", class: "isearch", placeholder: "Find a service, such as Outlook or Slack", "aria-label": "Find a service", value: ui.integrationSearch ?? "" });
   const found = h("div", { class: "connfound" });
   const everything = h("div", { class: "connall" });
-  const listRow = (i) => h("div", { class: "connrow" }, h("button", { class: "plain connmain", onclick: () => open(i) }, markOf(i), h("span", { class: "connwords" }, h("b", {}, i.name), h("span", { class: "note" }, short(i)))), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
+  const listRow = (i: Listed) => h("div", { class: "connrow" }, h("button", { class: "plain connmain", onclick: () => open(i) }, markOf(i), h("span", { class: "connwords" }, h("b", {}, i.name), h("span", { class: "note" }, short(i)))), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
   const apply = () => {
     const q = (ui.integrationSearch ?? "").trim().toLowerCase();
-    const fits = (i) => q.split(/\s+/).every((w) => `${i.name} ${i.summary} ${i.category}`.toLowerCase().includes(w));
+    const fits = (i: Listed) => q.split(/\s+/).every((w: string) => `${i.name} ${i.summary} ${i.category}`.toLowerCase().includes(w));
     if (!q) {
       fill(found, suggested.length ? h("div", { class: "conngrid" }, suggested.map(tile)) : h("p", { class: "note" }, "Everything Talqava suggests first is connected. The full list is below."));
     } else {
