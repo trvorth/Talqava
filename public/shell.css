@@ -474,18 +474,12 @@ h2.simplelabel.needs, .simplelabel.needs { color: var(--warn); }
 
 /* Apps: a tile for each app, and the bar that says which app you are in. */
 .appgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 8px 0 14px; }
-.apptile { display: flex; align-items: flex-start; gap: 14px; text-align: left; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); min-height: 0; }
-.apptile:hover { border-color: var(--line2); background: var(--surface-hover); }
 .appicon { flex: none; width: 44px; height: 44px; border-radius: 11px; background: #0a0a0a; border: 1px solid #2a2a2a; color: #f2f2f2; display: grid; place-items: center; }
 .appicon .ico { display: inline-flex; color: inherit; }
-.appwords { display: grid; gap: 2px; min-width: 0; }
-.appwords b { font-size: 15px; }
 .appnext { margin-top: 4px; }
 .appback { color: var(--muted); font-size: 13.5px; padding: 0 4px; min-height: 0; }
 .appback:hover { color: var(--text); }
 .appsep { color: var(--muted); padding: 0 2px; }
-button.plain.apptile { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-button.plain.apptile:hover { border-color: var(--line2); }
 .appspage h2.simplelabel { margin-top: 6px; }
 
 /* Contacts, and an app waiting to be added. */
@@ -495,8 +489,6 @@ button.plain.apptile:hover { border-color: var(--line2); }
 .contactname { margin: 0; font: 600 21px/1.3 var(--display, var(--sans)); letter-spacing: -0.015em; }
 .simpletile.initials { font-size: 13px; font-weight: 600; color: var(--soft); }
 .simplewhen { flex: none; padding-right: 4px; }
-.apptile.addable { align-items: center; cursor: default; display: flex; gap: 14px; padding: 16px; border: 1px dashed var(--line2); border-radius: 12px; background: none; }
-.apptile.addable .appwords { flex: 1; }
 .addapp .taskfacts { grid-template-columns: 120px minmax(0, 1fr); align-items: start; }
 .contactspage { display: flex; flex-direction: column; gap: 14px; }
 .contactspage .simplechips { margin: 0; }
@@ -774,3 +766,34 @@ button.small, .center select, .center input[type="number"], .center input[type="
 .inboxhead .lead:empty { display: none; }
 .inboxkind { justify-self: start; width: fit-content; }
 .inbox2.deciding .inboxlist { max-width: none; }
+
+/* Apps: a card for each app, with what happened in it lately. */
+.appcard { display: flex; flex-direction: column; gap: 10px; padding: 16px; margin: 0; }
+.appcardtop { align-items: center; gap: 12px; }
+.appcardtop b { font: 600 17px/24px var(--display, var(--sans)); letter-spacing: -0.01em; }
+.appcard .note { margin: 0; }
+.appnews { display: grid; gap: 3px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; line-height: 19px; color: var(--muted); }
+.appnews .first { color: var(--soft); font-weight: 600; }
+.appcard.soon { border-style: dashed; background: none; }
+.appcard.soon b { color: var(--soft); }
+.appicon.dim { background: var(--raised); border-color: var(--line); color: var(--muted); }
+.appgrid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+/* Files: one button to add, rows with a picture for each sort of file. */
+.fileshead { align-items: flex-start; gap: 16px; }
+.fileshead .lead { margin: 0; }
+.newmenu { position: relative; }
+.newmenu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; height: 36px; width: auto; padding: 0 18px; border-radius: 10px; background: var(--grad-accent, var(--accent)); color: var(--on-accent); font: 600 13.5px/20px var(--sans); opacity: 1; }
+.newmenu > summary::-webkit-details-marker { display: none; }
+.newmenulist { right: 0; left: auto; width: 300px; padding: 6px; }
+.newway { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; min-height: 0; }
+.newway:hover { background: var(--raised); }
+.newway b { font-weight: 600; color: var(--text); }
+.fileicon { flex: none; width: 28px; height: 34px; border-radius: 5px; border: 1.5px solid var(--muted); background: var(--panel); position: relative; }
+.fileicon::after { content: ""; position: absolute; left: 5px; right: 5px; top: 9px; height: 1.5px; background: var(--muted); box-shadow: 0 6px 0 var(--muted), 0 12px 0 var(--muted); opacity: 0.55; }
+.fileicon.pdf { border-color: var(--bad); }
+.fileicon.numbers { border-color: var(--accent-ink, var(--accent)); }
+.fileicon.picture::after { top: 16px; box-shadow: none; height: 8px; border-radius: 2px; }
+.fileslist > input[type="search"] { margin-bottom: 10px; width: 100%; height: 40px; }
+.officehomepage.dropping { outline: 2px dashed var(--accent); outline-offset: 8px; border-radius: 12px; }
+.contactshead .lead { margin: 0; }
+.appspage .lead { margin-bottom: 12px; }

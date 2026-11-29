@@ -11,7 +11,7 @@ Files is where you and your agents write things that are not procedures: letters
 - **Notes.** On the left: **+ Note**, **Search notes**, your **Notebooks**, your **Tags**, and the notes themselves, newest first.
 - **An open document or note.** The same editor as a Workspace page: a title, a small toolbar, and the text. A document is shown as a sheet of paper. Press **Details**, beside who last edited it, to open a panel on the right with who can see it, how agents may change it, its **Folder** or **Notebook**, **Turn it into**, and **Download**.
 
-- **Office home.** One place to start a document, sheet or note, ask an agent to make one, see what is **Waiting for you**, find recent files, **search** every file including the words inside, and **start from a template**.
+- **Files** (the home of this app). One sentence says how many files there are and whether a change from your team is waiting for you. **New**, the green button, opens the four ways to add a file: **Write something**, **Add files from your computer**, **Have your team make it** and **Start from a template**; with no files yet, the ways are laid out on the page instead. You can also drop files anywhere on the page to add them. **Waiting for you** lists files your team suggests changes to, each with **Look at the changes**. Below are a box that **searches** every file including the words inside, the filters **Everything**, **Written here** and **From your computer**, and the list: each row shows the file's name, where it came from and who changed it last. At the bottom are **Folders, and the page for each kind of file**, **Start from a template** and **Ready-made sets of pages**.
 
 ## Key ideas
 
