@@ -115,9 +115,13 @@ Talqava is made for businesses and is not directed at children under 13. We do n
 
 Talqava runs only on your computer by default and refuses requests from other websites. If you run it on a server, protect it with a password and an encrypted connection, as the readme explains. To report a security problem, see our [Security policy](../SECURITY.md).
 
-## Our website
+## Our website, and Google Analytics
 
-The website talqava.com is separate from the app, and may use its own cookies or analytics. This policy covers the Talqava app, and the Talqava account services the app uses on talqava.com. The sign-in page an emailed link opens sets no cookies.
+This policy covers the Talqava app, and the Talqava account services the app uses on talqava.com. Our website, talqava.com, is separate from the app.
+
+**Google Analytics on the website.** Pages of talqava.com that you visit in a web browser use Google Analytics to count visits and see which pages are read. It sets cookies in your browser and sends Google details of your visit: the pages you open, when, roughly where you are (from your internet address), the kind of device and browser, and the site you came from. Google handles this under its own [privacy policy](https://policies.google.com/privacy) and [how Google uses information from sites that use its services](https://policies.google.com/technologies/partner-sites). You can stop it by blocking cookies for talqava.com, with a browser that blocks trackers, or with [Google's opt-out add-on](https://tools.google.com/dlpage/gaoptout).
+
+**What Google Analytics does not see:** anything from the Talqava app. The app never loads Google Analytics and sends nothing to Google (unless you connect a Google service yourself, as the table above says). The account services the app calls on talqava.com do not load it either, and nor does the page a sign-in link opens, which also sets no cookies.
 
 ## Changes
 
