@@ -59,7 +59,7 @@ Your mission is at the top. Below it are goal cards, grouped under "The whole or
 
 **Comments reach the agent at the right moment.** Before a task starts, comments become part of its instructions. While it is working, a comment waits until the agent's current step ends.
 
-**Sub-tasks and hand-offs.** You can split a task into sub-tasks yourself. Agents do the same thing: a lead hands parts of a job to the people who report to it, or asks another department for help. Each hand-off becomes a sub-task in the receiving agent's queue and waits its turn like any other task. When it finishes, its report goes to the agent who handed it on, not to you. The parent task waits until all its sub-tasks are back, then puts the results together. A task and everything handed on from it share one budget, the budget per task set in Settings.
+**Sub-tasks and hand-offs.** You can split a task into sub-tasks yourself. Agents do the same thing: a lead hands parts of a job to the people who report to it, or asks another department for help. Each hand-off becomes a sub-task in the receiving agent's queue and waits its turn like any other task. When it finishes, its report goes to the agent who handed it on, not to you. The parent task waits until all its sub-tasks are back, then puts the results together. A task and everything handed on from it share one budget, the limit for one task set under Security › Rules for agents.
 
 **Goals, projects and tasks.** A goal is something you can measure, with a date, such as "40 wholesale customers by March". A project is a piece of work that serves a goal, and it can have a lead. A task can belong to a project (and so serve its goal), or serve a goal directly. When a task starts, its agent is told which goal and project it serves, with the goal's current progress, and to keep the work aimed at that. Every agent is also told your active goals (the organization's, and its own group's) and asked to put what moves them forward first.
 
@@ -213,7 +213,7 @@ A project is a folder for a body of work, with its own page under **Tasks** › 
 - **"This task is paused. Resume it instead."**: press **Resume** on the task rather than **Try again**.
 - **"The … is paused, so it starts no new work."**: that agent is paused. Resume it from the banner on the Board, or give the task to someone else.
 - **"Its agent is no longer on your team."**: the agent was removed. Reassign the task, then click **Try again**.
-- **"It reached its budget."** or a monthly budget message: raise the budget (per task in Settings, per agent on the agent's page, or per group on the Organization page), then click **Try again**.
+- **"It reached its budget."** or a monthly budget message: raise the budget (per task under Security › Rules for agents, per agent on the agent's page, or per group on the Organization page), then click **Try again**.
 - **"It was stuck, so … took over from …"**: the task moved up to a stronger model you set up, once, instead of stopping (see **When a task gets stuck** in Settings). The receipt shows which model did each step.
 - **"Stopped: it tried the same step … a third time"** or **"Stopped: every step failed 4 times in a row"**: the agent is stuck. Read its **Hand-over note** and the last errors, add a comment with a hint (for example where the file really is), then click **Try again**.
 - **"Stopped at its time limit"**: the task ran for over 30 minutes. Click **Try again** to let it carry on from its hand-over note, or split the task into smaller ones.

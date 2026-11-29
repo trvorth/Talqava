@@ -17,7 +17,8 @@ import { libraryView } from "/speech.js";
 import { marketBotView, marketView } from "/marketplace.js";
 import { skillsView } from "/skills.js";
 import { memoryView } from "/memory.js";
-import { jobsView, usageView } from "/schedules.js";
+import { jobsView } from "/schedules.js";
+import { usageView } from "/usage.js";
 
 import { appOf, appsView, contactsView, hasApp } from "/apps.js";
 import { NAMES, basename, money, plainStep, shortWhen, when } from "/words.js";

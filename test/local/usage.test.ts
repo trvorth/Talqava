@@ -27,3 +27,16 @@ test("answers are added up by day, by model and by who asked, and nothing said i
   const kept = fs.readFileSync(path.join(process.env.TALQAVA_DATA_DIR!, "usage.json"), "utf8");
   assert.deepEqual(Object.keys(JSON.parse(kept)).sort(), ["days", "since"]);
 });
+
+test("a calendar month can be asked for: this month so far, or the whole of the last", () => {
+  const now = new Date(2026, 10, 10, 9); // 10 November
+  const month = U.usageReport("month", now);
+  assert.equal(month.days, 10);
+  assert.deepEqual(month.month, { name: "November", days: 30, reached: 10, over: false });
+  assert.equal(month.byDay[0].day.slice(-2), "01");
+  const last = U.usageReport("lastmonth", now);
+  assert.equal(last.days, 31);
+  assert.deepEqual(last.month, { name: "October", days: 31, reached: 31, over: true });
+  assert.equal(last.byDay.at(-1)!.day.slice(5), "10-31");
+  assert.equal(U.usageReport(7, now).month, null);
+});

@@ -295,48 +295,6 @@ async function briefingOn(b) {
   }
 }
 
-/** Usage: what the AI models cost, day by day, and which model and who it went to. */
-export async function usageView() {
-  const span = [7, 30, 90, 365].includes(ui.usageDays) ? ui.usageDays : 30;
-  const pick = h("select", { id: "usage-days", "aria-label": "Period", onchange: (e) => ((ui.usageDays = Number(e.target.value)), usageView()) }, [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last 12 months"]].map(([v, label]) => h("option", { value: v, selected: v === span }, label)));
-  const body = h("div", { class: "usagebody" });
-  const col = page("Usage", "What your AI models were asked to do and what it cost, day by day, and which model and who it went to.", h("div", { class: "row" }, h("span", { class: "grow" }), pick), body);
-  const u = await attempt(() => api("GET", `usage?days=${span}`), col);
-  if (!u || state.view !== "usage") return;
-  if (!u.since) return fill(body, h("div", { class: "card" }, h("b", {}, "Nothing to show yet."), h("p", { class: "note" }, "Each time a model answers, from now on, it is counted here: which model, who asked, and what it cost.")));
-  const tokens = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
-  const top = Math.max(...u.byDay.map((d) => d.cost), 0.0001);
-  const dayWords = (key) => new Date(`${key}T12:00:00`).toLocaleDateString([], { day: "numeric", month: "short" });
-  const fact = (value, label) => h("div", { class: "usagefact" }, h("b", {}, value), h("span", {}, label));
-  const table = (title, firstHead, rows) =>
-    h(
-      "section",
-      { class: "usagepart" },
-      h("h3", {}, title),
-      rows.length
-        ? h("div", { class: "tablewrap" }, h("table", { class: "autotable" }, h("thead", {}, h("tr", {}, [firstHead, "Answers", "Sent", "Written", "Cost"].map((x) => h("th", {}, x)))), h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, h("b", {}, r.name)), h("td", { class: "autonum" }, String(r.calls)), h("td", { class: "autonum" }, `${tokens(r.input + r.cached)} tokens`), h("td", { class: "autonum" }, `${tokens(r.output)} tokens`), h("td", { class: "autonum" }, money(r.cost)))))))
-        : h("p", { class: "note" }, "Nothing in this period."),
-    );
-  fill(
-    body,
-    h("div", { class: "usagefacts" }, fact(money(u.total.cost), "spent in this period"), fact(String(u.total.calls), u.total.calls === 1 ? "answer from a model" : "answers from models"), fact(tokens(u.total.input + u.total.cached), "tokens sent"), fact(tokens(u.total.output), "tokens written")),
-    h(
-      "section",
-      { class: "usagepart" },
-      h("h3", {}, "Day by day"),
-      h(
-        "div",
-        { class: "usagechart", role: "img", "aria-label": `Cost for each of the last ${u.byDay.length} days. The most in one day was ${money(top)}.` },
-        u.byDay.map((d) => h("div", { class: "usagebar", title: `${dayWords(d.day)}: ${money(d.cost)}, ${d.calls} answer${d.calls === 1 ? "" : "s"}` }, h("i", { style: `height: ${d.cost ? Math.max(3, Math.round((d.cost / top) * 100)) : 0}%` }))),
-      ),
-      h("div", { class: "usageaxis" }, h("span", {}, dayWords(u.byDay[0].day)), h("span", {}, `Most in a day: ${money(top < 0.001 ? 0 : top)}`), h("span", {}, dayWords(u.byDay.at(-1).day))),
-    ),
-    table("By AI model", "Model", u.models),
-    table("By who asked", "Who", u.who),
-    h("p", { class: "note small" }, `Counted since ${dayWords(u.since)}. Costs are estimates from each service's list prices; your bill from the service is what counts.${u.unpriced ? " A model with no known price shows its tokens and $0.00." : ""} Nothing that was said is kept here.`),
-  );
-}
-
 /** Automations: every automation and briefing in one table, with a history of runs and the ready-made ones a press away. */
 export async function jobsView() {
   // Three tabs: the ones you have (on or paused, each with its switch), what they did, and ready-made ones to add.

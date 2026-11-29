@@ -134,20 +134,6 @@
 .labslist .lab { align-items: flex-start; }
 .labslist .lab span { display: grid; gap: 1px; }
 
-/* ---------- Usage ---------- */
-.usagebody { display: grid; gap: 22px; margin-top: 6px; }
-.usagefacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.usagefact { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px; display: grid; gap: 2px; }
-.usagefact b { font: 600 22px/1.2 var(--display, var(--sans)); font-variant-numeric: tabular-nums; }
-.usagefact span { font-size: 12.5px; color: var(--muted); }
-.usagepart { display: grid; gap: 10px; }
-.usagepart h3 { margin: 0; }
-.usagechart { display: flex; align-items: flex-end; gap: 2px; height: 140px; padding: 10px 12px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.usagebar { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; border-bottom: 1px solid var(--line2); }
-.usagebar i { display: block; width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; }
-.usagebar:hover i { filter: brightness(1.2); }
-.usageaxis { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-
 /* Connections > Telegram: the pairing code, large enough to read across a desk. */
 .tgcode { font: 600 30px/1 var(--mono); letter-spacing: 0.28em; padding: 14px 18px; border: 1px dashed var(--line2); border-radius: 12px; justify-self: start; user-select: all; }
 
@@ -222,7 +208,6 @@
 /* Tables and the cost chart: the row under the pointer is marked, figures line up, and the chart has faint lines to read heights against. */
 .autotable td { font-variant-numeric: tabular-nums; }
 .autotable tbody tr:hover td { background: var(--surface-hover); }
-.usagechart { background: repeating-linear-gradient(to top, transparent 0 34px, var(--line) 34px 35px), var(--panel); }
 /* The ways to start a file: three plain cards in a row, each clearly something to press. */
 .mgrid.wide:has(> .officestart) { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 button.card.officestart { border: 1px solid var(--line2); background: var(--panel); padding: 12px 14px; border-radius: 12px; text-align: left; }
@@ -409,13 +394,6 @@ td.autonum .autoby { display: block; }
 .needsline { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line2)); border-radius: 12px; background: color-mix(in srgb, var(--warn) 6%, var(--panel)); color: var(--soft); font-size: 13.5px; }
 .needsline b { color: var(--warn); }
 
-/* Settings: everything beyond the three everyday choices. */
-details.advancedset { border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; }
-details.advancedset > summary { cursor: pointer; padding: 12px 0; font-weight: 600; color: var(--soft); list-style: none; }
-details.advancedset > summary::-webkit-details-marker { display: none; }
-details.advancedset > summary::after { content: " ›"; }
-details.advancedset[open] > summary::after { content: " ⌄"; }
-details.advancedset[open] { padding-bottom: 14px; display: grid; gap: 10px; }
 /* Ready-made automations: the short shelf, then all of them. */
 .briefshelf { margin-bottom: 8px; }
 details.briefall { margin-top: 8px; }
@@ -635,3 +613,42 @@ input.seclimit { width: 74px; }
 .security.integrations > .simplechips { margin: 0; }
 .activityface.you { flex: 0 0 28px; padding: 0; }
 .activitypage > .simplelabel { margin: 10px 0 -14px; }
+
+/* Usage: the amount and how it stands first, then where it went. */
+.usagehead { align-items: center; gap: 10px; }
+.usagehead h1 { margin: 0; }
+.usagehead .simplechips { margin: 0; }
+.usagetop { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.usagebig { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.usagebig b { font: 600 34px/38px var(--display, var(--sans)); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.usagebig span { color: var(--soft); }
+.usagemeter { height: 10px; border-radius: 999px; background: var(--raised); overflow: hidden; }
+.usagemeter i { display: block; height: 100%; border-radius: 999px; background: var(--accent, #00d26a); }
+.usagemeter.warn i { background: var(--warn, #9a6200); }
+.usagemeter.bad i { background: var(--bad, #b42318); }
+.usagefoot { align-items: center; gap: 10px; }
+.usagefoot .note { margin: 0; }
+.usagepeak { text-align: center; }
+.usagetwo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.usagebox { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.usagebars { display: grid; gap: 8px; font-size: 13.5px; }
+.usagebars div { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr) 62px; align-items: center; gap: 10px; }
+.usagebars span { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usagebars i { height: 8px; border-radius: 999px; background: var(--text); opacity: 0.8; }
+.usagebars em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.usagedays { display: flex; align-items: flex-end; gap: 3px; height: 76px; border-bottom: 1px solid var(--line); }
+.usagedays i { flex: 1; background: var(--accent-text, #007a3d); border-radius: 3px 3px 0 0; opacity: 0.85; min-width: 2px; }
+.usagepage > .simplelabel { margin: 4px 0 -12px; }
+
+/* Settings: one line per setting, and questions answered by picking a sentence. */
+.pickgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.pickcard { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.pickone { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 400; }
+.pickone.on { border-color: var(--accent-text, #007a3d); background: var(--surface-hover); }
+.pickone input { width: auto; min-height: 0; margin: 4px 0 0; flex: none; }
+.pickone > span { display: flex; flex-direction: column; }
+.pickone b { font-weight: 600; }
+input.setname { width: 180px; }
+.setaccent { flex: none; }
+.setcheck { margin: -8px 0 0; }
+.settings > .simplelabel, .page > .simplelabel { margin: 10px 0 -6px; }

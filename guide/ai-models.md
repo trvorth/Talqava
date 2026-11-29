@@ -109,6 +109,6 @@ Without prices, only the step budget can stop a task. Set the context size to wh
 ## Related guides
 
 - [Connections](integrations.md)
-- [Settings](settings.md) (testing a model, cost saving, approvals and budgets)
+- [Settings](settings.md) (testing a model and cost saving)
 - [Activity log](audit-log.md)
 - [Getting started](getting-started.md)

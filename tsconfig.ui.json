@@ -89,6 +89,12 @@
       ],
       "/security.js": [
         "./public/security.ts"
+      ],
+      "/usage.js": [
+        "./public/usage.ts"
+      ],
+      "/usage-lines.js": [
+        "./public/usage-lines.ts"
       ]
     },
     "noUnusedLocals": true,

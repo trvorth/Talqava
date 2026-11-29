@@ -83,7 +83,7 @@ If the position you chose leaves the chart, the assistant does the job instead, 
 
 **Automations run while Talqava is open.** Talqava checks for due automations every few seconds. In the Mac app, closing the window keeps Talqava running in the background; choosing **Quit** stops it. If Talqava was stopped or your computer was off when an automation was due, it runs once as soon as you open Talqava again, then carries on as normal.
 
-**Approvals still apply.** A run follows your **Approvals** choice in **Settings**:
+**Approvals still apply.** A run follows your choice under **Security › Rules for agents** of whether agents ask first:
 
 - **Ask me before commands, file changes and API writes** (the standard). When a run wants to make a change, such as running a command, changing a file, sending data to another service or clicking in a web page, it stops and waits for you. It shows on **Agents** under **Waiting on you**.
 - **Run everything without asking.** The run goes ahead on its own. Even so, once it has read outside content, such as web pages, every change asks you first.

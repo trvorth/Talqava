@@ -33,11 +33,44 @@ export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
   const bar = h("div", { class: "row wrap simplechips", role: "tablist", "aria-label": "Parts of Security" });
   const show = () => {
     fill(bar, TABS.map(([id, label]) => h("button", { class: `chip ${ui.securityTab === id ? "on" : ""}`, role: "tab", "aria-selected": String(ui.securityTab === id), onclick: () => ((ui.securityTab = id), show()) }, label)));
-    if (ui.securityTab === "agents") return fill(body, guardrailsSection(true), guaranteesCard());
+    if (ui.securityTab === "agents") return fill(body, moneyAndAsking(), guardrailsSection(true), guaranteesCard());
     if (ui.securityTab === "backups") return fill(body, backupSection(true));
     protections();
   };
   const save = (patch: Record<string, unknown>, done: string) => attempt(async () => (await api("PUT", "settings", patch), (state.config = await api("GET", "state")), toast(done), show()), col);
+
+  /**
+   * Spending, asking and privacy: the one place for each. They used to be on Settings as well, so two settings
+   * could disagree; Settings now links here.
+   */
+  function moneyAndAsking() {
+    const c = state.config;
+    const dollars = (value: number | undefined, label: string, key: "monthly" | "task") => {
+      const box = h("input", { type: "number", min: "0", step: key === "task" ? "0.5" : "1", value: value ?? "", placeholder: "No limit", class: "seclimit", "aria-label": label });
+      box.addEventListener("change", () => {
+        const n = box.value === "" ? null : Number(box.value);
+        if (n !== null && !(n >= 0)) return;
+        save(key === "monthly" ? { monthlyBudget: n } : { budget: { ...c.budget, spend: n } }, n === null ? "No limit now." : key === "monthly" ? `Your team stops at $${n} a month.` : `One task may spend up to $${n}.`);
+      });
+      return h("span", { class: "row seclimitrow" }, h("span", { class: "note small" }, "$"), box);
+    };
+    const asks = c.approvalMode !== "auto";
+    const hides = c.privacy === "mask";
+    const flip = (on: boolean, label: string, run: (next: boolean) => void) => h("button", { class: `autotoggle ${on ? "on" : ""}`, role: "switch", "aria-checked": String(on), "aria-label": label, onclick: () => run(!on) });
+    return h(
+      "section",
+      { class: "isec" },
+      h("h2", {}, "Spending, asking and privacy"),
+      h(
+        "div",
+        { class: "simplecard" },
+        h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, "All agents together, in a month"), h("span", { class: "note" }, "At the limit, nothing new starts until you raise it or the month turns. Usage shows how you stand.")), dollars(c.monthlyBudget, "Monthly limit for all agents, in dollars", "monthly")),
+        h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, "One task, with everything handed on from it"), h("span", { class: "note" }, "The task stops before going over, and you can tell it to continue.")), dollars(c.budget?.spend, "Most one task may spend, in dollars", "task")),
+        h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, "Agents ask before they run a command, change a file or send anything"), h("span", { class: "note" }, asks ? "On. Each such step waits for your yes." : "Off: everything runs without asking. Only sensible on a machine with nothing you would mind losing.")), flip(asks, "Agents ask first", (next) => (next || confirm("Let agents run everything without asking?\n\nCommands, file changes and sending all happen straight away.")) && save({ approvalMode: next ? "ask" : "auto" }, next ? "Agents ask first." : "Agents no longer ask."))),
+        h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, "Hide personal details from AI services"), h("span", { class: "note" }, "Email addresses, phone numbers and card numbers are swapped for stand-ins before your text is sent, and put back in the answer.")), flip(hides, "Hide personal details", (next) => save({ privacy: next ? "mask" : "off" }, next ? "Personal details are hidden from AI services." : "Personal details are sent as they are."))),
+      ),
+    );
+  }
 
   async function protections() {
     fill(body, h("p", { class: "note" }, "Looking at your settings…"));

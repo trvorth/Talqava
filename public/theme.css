@@ -270,16 +270,6 @@ dialog::backdrop { background: var(--scrim); -webkit-backdrop-filter: blur(6px);
 .startpanel.hero { padding: 28px 30px; }
 .startpanel.hero > .herovideo, .startpanel.hero > .heroposter { opacity: 0.55; }
 
-/* ---------- the theme choice in Settings ---------- */
-.themepick { display: grid; grid-template-columns: repeat(3, minmax(0, 150px)); gap: 10px; }
-.themepick button { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px; min-height: 0; height: auto; text-align: left; font-weight: 500; }
-.themepick button.on { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
-.themeswatch { height: 62px; border-radius: var(--r-s); border: 1px solid var(--line); position: relative; overflow: hidden; }
-.themeswatch.dark { background: radial-gradient(80% 90% at 20% 0%, rgba(0, 210, 106, 0.35), transparent 60%), #0a0a0a; }
-.themeswatch.light { background: radial-gradient(80% 90% at 20% 0%, rgba(0, 210, 106, 0.28), transparent 60%), #f3f5f3; }
-.themeswatch.system { background: linear-gradient(90deg, #0a0a0a 0 50%, #f3f5f3 50% 100%); }
-.themeswatch::after { content: ""; position: absolute; left: 10px; right: 30%; bottom: 10px; height: 8px; border-radius: 4px; background: var(--grad-accent); }
-
 /* ---------- less motion when the system asks for it ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
