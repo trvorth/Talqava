@@ -1889,10 +1889,26 @@ button.todaytile.on { background: color-mix(in srgb, var(--warn) 12%, var(--pane
 .micbutton.working { opacity: 0.55; cursor: progress; }
 @keyframes micpulse { 50% { box-shadow: 0 0 0 6px rgba(214, 69, 61, 0.18); } }
 @media (prefers-reduced-motion: reduce) { .micbutton.recording { animation: none; } }
-/* The Terms of Use, agreed to before the first use. */
-.login.termsgate { max-width: 460px; margin-top: 12vh; }
-.login.termsgate ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
-.login.termsgate h2 { margin: 0; }
+/* The Terms of Use, agreed to before the first use: the whole window, the documents in full, I agree always in view. */
+#app > .login, #app > .termspage { grid-column: 1 / -1; }
+.termspage { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--bg); }
+.termsinner { width: 100%; max-width: 820px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; }
+.termsscroll { overflow-y: auto; padding: 48px 0 32px; }
+.termsscroll .brand { margin-bottom: 28px; }
+.termspage h1 { margin: 0 0 10px; font-size: 28px; line-height: 1.2; }
+.termslead { margin: 0 0 14px; font-size: 15.5px; color: var(--muted); }
+.termspoints { margin: 0 0 32px; padding: 18px 20px 18px 40px; display: grid; gap: 8px; font-size: 15px; line-height: 1.55; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-l, 12px); }
+.termspage h2 { margin: 0 0 10px; font-size: 17px; }
+.termstabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 0; }
+.termstab { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; margin-bottom: -1px; color: var(--muted); font-weight: 600; cursor: pointer; }
+.termstab[aria-selected="true"] { color: inherit; border-bottom-color: var(--brand, #00d26a); }
+.termsdoc { padding: 18px 2px 8px; font-size: 15px; line-height: 1.65; overflow: visible; }
+.termsdoc h2 { margin-top: 26px; }
+.termsfoot { border-top: 1px solid var(--line); background: var(--panel); padding: 14px 0; }
+.termsfoot .row { display: flex; align-items: center; gap: 20px; }
+.termsfoot p { margin: 0; }
+.termsfoot .termsagree { min-width: 160px; padding: 10px 22px; font-size: 15px; }
+@media (max-width: 640px) { .termsinner { padding: 0 16px; } .termsfoot .row { flex-direction: column; align-items: stretch; } }
 
 /* The optional Talqava account (Settings › General) */
 .accountcode { display: block; margin: 6px 0; font: 600 24px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.12em; color: var(--accent-ink, currentColor); }

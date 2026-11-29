@@ -9,7 +9,7 @@ import { questsRoutes } from "./routes/quests.ts";
 import { conversationsRoutes } from "./routes/conversations.ts";
 import { orgsRoutes } from "./routes/orgs.ts";
 import { marketplaceRoutes } from "./routes/marketplace.ts";
-import { agreeToTerms, termsStatus } from "./terms.ts";
+import { agreeToTerms, keepSendingTermsRecord, termsStatus } from "./terms.ts";
 import { integrationsRoutes } from "./routes/integrations.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
 import { contactsRoutes } from "./routes/contacts.ts";
@@ -1322,8 +1322,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     }
   }
 
-  if ((parts[0] === "marketplace") && (await marketplaceRoutes(asked))) return;
-  if ((parts[0] === "account") && (await accountRoutes(asked))) return;
+  if ((parts[0] === "marketplace" && (await marketplaceRoutes(asked))) || (parts[0] === "account" && (await accountRoutes(asked)))) return;
 
   if (parts[0] === "crew" && req.method === "GET") {
     const project = projectOrNull(url.searchParams.get("project"));
@@ -1635,6 +1634,7 @@ export function start() {
   // Connections to other services are checked a few minutes after starting and then every six hours.
   setTimeout(() => void checkConnections().catch(() => {}), 180_000).unref();
   setInterval(() => void checkConnections().catch(() => {}), 6 * 3600 * 1000).unref();
+  keepSendingTermsRecord(); // a record of agreeing to the terms not sent yet (offline, the site down) is tried again
   // Watched accounts are looked at every five minutes for anything new.
   setInterval(() => void pollWatches(startFromEvent).catch(() => {}), 5 * 60 * 1000).unref();
   // Quests that were under way when the app last closed carry on.

@@ -7,7 +7,7 @@ What changed in Talqava, newest first. The format follows [Keep a Changelog](htt
 ### Added
 
 - **Agents from the public catalogue.** Add someone has a new section, **From the catalogue**: agents other owners have shared at [github.com/Talqava/catalogue](https://github.com/Talqava/catalogue), each tested there before it is listed. Nothing is fetched until you press **Show the catalogue**. Before an agent is added you see its instructions in full, and Talqava Office checks its file again on your computer: it must be the file the catalogue tested, ask before changing anything, have a spending limit, and use no commands, stored keys, browser or connections.
-- **Agreeing to the terms.** The first time Talqava opens, it asks you to agree to the Terms of Use, with the main points in four lines and links to read the terms, the Privacy Policy and the Acceptable Use Policy in full. You are asked again only when the terms change. The answer is kept on your computer and recorded in the activity log.
+- **Agreeing to the terms.** The first time Talqava opens, it asks you to agree to the Terms of Use on a page that uses the whole window: the main points at the top, then the terms, the Privacy Policy and the Acceptable Use Policy in full, with I agree always in view. You are asked again only when the terms change. The answer is saved in your settings (Settings, About and legal shows when you agreed) and recorded in the activity log. A short record with nothing about you in it (a random number for this copy, the date of the terms, when, and the version) is sent to talqava.com so we can show the terms were agreed to; if you are offline it goes later.
 
 ### Changed
 

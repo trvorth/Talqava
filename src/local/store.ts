@@ -165,6 +165,10 @@ export interface Config {
   githubClientId?: string;
   /** The last few hundred runs of repeating jobs, newest last: which one, when, what it made, and what went wrong if it did. */
   jobRuns?: { job: string; name: string; at: string; taskId?: string; conversationId?: string; problem?: string; skipped?: boolean }[];
+  /** The Terms of Use agreed to on this computer: the date on those terms, when, and by whom. Asked again when the date changes. */
+  termsAgreed?: { effective: string; at: string; by: string; sentAt?: string };
+  /** A random number made once for this copy of Talqava, sent with the record of agreeing to the terms so a copy can be told apart from another. Says nothing about who uses it. */
+  installId?: string;
   sessionSecret: string;
 }
 
