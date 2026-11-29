@@ -80,6 +80,12 @@
       ],
       "/messages.js": [
         "./public/messages.ts"
+      ],
+      "/activity.js": [
+        "./public/activity.ts"
+      ],
+      "/activity-lines.js": [
+        "./public/activity-lines.ts"
       ]
     },
     "noUnusedLocals": true,

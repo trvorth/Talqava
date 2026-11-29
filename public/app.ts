@@ -1,6 +1,7 @@
 // The Talqava window. No framework: small helpers that build DOM nodes.
 // Layout: a top bar (repository, command box, spending, settings) over a body
 // that each view fills: home base, a quest, a bot, chats, and the other pages.
+import { auditView } from "/activity.js";
 import { setRunning, summarize } from "/messages.js";
 import { homeView, openCoreQuest, peopleView, renderHome } from "/workdesk.js";
 import { botView } from "/agent.js";
@@ -1262,101 +1263,6 @@ export function libDialog(title, body, buttons) {
     document.body.append(dialog);
     dialog.showModal();
   });
-}
-
-// ---------- the activity log: every operation, by you and by each agent ----------
-const AUDIT_KINDS = [["", "Everything"], ["task", "Tasks"], ["tool", "Agent actions"], ["approval", "Approvals"], ["spend", "Spending"], ["problem", "Problems"], ["library", "Library"], ["settings", "Settings"], ["integration", "Connections"], ["organization", "Organization"], ["workspace", "Workspace"], ["chat", "Chats"], ["inbox", "Inbox"]];
-const AUDIT_SINCE = [["", "All time"], ["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"]];
-
-async function auditView() {
-  ui.body.className = "body";
-  ui.log = null;
-  ui.audit ??= { kind: "", actor: "", since: "7", q: "" };
-  const f = ui.audit;
-  const col = h("div", { class: "auditpage" });
-  fill(ui.body, h("main", { class: "center" }, col));
-  await loadCrew().catch(() => {});
-  const bots = state.crew?.bots ?? [];
-  const since = f.since ? new Date(Date.now() - Number(f.since) * 24 * 3600 * 1000).toISOString() : "";
-  let data;
-  try {
-    data = await api("GET", `audit?limit=1000&kind=${encodeURIComponent(f.kind)}&actor=${encodeURIComponent(f.actor)}&q=${encodeURIComponent(f.q)}&since=${encodeURIComponent(since)}`);
-  } catch (err) {
-    return fill(col, h("div", { class: "banner error" }, (err as Error).message));
-  }
-  if (state.view !== "audit") return;
-  const again = () => auditView();
-  // Whether the record still matches its seals: nothing changed, removed or added by hand.
-  const sealBox = h("div", { role: "status" });
-  api("GET", "audit/verify")
-    .then((v) =>
-      sealBox.isConnected || state.view === "audit"
-        ? fill(
-            sealBox,
-            v.intact
-              ? h("p", { class: "note small sealok" }, h("span", { class: "chip on" }, "Record intact"), ` ${v.checked.toLocaleString()} sealed entr${v.checked === 1 ? "y" : "ies"} checked just now: none changed, removed or added by hand.${v.unsealed ? ` ${v.unsealed.toLocaleString()} older entries were written before sealing began and are not covered.` : ""}`)
-              : h("div", { class: "banner error" }, h("b", {}, "The audit record does not match its seals. "), `${v.problem?.why ?? ""}${v.problem?.at ? ` Near the entry of ${when(v.problem.at)}.` : ""} Someone or something changed the record outside Talqava. Entries after this point cannot be relied on.`),
-          )
-        : null,
-    )
-    .catch(() => {});
-  const pick = (key, options, label) => h("select", { "aria-label": label, onchange: (e) => ((f[key] = e.target.value), again()) }, options.map(([v, t]) => h("option", { value: v, selected: v === f[key] }, t)));
-  const who = pick("actor", [["", "Everyone"], ["owner", "You"], ["agents", "All agents"], ...bots.map((b) => [b.id, b.title || b.name])], "Who");
-  const find = h("input", { type: "search", placeholder: "Search: a command, a file, a task…", value: f.q, "aria-label": "Search the activity log" });
-  find.addEventListener("keydown", (e) => e.key === "Enter" && ((f.q = find.value.trim()), again()));
-  const spent = data.entries.reduce((n, e) => n + (e.kind === "spend" && e.cost ? e.cost : 0), 0);
-  const problems = data.entries.filter((e) => e.ok === false || e.kind === "problem").length;
-  // "Started the app" is recorded every time Talqava opens. It stays in the record and the export; in the list it
-  // is left out unless asked for, so what was actually done is not buried under it.
-  const starts = data.entries.filter((e) => e.action === "Started the app").length;
-  const plain = !f.q && !f.kind && !ui.auditStarts;
-  const listed = plain ? data.entries.filter((e) => e.action !== "Started the app") : data.entries;
-  const byAgent = data.entries.filter((e) => e.actor !== "owner" && e.actor !== "system").length;
-
-  const csv = async () => {
-    // The export takes up to 5,000 operations matching the filters, more than the page shows.
-    const all = await api("GET", `audit?limit=5000&kind=${encodeURIComponent(f.kind)}&actor=${encodeURIComponent(f.actor)}&q=${encodeURIComponent(f.q)}&since=${encodeURIComponent(since)}`).catch(() => data);
-    const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [["Time", "Who", "Kind", "What", "Detail", "Task", "Cost", "Worked"], ...all.entries.map((e) => [e.at, e.actorName, e.kind, e.action, e.detail ?? "", e.task ?? "", e.cost ?? "", e.ok === false ? "no" : "yes"])];
-    const a = h("a", { href: URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" })), download: `talqava-audit-${new Date().toISOString().slice(0, 10)}.csv` });
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-  const botOf = (id) => bots.find((b) => b.id === id);
-  const row = (e) => {
-    const bot = botOf(e.actor);
-    const open = h("details", { class: `auditrow ${e.ok === false || e.kind === "problem" ? "bad" : ""}` });
-    fill(
-      open,
-      h(
-        "summary",
-        {},
-        h("span", { class: "atime" }, new Date(e.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })),
-        h("span", { class: "awho", style: bot ? botStyle(bot) : "" }, bot ? keycap(bot, 20, "", bot.type) : h("span", { class: "sysavatar small", "aria-hidden": "true" }, e.actor === "owner" ? "Y" : "T"), h("span", {}, e.actorName)),
-        h("span", { class: `akind ${e.kind}` }, (AUDIT_KINDS.find(([k]) => k === e.kind) ?? [e.kind, e.kind])[1]),
-        h("span", { class: "awhat" }, h("b", {}, e.action), e.detail ? h("span", { class: "adetail" }, ` — ${e.detail}`) : null),
-        h("span", { class: "acost" }, e.cost ? money(e.cost) : e.ok === false ? "✕" : ""),
-      ),
-      h(
-        "div",
-        { class: "auditmore" },
-        e.detail ? h("pre", {}, e.detail) : null,
-        h("div", { class: "row wrap" }, h("span", { class: "note small" }, `${new Date(e.at).toLocaleString()}, ${e.ok === false ? "did not work" : "worked"}${e.cost ? `, cost ${money(e.cost)}` : ""}`), e.task && (state.quests ?? []).some((q) => q.id === e.task) ? h("button", { class: "plain small", onclick: () => go("quest", e.task) }, "Open the task") : e.task ? h("button", { class: "plain small", onclick: () => go("chat", e.task) }, "Open the chat") : null),
-      ),
-    );
-    return open;
-  };
-
-  fill(
-    col,
-    sealBox,
-    h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, "Activity log"), h("p", { class: "lead" }, "Every operation, by you and by each agent: what was done, to what, whether it worked, and what it cost. Kept on this computer; keys and passwords are never written down.")), h("button", { onclick: csv, disabled: !data.entries.length }, "Export CSV")),
-    h("div", { class: "auditfilters" }, find, who, pick("kind", AUDIT_KINDS, "Kind"), pick("since", AUDIT_SINCE, "When")),
-    h("div", { class: "auditstats" }, [[String(data.total), `operation${data.total === 1 ? "" : "s"}`], [String(byAgent), "by agents"], [String(problems), "did not work"], [money(spent), "spent"]].map(([n, t]) => h("div", {}, h("b", {}, n), h("span", {}, t)))),
-    starts && !f.q && !f.kind ? h("p", { class: "note small" }, ui.auditStarts ? `Showing ${starts} time${starts === 1 ? "" : "s"} the app was opened. ` : `${starts} line${starts === 1 ? "" : "s"} saying the app was opened ${starts === 1 ? "is" : "are"} left out. `, h("button", { class: "plain link", onclick: () => ((ui.auditStarts = !ui.auditStarts), again()) }, ui.auditStarts ? "Leave them out" : "Show them")) : null,
-    listed.length ? h("div", { class: "auditlist" }, listed.map(row)) : h("div", { class: "card quiet" }, h("b", {}, "Nothing recorded for these filters."), h("span", { class: "note" }, " Everything you and your agents do from now on is recorded here.")),
-    data.total > data.entries.length ? h("p", { class: "note small" }, `Showing the newest ${data.entries.length} of ${data.total}. Narrow the filters to see the rest; Export CSV includes up to 5,000.`) : null,
-  );
 }
 
 // ---------- one quest ----------
