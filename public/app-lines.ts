@@ -87,3 +87,17 @@ export function catalogueLine(list: { listings: unknown[]; kept?: boolean }): st
   const count = `${n} agent${n === 1 ? "" : "s"}, free`;
   return list.kept ? `${count}. GitHub could not be reached, so this is the list from last time.` : `${count}. Each one was tested before it was listed.`;
 }
+
+/** The Terms of Use in four lines, for the screen that asks the owner to agree. The full terms are what counts. */
+export const termsPoints = () => [
+  "Talqava is free and comes as it is, with no warranty and no promise of support.",
+  "You pay your own AI and service costs. The budgets in Talqava are estimates and may not stop the spending.",
+  "You are responsible for what your agents do. Check their work before you rely on it.",
+  "Your data stays on this computer, and we have no copy. Keep your own backups.",
+];
+
+/** The sentence above those lines: a first agreement, or the terms changed since the owner last agreed. */
+export const termsLead = (terms: { effective?: string; changed?: boolean }) =>
+  terms.changed
+    ? `The Terms of Use were updated${terms.effective ? ` on ${terms.effective}` : ""}. Please read them and agree to carry on. In short:`
+    : "Using Talqava Office means agreeing to its terms. In short:";

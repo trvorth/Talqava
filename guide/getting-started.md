@@ -22,6 +22,10 @@ It installs Talqava and opens it in your web browser. Run the same line again la
 
 If you have been given the Talqava Mac app, copy it to your Applications folder. The first time, right-click it and choose **Open**.
 
+### Agree to the terms
+
+The very first screen asks you to agree to the Terms of Use. It gives the main points in four lines, and the links under them open the Terms of Use, the Privacy Policy and the Acceptable Use Policy in full. Press **I agree** to carry on. You are asked once; if the terms change in a later version, you are asked again. Your answer is kept on your computer and sent nowhere. You can read all three again under **Settings**, **About and legal**.
+
 ### The set-up chat
 
 The first time, Talqava opens on a short chat with your assistant. It asks one thing at a time:

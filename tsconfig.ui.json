@@ -24,6 +24,9 @@
       "/words.js": [
         "./public/words.ts"
       ],
+      "/terms.js": [
+        "./public/terms.ts"
+      ],
       "/apps.js": [
         "./public/apps.ts"
       ],

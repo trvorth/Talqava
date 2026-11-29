@@ -9,6 +9,7 @@ import { questsRoutes } from "./routes/quests.ts";
 import { conversationsRoutes } from "./routes/conversations.ts";
 import { orgsRoutes } from "./routes/orgs.ts";
 import { marketplaceRoutes } from "./routes/marketplace.ts";
+import { agreeToTerms, termsStatus } from "./terms.ts";
 import { integrationsRoutes } from "./routes/integrations.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
 import { contactsRoutes } from "./routes/contacts.ts";
@@ -219,6 +220,7 @@ function describeRequest(method: string, parts: string[], body: any, url: URL): 
   if (area === "login" || area === "logout") return area === "logout" ? { kind: "security", action: "Signed out" } : people.enabled() ? null : { kind: "settings", action: "Signed in" };
   if (area === "security-ops") return id === "feed" ? { kind: "security", action: body.url ? "Set where the audit record is also sent" : "Stopped sending the audit record elsewhere" } : null;
   if (area === "me" && id === "confirm") return null;
+  if (area === "terms") return { kind: "settings", action: "Agreed to the Terms of Use", detail: termsStatus().effective };
   if (area === "me") return { kind: "security", action: id === "password" ? "Changed their own password" : action === "confirm" ? "Turned on their second step" : "Started setting up their second step" };
   if (area === "people") return { kind: "security", action: id === "start" ? "Set up people" : id === "settings" ? "Changed the sign-in rules" : id === "sso" ? "Changed single sign-on" : id === "sign-out-all" ? "Signed everyone out" : method === "POST" && !id ? `Added a person: ${String(body.name ?? "").slice(0, 60)} as ${String(body.role ?? "member")}` : method === "DELETE" ? "Removed a person" : action === "password" ? "Set a new password for a person" : action === "clear-second-step" ? "Took off a person's second step" : `Changed a person${body.role ? `: role ${String(body.role)}` : ""}` };
   if (area === "quests" && !id && method === "POST") return null; // the route records it, knowing whether the task started
@@ -1255,7 +1257,8 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     return send(res, 200, { rules: guardrails(), connected, stepKinds: STEP_KINDS.map((id) => ({ id, words: STEP_WORDS[id] })), people: people.enabled() ? people.list().filter((p) => p.role !== "auditor" && (p as { active?: boolean }).active !== false).map((p) => ({ id: p.id, name: p.name })) : [], spentToday: spentToday(), words: describeGuardrails(), refused: readAudit({ kind: "guardrail", limit: 30 }).entries });
   }
   // Whether this copy of Talqava can write out speech decides whether the page shows a microphone at all.
-  if (route === "GET state") return send(res, 200, { ...publicConfig(), speech: speechStatus().state !== "unavailable" });
+  if (route === "GET state") return send(res, 200, { ...publicConfig(), speech: speechStatus().state !== "unavailable", terms: termsStatus() });
+  if (route === "POST terms") return send(res, 200, agreeToTerms(me?.name || "The owner"));
   if (route === "PUT settings") return send(res, 200, await updateSettings(body));
   if (route === "POST model-check") {
     const cfg = getConfig();
