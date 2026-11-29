@@ -5,7 +5,7 @@
 import { activeOrg, api, attempt, fill, go, h, lab, libDialog, loadCrew, remember, renderTop, state, toast, ui } from "/app.js";
 import { aiModelsSection } from "/settings.js";
 import { createTask, openTask } from "/tasks.js";
-import { ago, money, shortWhen } from "/words.js";
+import { ago, initials, money, shortWhen } from "/words.js";
 
 /** One line of the Connections list, as the server gives it. */
 interface Listed {
@@ -386,7 +386,7 @@ async function servicePage(col, again, id) {
   fill(
     col,
     back,
-    h("div", { class: "ihero" }, h("span", { class: "packicon conn big", "aria-hidden": "true" }, svc.name[0].toUpperCase()), h("div", { class: "grow" }, h("div", { class: "row" }, h("h1", {}, svc.name), svc.connections.length ? h("span", { class: `chip ${svc.connections.some((c) => c.problem) ? "bad" : "on"}` }, svc.connections.some((c) => c.problem) ? "Not working" : "Working") : null), h("p", { class: "lead" }, svc.about))),
+    h("div", { class: "ihero" }, h("span", { class: "packicon conn big", "aria-hidden": "true" }, initials(svc.name)), h("div", { class: "grow" }, h("div", { class: "row" }, h("h1", {}, svc.name), svc.connections.length ? h("span", { class: `chip ${svc.connections.some((c) => c.problem) ? "bad" : "on"}` }, svc.connections.some((c) => c.problem) ? "Not working" : "Working") : null), h("p", { class: "lead" }, svc.about))),
     waitingTask,
     svc.connections.map(card),
     // Before connecting: what the team will be able to do, in two short lines, then the one button.
@@ -541,7 +541,7 @@ export async function integrationsView() {
   const offered = all.filter((i) => i.state !== "connected" && i.state !== "coming" && i.id !== "ai-models");
   const coming = all.filter((i) => i.state === "coming");
   const open = (i: Listed) => ((ui.integration = i.id), again());
-  const markOf = (i: Listed, c = "") => (INTEGRATION_MARKS[i.id] ? integrationMark(i.id) : h("span", { class: `packicon conn ${c}`, "aria-hidden": "true" }, i.name[0].toUpperCase()));
+  const markOf = (i: Listed, c = "") => (INTEGRATION_MARKS[i.id] ? integrationMark(i.id) : h("span", { class: `packicon conn ${c}`, "aria-hidden": "true" }, initials(i.name)));
   /** The first sentence of what a service is for. */
   const short = (i: Listed) => String(i.summary).split(/(?<=\.)\s/)[0];
   const problems = state.serviceProblems ?? [];

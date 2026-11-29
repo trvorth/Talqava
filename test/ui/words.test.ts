@@ -65,3 +65,14 @@ test("bringing in a list says how many came in and why any were left out", () =>
   assert.equal(importWords({ added: 3, noName: 1, already: 2 }), "3 added; left out: 1 had no name, 2 were already here.");
   assert.equal(importWords({ added: 1, badEmail: 1 }), "1 added. 1 email address did not look right and was left blank.");
 });
+
+test("a time is said the way a person would, and a name with no picture gets two letters", async () => {
+  const { when, initials } = await import("../../public/words.ts");
+  const now = new Date(2026, 10, 29, 12);
+  assert.equal(when(null), "never");
+  assert.match(when(new Date(2026, 10, 29, 8, 0).toISOString(), now), /^today, 8:00\s?am$/i);
+  assert.match(when(new Date(2026, 10, 30, 8, 0).toISOString(), now), /^tomorrow, 8:00\s?am$/i);
+  assert.match(when(new Date(2026, 11, 7, 17, 30).toISOString(), now), /^Mon,? 7 Dec, 5:30\s?pm$/i);
+  assert.match(when(new Date(2027, 0, 4, 9, 0).toISOString(), now), /2027/);
+  assert.deepEqual(["Gmail", "Google Calendar", "Google Drive", "Outlook (Microsoft 365)", ""].map(initials), ["Gm", "GC", "GD", "Ou", "?"]);
+});

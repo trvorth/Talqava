@@ -83,11 +83,10 @@ export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
     if (state.view !== "security" || ui.securityTab !== "overview") return;
     const mine = o.protections.filter((x) => !FOR_A_TEAM.has(x.id));
     const team = o.protections.filter((x) => FOR_A_TEAM.has(x.id));
-    const limit = h("input", { type: "number", min: "0.5", step: "0.5", value: "5", class: "seclimit", "aria-label": "Most one task may spend, in dollars" });
     /** What puts a protection right, on the same line. */
     const control = (x: Protection): Node | null => {
       if (x.id === "changes") return h("button", { class: "small", onclick: () => save({ guardrails: { changes: "ask" } }, "From now on every change asks you first.") }, "Always ask me first");
-      if (x.id === "caps") return h("span", { class: "row seclimitrow" }, h("span", { class: "note small" }, "$"), limit, h("button", { class: "small", onclick: () => (Number(limit.value) > 0 ? save({ guardrails: { maxTaskSpend: Number(limit.value) } }, `No task may spend more than $${Number(limit.value)}.`) : limit.focus()) }, "Set limit"));
+      if (x.id === "caps") return h("button", { class: "small", onclick: () => ((ui.securityTab = "agents"), show()) }, "Set a limit");
       if (x.id === "stored") return h("button", { class: "small", onclick: () => ((ui.securityTab = "backups"), show()) }, "Set up backups");
       if (x.id === "masking") return h("button", { class: "small", onclick: () => save({ privacy: "mask" }, "Personal details are now hidden from AI services.") }, "Turn on");
       if (x.id === "web") return h("button", { class: "small", onclick: () => ((ui.securityTab = "agents"), show()) }, "Choose websites");

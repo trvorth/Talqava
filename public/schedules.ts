@@ -302,10 +302,10 @@ export async function jobsView() {
   const tab = TABS.some(([id]) => id === ui.autoTab) ? ui.autoTab : "all";
   const tabs = h("div", { class: "autotabs", role: "tablist", "aria-label": "Automations" });
   const body = h("div", { class: "autobody" });
-  const add = h("button", { class: "primary", onclick: () => ((ui.autoTab = "new"), jobsView()) }, "+ New automation");
+  const add = h("button", { class: "primary", onclick: () => ((ui.autoTab = "new"), jobsView()) }, "Add repeating work");
   const col = page(
     "Repeating work",
-    "Work that runs by itself: a morning news digest, a weekly report, a check that your website is up. Each one belongs to a position on your team, or to the assistant.",
+    "Work that runs by itself, such as a morning news digest or a weekly report.",
     h("div", { class: "autobar" }, tabs, add),
     body,
     h("p", { class: "note small" }, "Automations run while Talqava is open. In the Mac app, closing the window keeps Talqava running; choosing Quit stops it. A run missed while it was stopped happens once when you open Talqava again."),
@@ -322,7 +322,7 @@ export async function jobsView() {
   // A new one, written by hand: the form takes the page until it is saved or cancelled.
   if (ui.autoTab === "new") {
     add.hidden = true;
-    return fill(body, h("div", { class: "card form" }, h("h3", {}, "New automation"), scheduleForm(col, null, () => ((ui.autoTab = "all"), jobsView())), h("button", { class: "plain", onclick: () => ((ui.autoTab = "all"), jobsView()) }, "Cancel")), h("p", { class: "note" }, "Or switch on a ready-made one: ", h("button", { class: "plain link", onclick: () => ((ui.autoTab = "ready"), jobsView()) }, `see all ${count.ready}`), "."));
+    return fill(body, h("div", { class: "card form" }, h("h3", {}, "New repeating work"), scheduleForm(col, null, () => ((ui.autoTab = "all"), jobsView())), h("button", { class: "plain", onclick: () => ((ui.autoTab = "all"), jobsView()) }, "Cancel")), h("p", { class: "note" }, "Or switch on a ready-made one: ", h("button", { class: "plain link", onclick: () => ((ui.autoTab = "ready"), jobsView()) }, `see all ${count.ready}`), "."));
   }
   if (tab === "ready") {
     const gallery = h("section", { class: "briefgallery" });

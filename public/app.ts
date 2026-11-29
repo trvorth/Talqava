@@ -782,7 +782,7 @@ function paletteBox() {
 export function paletteHint() {
   const bot = state.crew?.bots.find((b) => b.id === state.selectedBot);
   if (state.view === "home" && bot) return `Assign a task to ${bot.name}, or type @name, or a command`;
-  return "Find a file, a task, a session or a page";
+  return "Find a file, a task, something you asked, or a page";
 }
 
 function paletteItems() {

@@ -62,7 +62,7 @@
 .accthead { display: flex; align-items: center; gap: 10px; padding: 8px 8px 10px; min-width: 0; }
 .accthead .who { min-width: 0; }
 .accthead .who b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.accthead .who span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.accthead .who span { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .acctavatar { width: 30px; height: 30px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line2); display: grid; place-items: center; font: 600 11px/1 var(--sans); color: var(--soft); flex: none; }
 .acctlabel { font: 600 10.5px/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 8px 8px 4px; }
 .acctsep { height: 1px; background: var(--line); margin: 6px 4px; }
@@ -70,7 +70,7 @@
 .acctrow:hover { background: var(--surface-hover); border: 0; }
 .acctrow .ico { display: inline-flex; color: var(--muted); flex: none; }
 .acctlook { display: flex; gap: 4px; padding: 2px 4px 4px; }
-.acctlook button { flex: 1; min-height: 30px; padding: 0 6px; font-size: 12.5px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--soft); }
+.acctlook button { flex: 1; min-height: 30px; padding: 0 6px; font-size: 13px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--soft); }
 .acctlook button.on { background: var(--surface-selected); border-color: var(--line2); color: var(--text); font-weight: 600; }
 
 /* ---------- small windows: the rail stays; there is no slide-out menu ---------- */
@@ -105,10 +105,10 @@
 .autofirst { display: flex; align-items: flex-start; gap: 10px; }
 .autoname { min-width: 0; display: grid; gap: 2px; }
 .autoname b, .autotable td b { color: var(--text); font-weight: 600; }
-.autoby { display: block; font-size: 12px; color: var(--muted); }
+.autoby { display: block; font-size: 13px; color: var(--muted); }
 .autodot { width: 7px; height: 7px; border-radius: 50%; background: var(--line2); flex: none; margin-top: 7px; }
 .autodot.on { background: var(--accent); }
-.autonum { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 12.5px; }
+.autonum { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13px; }
 .autoend { text-align: right; white-space: nowrap; width: 1%; }
 .autobad { color: var(--bad, #ff6b6b); }
 .autotoggle { width: 34px; min-width: 34px; height: 20px; min-height: 20px; padding: 0; border-radius: 10px; border: 0; background: var(--line2); position: relative; vertical-align: middle; }
@@ -159,9 +159,9 @@
 .composetools .askchip { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composetools .modelpick { max-width: 190px; }
 .composetools > button, .composetools > select { flex: none; }
-.composetools select { width: auto; max-width: 220px; border: 0; background: none; color: var(--soft); padding: 4px 6px; font-size: 12.5px; }
+.composetools select { width: auto; max-width: 220px; border: 0; background: none; color: var(--soft); padding: 4px 6px; font-size: 13px; }
 .composetools select:hover { color: var(--text); }
-.composetools .askchip { font-size: 12px; }
+.composetools .askchip { font-size: 13px; }
 
 /* ---------- Files: one list, filtered by kind ---------- */
 .fileskinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -197,8 +197,8 @@
   --raised: #eef1f0;  /* sage 3 */
   --line: #dfe2e0;    /* sage 5 */
   --line2: #cbcfcd;   /* sage 7 */
-  --muted: #6b7370;
-  --soft: #5f6563;    /* sage 11 */
+  --muted: #5d6562;   /* 6:1 on white, 5.5:1 on the page ground */
+  --soft: #535957;    /* sage 11, a step darker for small print */
   --text: #1a211e;    /* sage 12 */
   --bad: #dc3e42;     /* red 10 */
   --bad-ink: #ce2c31; /* red 11 */
@@ -224,7 +224,7 @@ button.card.officestart:hover { background: var(--raised); border-color: var(--a
 .worklog > summary::-webkit-details-marker { display: none; }
 .worklog > summary:hover { color: var(--text); }
 .worklog .worksum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.worklog .workshow::after { content: "Show the steps"; color: var(--accent-ink, var(--accent)); font-size: 12.5px; white-space: nowrap; }
+.worklog .workshow::after { content: "Show the steps"; color: var(--accent-ink, var(--accent)); font-size: 13px; white-space: nowrap; }
 .worklog[open] .workshow::after { content: "Hide"; }
 .worklog[open] > summary { border-bottom: 1px solid var(--line); }
 .worklog > details { margin: 6px 10px; }
@@ -238,7 +238,7 @@ button.card.officestart:hover { background: var(--raised); border-color: var(--a
 
 /* Settings: an explanation folded under its setting. */
 details.why { margin: -2px 0 4px; }
-details.why > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); list-style: none; width: fit-content; }
+details.why > summary { cursor: pointer; font-size: 13px; color: var(--muted); list-style: none; width: fit-content; }
 details.why > summary::-webkit-details-marker { display: none; }
 details.why > summary::after { content: " ›"; }
 details.why[open] > summary::after { content: " ⌄"; }
@@ -249,7 +249,7 @@ details.why > p.note { margin: 6px 0 0; }
 .failbanner::before { align-self: flex-start; }
 
 /* How a run turned out: a small word in its colour, before what happened. */
-.autoout { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line2); margin-right: 8px; color: var(--soft); white-space: nowrap; }
+.autoout { display: inline-block; font-size: 13px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line2); margin-right: 8px; color: var(--soft); white-space: nowrap; }
 .autoout.ok { color: var(--accent-ink, var(--accent)); border-color: color-mix(in srgb, var(--accent) 40%, var(--line2)); }
 .autoout.wait { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--line2)); }
 .autoout.bad { color: var(--bad-ink); border-color: color-mix(in srgb, var(--bad) 45%, var(--line2)); }
@@ -267,7 +267,7 @@ td.autonum .autoby { display: block; }
 .restorewait { display: flex; gap: 12px; align-items: center; }
 
 /* ---------- choosing the AI model in the message box: a short list, the rest by typing ---------- */
-.modelbtn { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 5px 10px; border: 1px solid var(--line2); border-radius: 999px; background: transparent; color: var(--soft); font-size: 12.5px; min-height: 0; }
+.modelbtn { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 5px 10px; border: 1px solid var(--line2); border-radius: 999px; background: transparent; color: var(--soft); font-size: 13px; min-height: 0; }
 .modelbtn:hover { color: var(--text); border-color: var(--accent); }
 .modelbtnname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modelmenu { position: fixed; z-index: 60; width: 360px; max-width: calc(100vw - 24px); max-height: min(520px, calc(100vh - 120px)); display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-l); }
@@ -280,8 +280,8 @@ td.autonum .autoby { display: block; }
 .modelrow.on { background: var(--surface-selected); }
 .modelrowmain { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 7px 8px; border: 0; background: none; text-align: left; color: var(--text); font-size: 13.5px; min-height: 0; }
 .modelrowname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.modelrowby { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.modelrowon { margin-left: auto; color: var(--accent-ink, var(--accent)); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.modelrowby { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.modelrowon { margin-left: auto; color: var(--accent-ink, var(--accent)); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .modelstar { border: 0; background: none; color: var(--muted); padding: 4px 8px; min-height: 0; font-size: 14px; }
 .modelstar.on, .modelstar:hover { color: var(--warn); }
 .modelservice { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-size: 13.5px; text-align: left; min-height: 0; }
@@ -294,7 +294,7 @@ td.autonum .autoby { display: block; }
    ===================================================================== */
 :root { --rail-width: 84px; }
 .rail .railitem { width: 72px; height: auto; min-height: 0; padding: 8px 0 6px; flex-direction: column; gap: 4px; color: var(--soft); }
-.rail .railitem .raillabel { font: 500 11px/14px var(--sans); white-space: nowrap; }
+.rail .railitem .raillabel { font: 500 13px/18px var(--sans); white-space: nowrap; }
 .rail .railitem.on { color: var(--text); }
 /* New is a plain button here: the green is kept for the one thing to do on the page. */
 .rail .railitem .count { top: 2px; right: 14px; }
@@ -304,7 +304,7 @@ td.autonum .autoby { display: block; }
 .simplehead { align-items: flex-start; gap: 16px; }
 .simplehead h1 { margin: 0 0 4px; }
 .simplehead .lead { margin: 0; }
-.simplelabel { margin: 0; font: 600 12px/16px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.simplelabel { margin: 0; font: 600 13px/18px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .simplelabel.needs { color: var(--warn); }
 .simpleask { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
 .simpleask input[type="text"] { height: 48px; font-size: 15px; }
@@ -334,7 +334,7 @@ td.autonum .autoby { display: block; }
 .simplerow .sessmenu > summary { opacity: 1; width: 32px; height: 32px; }
 .rail .railitem .raillabel { text-transform: none; letter-spacing: 0; }
 .rail .railitem { text-transform: none; letter-spacing: 0; }
-.simplepage h2.simplelabel, .simplepage .simplelabel { font: 600 12px/16px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; margin: 0; }
+.simplepage h2.simplelabel, .simplepage .simplelabel { font: 600 13px/18px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; margin: 0; }
 .simplewords b { color: var(--text); }
 
 /* Tasks as a list. */
@@ -372,7 +372,7 @@ td.autonum .autoby { display: block; }
 .personname { display: flex; flex-direction: column; min-width: 0; }
 .personname b { font-size: 16px; line-height: 24px; font-weight: 600; }
 .personhead:hover .personname b { text-decoration: underline; text-underline-offset: 3px; }
-.persondept { font: 600 12px/16px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
+.persondept { font: 600 13px/18px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
 .personnow { margin: 0; }
 .personnow b { color: var(--text); }
 .personnow .simplestate { font-family: var(--sans); }
@@ -434,7 +434,7 @@ details.agentmore > * + * { margin-top: 10px; }
    ===================================================================== */
 .simplepage h2.simplelabel, .simplepage .simplelabel { font: 600 13.5px/20px var(--sans); letter-spacing: 0; text-transform: none; color: var(--soft); }
 .simplepage h2.simplelabel.needs, .simplepage .simplelabel.needs { color: var(--warn); }
-.persondept { font: 500 12.5px/18px var(--sans); letter-spacing: 0; text-transform: none; }
+.persondept { font: 500 13px/18px var(--sans); letter-spacing: 0; text-transform: none; }
 .simplestate, .projfigures { font-family: var(--sans); font-variant-numeric: tabular-nums; }
 
 /* =====================================================================
@@ -446,8 +446,8 @@ details.agentmore > * + * { margin-top: 10px; }
 .frow.fheadrow, .posrow.head, .whychain .whykind, .taskpri, .guidekicker, .briefmark, .inboxkind, .autotable th, .briefstate {
   text-transform: none; letter-spacing: 0; font-family: var(--sans);
 }
-.label, .acctlabel, .modelgroup, .sidelabel, .listlabel, .grouplabel, .guidekicker { font-size: 12.5px; font-weight: 600; }
-.autotable th, .dhead, .frow.fheadrow, .posrow.head, .receipt h3 { font-size: 12.5px; font-weight: 600; }
+.label, .acctlabel, .modelgroup, .sidelabel, .listlabel, .grouplabel, .guidekicker { font-size: 13px; font-weight: 600; }
+.autotable th, .dhead, .frow.fheadrow, .posrow.head, .receipt h3 { font-size: 13px; font-weight: 600; }
 /* Words that were set in the code face only for the look of it. */
 .chip, .pill, .tabs button, .member .type, .member .status, .qcard .now, .qcard .foot, .logitem .meta, .portrait .type, .approval strong,
 .mfoot .mono, .mcard .mono, .core-card .mono, summary .what { font-family: var(--sans); }
@@ -460,7 +460,7 @@ a.acctrow:hover { text-decoration: none; }
 
 /* A task's panel: one line of who and when, one button, and the rest folded under Details. */
 .taskline { margin: -4px 0 2px; font-size: 13.5px; }
-.taskpanelhead .tasknum { color: var(--muted); font-size: 12.5px; }
+.taskpanelhead .tasknum { color: var(--muted); font-size: 13px; }
 .taskmenu .automenulist { z-index: 50; }
 .taskmore { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
 .taskmore > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; font-weight: 600; }
@@ -500,7 +500,7 @@ button.plain.apptile:hover { border-color: var(--line2); }
 .contactshead h1 { margin: 0; }
 .contactsearch { width: 100%; }
 .contactname { margin: 0; font: 600 21px/1.3 var(--display, var(--sans)); letter-spacing: -0.015em; }
-.simpletile.initials { font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.simpletile.initials { font-size: 13px; font-weight: 600; color: var(--soft); }
 .simplewhen { flex: none; padding-right: 4px; }
 .apptile.addable { align-items: center; cursor: default; display: flex; gap: 14px; padding: 16px; border: 1px dashed var(--line2); border-radius: 12px; background: none; }
 .apptile.addable .appwords { flex: 1; }
@@ -578,7 +578,7 @@ button.connmain:hover b { text-decoration: underline; text-underline-offset: 3px
 .activityrow > summary::-webkit-details-marker, .activityone > summary::-webkit-details-marker { display: none; }
 .activityrow > summary:hover { background: var(--surface-hover); }
 .activityrow.bad .activitywords b { color: var(--bad, #b42318); }
-.activitytime { flex: none; width: 66px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.activitytime { flex: none; width: 66px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .activityface { flex: none; display: inline-flex; }
 .activityface.you { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--soft); align-items: center; justify-content: center; font-size: 10px; font-weight: 600; }
 .activitywords { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -589,7 +589,7 @@ button.connmain:hover b { text-decoration: underline; text-underline-offset: 3px
 .activitymany { padding: 0 14px 12px 92px; display: grid; gap: 2px; }
 .activityone > summary { list-style: none; cursor: pointer; display: flex; gap: 12px; padding: 5px 0; font-size: 13.5px; }
 .activityone .activityfull { padding: 4px 0 10px 78px; }
-.activityraw { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font: 12px/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.activityraw { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font: 13px/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .activityseal { margin-top: 4px; }
 @media (max-width: 720px) { .activityfull, .activitymany { padding-left: 14px; } }
 
@@ -674,7 +674,7 @@ input.setname { width: 180px; }
 .taskstate { min-width: 62px; text-align: right; }
 .duelate { color: var(--bad-ink); font-weight: 600; }
 .tasktrack { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-.tasktrack div { border-top: 3px solid var(--line); padding-top: 6px; font: 500 12.5px/18px var(--sans); color: var(--muted); }
+.tasktrack div { border-top: 3px solid var(--line); padding-top: 6px; font: 500 13px/18px var(--sans); color: var(--muted); }
 .tasktrack .was { border-color: var(--accent); color: var(--soft); }
 .tasktrack .now { border-color: var(--text); color: var(--text); font-weight: 600; }
 .taskcost { font-variant-numeric: tabular-nums; }
@@ -702,3 +702,40 @@ button.personadd:hover { border-color: var(--text); }
 @media (max-width: 860px) { .persontwo { grid-template-columns: minmax(0, 1fr); } }
 
 .tasks.narrow .simplelist { max-width: none; }
+
+/* ===== One page frame =====
+   Every page has the same width, the same heading and the same tabs, so nothing jumps when moving between pages.
+   The task board and the organization chart are the two exceptions: they use the whole window. */
+.center > .col.page, .center > .simplepage, .center > .simplepage.wide, .center > .integrations, .center > .inbox2, .center > .tasks.narrow { max-width: 960px; width: 100%; margin-left: auto; margin-right: auto; }
+.center > .inbox2, .center > .simplepage.appspage { padding-top: 0; }
+main.center h1:not(.md h1, .ProseMirror h1, .chathead h1, .subhead h1) { font: 600 24px/30px var(--display, var(--sans)); letter-spacing: -0.02em; margin: 0 0 4px; }
+main.center p.lead { font-size: 14.5px; line-height: 22px; color: var(--soft); max-width: 72ch; margin: 0; }
+main.center p.lead b { color: var(--text); font-weight: 600; }
+
+/* One kind of tab inside a page: a pill. The one that is on is filled, like the tabs at the top of the window. */
+.simplechips > .chip, .simplechip, .autotab, .inboxtab, .fileskinds .mpill, .spacetabs button[role="tab"], .segmented button {
+  height: 34px; min-height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--soft);
+  font: 500 13px/20px var(--sans); box-shadow: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+.simplechips > .chip:hover, .simplechip:hover, .autotab:hover, .inboxtab:hover, .fileskinds .mpill:hover, .spacetabs button[role="tab"]:hover, .segmented button:hover { color: var(--text); border: 1px solid var(--line2); background: none; }
+.simplechips > .chip.on, .simplechip.on, .autotab.on, .inboxtab.on, .fileskinds .mpill.on, .spacetabs button.on, .segmented button.on, .segmented button.on:last-child {
+  background: var(--raised); border-color: var(--line2); color: var(--text); font-weight: 600; box-shadow: none;
+}
+.segmented { border: 0; border-radius: 0; overflow: visible; gap: 6px; margin-top: 0; }
+.segmented button + button { border-left: 1px solid var(--line); }
+.segmented button.on + button, .segmented button + button.on { border-left-color: var(--line2); }
+.autotabs, .inboxtabs, .spacetabs { gap: 6px; }
+.simplechips > .chip.bad { border-style: dashed; color: var(--bad-ink); }
+.simplechips > .chip.warn { color: var(--warn); }
+
+/* Things to press are at least 32px tall. */
+button.small, .center select, .center input[type="number"], .center input[type="date"] { min-height: 32px; }
+.swatch { width: 30px; height: 30px; }
+
+/* The logo's black tile needs an edge on a black window. */
+:root:not([data-theme="light"]) .logo-mark { border-radius: 25%; box-shadow: 0 0 0 1px var(--line2); }
+
+.askduelabel { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+.center > .inbox2 { padding: 0 0 60px; }
+.packicon.conn { font-size: 13px; letter-spacing: -0.02em; }
+.autocount { font-size: 13px; }

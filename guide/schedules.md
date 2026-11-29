@@ -11,7 +11,7 @@ Open **Tasks** on the strip at the left, then the **Repeating** tab.
 - **A switch on each row** turns it on or pauses it.
 - **A monthly limit for one automation.** **Set a monthly limit…** under ⋯ sets the most it may spend in a calendar month. Once its runs have cost that much, its timed runs are left out until the month turns or you raise the limit, and your Inbox says so. The Cost column then shows what it has spent of its limit. Nothing is spent between runs: an automation uses your AI model only when it runs.
 - **The ⋯ button on each row** opens **Run now** (or **Send one now**), **Edit**, **Open the last run** and **Delete** (or **Switch off for good**).
-- **+ New automation** opens a form with **Name**, **When**, **Who does it** and **Instructions**.
+- **Add repeating work** opens a form with **Name**, **When**, **Who does it** and **Instructions**.
 - **What ran** lists every run, newest first: which automation, when, how it turned out (**Done**, **Working**, **Needs you**, **Did not work** or **Left out**, with the reason) and what it cost. The last 300 runs are kept.
 - **One run at a time.** If the run before is still being worked on, or is waiting for your answer, the next one on its timer is left out and the history says so. **Run now** always runs.
 - **A run that did not work, or was left out, is said in your Inbox**, so nothing fails without your knowing.
@@ -96,7 +96,7 @@ Reading and searching never need approval. Your spending and step limits apply t
 
 ### Add an automation
 
-1. Under **New automation**, type a **Name**, for example "Morning news digest".
+1. Press **Add repeating work**. Under **New repeating work**, type a **Name**, for example "Morning news digest".
 2. In **When**, choose how often, then the day and time.
 3. In **Who does it**, keep the assistant, or choose an agent from your organization.
 4. In **Instructions**, write what should be done each time, as you would to a new colleague. The run can't ask you questions first, so include everything it needs: where to look, what to produce, and where to put it.

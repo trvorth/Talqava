@@ -181,7 +181,7 @@ export async function sessionsView() {
     const earlier = shown.filter((x) => !x.pinned && new Date(x.updatedAt).toDateString() !== today).slice(0, 80);
     const archived = all.filter((x) => x.archived);
     const group = (label, xs) => (xs.length ? h("section", { class: "simplegroup" }, h("h2", { class: "simplelabel" }, label), h("div", { class: "simplecard" }, xs.map(row))) : null);
-    const chip = (id, label) => h("button", { class: `simplechip ${f === id ? "on" : ""}`, "aria-pressed": String(f === id), onclick: () => ((ui.sessFilter = id), draw()) }, `${label} ${live.filter(is[id]).length}`);
+    const chip = (id, label) => ((n) => (n || id === "all" || f === id ? h("button", { class: `simplechip ${f === id ? "on" : ""}`, "aria-pressed": String(f === id), onclick: () => ((ui.sessFilter = id), draw()) }, `${label} ${n}`) : null))(live.filter(is[id]).length);
     fill(
       list,
       needsLine(),
@@ -210,7 +210,7 @@ export function chatView() {
   const withBot = chatBotOf();
   ui.title = h("h1", {}, "New session");
   ui.meta = h("span", { class: "meta" });
-  ui.remove = h("button", { class: "plain danger", title: "Delete this chat", onclick: deleteChat, hidden: !state.convId }, "Delete");
+  ui.remove = h("button", { class: "plain", title: "Delete this conversation", onclick: deleteChat, hidden: !state.convId }, "Delete");
   // An open chat shows the space it belongs to, wherever it was opened from.
   const open = state.convs.find((c) => c.id === state.convId);
   if (open && (open.space || "") !== state.space) setSpace(open.space);

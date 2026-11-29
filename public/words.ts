@@ -4,7 +4,23 @@
 // (test/ui/words.test.ts) and can be used by any screen.
 
 /** A full date and time, for the few places that need one. */
-export const when = (iso: string | null | undefined): string => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never");
+export const when = (iso: string | null | undefined, now: Date = new Date()): string => {
+  if (!iso) return "never";
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: true }).replace(/\s/g, " ");
+  const days = Math.round((new Date(d.toDateString()).getTime() - new Date(now.toDateString()).getTime()) / 86_400_000);
+  if (days === 0) return `today, ${time}`;
+  if (days === 1) return `tomorrow, ${time}`;
+  if (days === -1) return `yesterday, ${time}`;
+  return `${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}, ${time}`;
+};
+
+/** Two letters for a name with no picture of its own: "Gm" for Gmail, "GC" for Google Calendar. */
+export const initials = (name: string): string => {
+  const words = name.replace(/\(.*?\)/g, "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  return words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : words[0][0].toUpperCase() + (words[0][1] ?? "").toLowerCase();
+};
 
 /** When something happened, as a person would say it: "just now", "10 minutes ago", "yesterday", "on Tuesday", "12 Nov". */
 export const ago = (iso: string | null | undefined, now: Date = new Date()): string => {
@@ -25,11 +41,11 @@ export const shortWhen = (iso: string | null | undefined): string => {
   if (!iso) return "";
   const d = new Date(iso);
   const today = new Date().toDateString() === d.toDateString();
-  return today ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
+  return today ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 };
 
 /** A day as "12 Nov". */
-export const officeDay = (iso: string): string => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
+export const officeDay = (iso: string): string => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 /** Money as it is said: two places; a third only below one cent, where two would read as nothing. */
 export const money = (n: number): string => `$${n < 0.01 && n > 0 ? n.toFixed(3) : n.toFixed(2)}`;

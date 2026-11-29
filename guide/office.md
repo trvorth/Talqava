@@ -102,7 +102,7 @@ To have an agent draft slides, use **Or ask an agent to draft them** on the Slid
 
 ### Start from a template
 
-1. Open **Office home** and scroll to **Start from a template**: a proposal, a quote, a payment reminder letter, meeting notes, a monthly budget and a cash forecast.
+1. Open **Files** and open **Start from a template**, near the bottom: a proposal, a quote, a payment reminder letter, meeting notes, a monthly budget and a cash forecast.
 2. Press **Use this template**. A new file opens with the parts to fill in marked in [SQUARE BRACKETS].
 3. Delete the file if you do not want it. The same templates are in the **Marketplace** under **Office templates**.
 
