@@ -147,7 +147,7 @@ export function askBox({ owner = "", placeholder = "What do you need done?", onC
   giving.addEventListener("click", give);
   fill(
     box,
-    h("div", { class: "askbox" }, text, h("div", { class: "row wrap askfoot" }, owner ? null : who, due, h("span", { class: "grow" }), h("button", { class: "plain small", onclick: () => newTaskDialog({ owner: owner || who.value, text: text.value.trim(), onCreated }) }, "More choices"), giving)),
+    h("div", { class: "askbox" }, text, h("div", { class: "row wrap askfoot" }, owner ? null : who, h("label", { class: "askduelabel" }, "Wanted by", due), h("span", { class: "grow" }), h("button", { class: "plain small", onclick: () => newTaskDialog({ owner: owner || who.value, text: text.value.trim(), onCreated }) }, "More choices"), giving)),
     facts,
   );
   return box;
@@ -246,13 +246,14 @@ function drawTaskList() {
     col,
     tasksHead(),
     ask,
-    pauseBar(org, ""),
+    (ui.pausedAgents ?? []).length ? pauseBar(org, "") : null,
     h(
       "div",
       { class: "simplelist simpletasks" },
       needs.length ? group("Needs you", needs, needRow, "needs") : null,
       group("Being worked on", going, goingRow),
       done.length ? h("section", { class: "simplegroup" }, h("h2", { class: "simplelabel" }, "Done this week ", h("span", { class: "simplecount" }, String(done.length))), h("div", { class: "simplecard" }, few.map(doneRow), done.length > 3 ? h("button", { class: "plain link small simplemore", onclick: () => ((ui.taskDoneAll = !ui.taskDoneAll), drawTaskList()) }, ui.taskDoneAll ? "Show fewer" : `Show the other ${done.length - 3}`) : null)) : null,
+      (ui.pausedAgents ?? []).length ? null : pauseBar(org, ""),
       h("p", { class: "note small" }, "Prefer columns, or looking for an older task? ", h("button", { class: "plain link", onclick: () => ((ui.tasksMode = "board"), drawTasks()) }, "Show as a board"), ", where you can also search."),
     ),
   );

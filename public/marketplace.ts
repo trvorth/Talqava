@@ -252,7 +252,7 @@ export async function marketView() {
       { class: "card personcard" },
       h("button", { class: "plain personhead", onclick: () => go("marketbot", b.id), title: "Read what this agent does, what it may do and its instructions" }, keycap(b, 44, "", b.type), h("span", { class: "personname" }, h("b", {}, b.listing.title || b.name), h("span", { class: "persondept" }, b.listing.category))),
       h("p", { class: "note small personnow" }, b.listing.summary),
-      h("div", { class: "row personend" }, h("span", { class: "grow note small" }, b.install?.state === "update" ? "A newer version is ready" : mine ? "" : "Free, asks before it changes anything"), button),
+      h("div", { class: "row personend" }, h("span", { class: "grow note small" }, b.install?.state === "update" ? "A newer version is ready" : ""), button),
     );
   };
   const draw = () => {
@@ -274,7 +274,7 @@ export async function marketView() {
   search.addEventListener("input", () => ((ui.marketSearch = search.value), draw()));
   fill(
     col,
-    h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, "Add someone"), h("p", { class: "lead" }, "Pick a job. Each agent says what it does before you add it, and asks before it changes anything.")), h("button", { onclick: () => go("people") }, "Back to your team")),
+    h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, "Add someone"), h("p", { class: "lead" }, "Pick a job. Adding someone is free: you pay only for the work they do, and each one asks before it changes anything.")), h("button", { onclick: () => go("people") }, "Back to your team")),
     market.updates ? h("div", { class: "banner" }, `${market.updates} agent${market.updates === 1 ? "" : "s"} on your team ${market.updates === 1 ? "has" : "have"} a newer version. Open ${market.updates === 1 ? "it" : "one"} to see what changed and update.`) : null,
     market.problems?.length ? h("div", { class: "banner error small" }, market.problems.map((x) => h("div", {}, x))) : null,
     search,

@@ -45,7 +45,7 @@ function skillDialog(existing: any = null) {
 }
 
 export async function skillsView() {
-  const col = page("Knowledge", `Procedures ${state.config.agentName} follows: written down by an agent after working out how to do something, or by you.`, knowledgeParts("skills"));
+  const col = page("What they know", `How ${state.config.agentName} does things: written down by an agent after working it out, or by you.`, knowledgeParts("skills"));
   const skills = await attempt(() => api("GET", "skills"), col);
   if (!skills) return;
   col.append(h("div", { class: "row" }, h("button", { class: "primary", onclick: () => skillDialog() }, "+ New skill")));

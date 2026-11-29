@@ -13,8 +13,8 @@ export async function memoryView() {
   const name = spaceName(at);
   const again = () => memoryView();
   const col = page(
-    "Knowledge",
-    `What ${state.config.agentName} remembers between chats. It adds to this on its own, and tells you in the chat when it does. General memory goes into every chat; a project's memory goes only into that project's chats.`,
+    "What they know",
+    `What ${state.config.agentName} remembers from one conversation to the next. It adds to this by itself and tells you when it does.`,
     knowledgeParts("memory"),
   );
   const entries = await attempt(() => api("GET", "memory"), col);

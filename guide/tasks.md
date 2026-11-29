@@ -110,7 +110,7 @@ A task that is still working must be stopped first, and a finished task cannot b
 A paused task can also be given to someone else, the same way as a stuck one.
 
 **Pause one agent, or all work**
-1. On the Board, choose the agent under **Everyone**, then press **Pause the …**. Or press **Pause all work** to pause every agent on your chart.
+1. On the Board, choose the agent under **Everyone**, then press **Pause the …**. Or press **Pause all work**, under the list or above the board, to pause every agent on your chart.
 2. Whatever a paused agent is doing stops at a clean point, and it starts nothing new: not its queued tasks, hand-offs from other agents, or questions. A banner says who is paused.
 3. Press **Resume the …**, **Resume all** or **Resume all work**. Work that the pause stopped carries on from its hand-over notes, and queues start again.
 
