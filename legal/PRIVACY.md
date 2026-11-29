@@ -36,6 +36,7 @@ Talqava sends information off your computer only to services you choose to use, 
 | Let an agent search or read the web | The search words, or the address of the page | Your AI provider's web search, or the web page's own site |
 | Talk to your assistant from Telegram (optional) | What you write to your bot, and what the assistant answers. Your bot's token is sent to Telegram with each request | Telegram |
 | Have a recording written out, or speak instead of typing | Nothing you say. It is written out by a speech program on your own computer. The first time, Talqava downloads the speech model you choose; that request carries no information about you beyond what any download does (your internet address) | The whisper.cpp project's files on Hugging Face (huggingface.co), for the one download |
+| Press **Show the catalogue** on Add someone, or add an agent from it | A request for the catalogue's list, or for that agent's file. Nothing about you, your team or your work: only what any request to a website carries, such as your internet address | GitHub, where the public catalogue is kept |
 | Connect GitHub or a repository | Requests about the repositories you choose, signed with your GitHub sign-in | GitHub |
 | Send the audit record to a monitoring system (Security) | Every audit entry: who did what, when, and what it cost. Never keys or passwords. | Only the address you give |
 | Press **Read the words in this picture** on a picture in the Library | That picture | Your team's AI service (a Claude model), once, when you press it |

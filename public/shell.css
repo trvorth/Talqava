@@ -846,3 +846,8 @@ button.small, .center select, .center input[type="number"], .center input[type="
 .secbackuptop:empty { display: none; }
 .secbody .pickgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 760px) { .secbody .pickgrid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Add someone: the public catalogue, under the short list */
+.cataloguebox { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.cataloguebox h2 { margin: 0; font-size: 18px; }
+.cataloguebox .card p { margin: 0 0 12px; }

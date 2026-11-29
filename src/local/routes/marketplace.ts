@@ -6,6 +6,7 @@ import { HttpError, refused } from "../refusals.ts";
 import { loadCrew } from "../crew.ts";
 import { addMarketBot, addTeam, installStatus, loadMarketplace, loadTeams, previewMarketBot, previewTeam, undoMarketUpdate, updateMarketBot } from "../marketplace.ts";
 import { orgs } from "../orgs.ts";
+import { addFromCatalogue, addedAs, catalogueList, previewCatalogue } from "../catalogue.ts";
 import { listOfficeTemplates } from "../office-templates.ts";
 import { marketAllowed } from "../guardrails.ts";
 import { changes } from "../twoadmins.ts";
@@ -16,6 +17,29 @@ import { botModel, jobs, notApproved } from "../server.ts";
 import type { Asked } from "./asked.ts";
 
 export async function marketplaceRoutes({ req, res, url, parts, route, body, send, attempt }: Asked): Promise<boolean> {
+  // The public catalogue: agents other people shared, tested there before listing. Fetched from GitHub only when
+  // the owner asks to see it; each agent's file is checked again here before it is shown in full or added.
+  if (parts[1] === "catalogue") {
+    const listing = parts[2] && parts[3] ? `${parts[2]}/${parts[3]}` : "";
+    const plainly = async <T>(fn: () => Promise<T>): Promise<T> => {
+      try {
+        return await fn();
+      } catch (err) {
+        throw refused(err);
+      }
+    };
+    if (req.method === "GET" && !parts[2]) {
+      const list = await plainly(() => catalogueList(url.searchParams.get("again") === "1"));
+      return send(res, 200, { ...list, listings: list.listings.map((l) => ({ ...l, onTeam: addedAs(l.id) })) });
+    }
+    if (req.method === "GET" && listing && parts[4] === "preview") return send(res, 200, await plainly(() => previewCatalogue(listing)));
+    if (req.method === "POST" && listing && parts[4] === "add") {
+      if (!marketAllowed(`catalogue:${listing}`)) return send(res, 403, notApproved(`catalogue:${listing}`));
+      const { bot, already } = await plainly(() => addFromCatalogue(listing));
+      return send(res, 200, { ...bot, already, modelInfo: botModel(bot) });
+    }
+    return false;
+  }
   // Ready-made bots to add to the team. The instructions of each are shown in full before it is added.
   if (req.method === "GET" && !parts[1]) {
     const market = loadMarketplace();

@@ -255,6 +255,7 @@ function describeRequest(method: string, parts: string[], body: any, url: URL): 
   // These routes write their own, clearer entries.
   if (area === "orgs" && (id === "import" || action === "proposals")) return null;
   if (area === "orgs" && action === "pack") return { kind: "organization", action: `Added the ready-made team ${body.team ?? ""}${body.under ? ` under ${body.under}` : body.group ? ` into ${body.group}` : ""}` };
+  if (area === "marketplace" && id === "catalogue") return { kind: "organization", action: `Added the agent ${parts[2] ?? ""}/${parts[3] ?? ""} from the public catalogue` };
   if (area === "marketplace" && parts[2] === "update") return { kind: "organization", action: `Updated the ${id} agent from the marketplace` };
   if (area === "marketplace" && parts[2] === "undo-update") return { kind: "organization", action: `Undid the marketplace update of the ${id} agent` };
   if (area === "orgs" || area === "marketplace") return { kind: "organization", action: area === "marketplace" ? "Added from the marketplace" : `Changed the organization${action ? ` (${action})` : ""}`, detail: words(body) };
