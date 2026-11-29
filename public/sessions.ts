@@ -110,7 +110,7 @@ export async function sessionsView() {
   fill(ui.body, h("main", { class: "center" }, col));
   const again = () => state.view === "sessions" && draw();
   // The box: what is typed here starts a new session, as on the New page.
-  const ask = h("input", { id: "sessions-ask", type: "text", placeholder: "What do you need done? Type @ and a name to give it to someone on your team.", "aria-label": "Start something new", autocomplete: "off" });
+  const ask = h("input", { id: "sessions-ask", type: "text", placeholder: "Ask your assistant. Type @ and a name to hand it to someone on your team.", "aria-label": "Start something new", autocomplete: "off" });
   const send = () => {
     const text = ask.value.trim();
     if (!text) return ask.focus();
@@ -196,7 +196,7 @@ export async function sessionsView() {
   const spaces = state.spaces?.length ? h("select", { class: "simplespace", "aria-label": "Project", title: "Show one project's sessions" }, h("option", { value: "", selected: !state.space }, "General"), state.spaces.map((sp) => h("option", { value: sp.id, selected: sp.id === state.space }, sp.name))) : null;
   spaces?.addEventListener("change", () => (setSpace(spaces.value), draw()));
   const first = state.me?.person ? state.me.person.name.split(" ")[0] : "";
-  fill(col, h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, first ? `What do you need done, ${first}?` : "What do you need done?"), h("p", { class: "lead" }, "Ask in your own words. Everything you have asked for is below, newest first.")), spaces), setupSlot, box, list);
+  fill(col, h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, first ? `What do you need done, ${first}?` : "What do you need done?"), h("p", { class: "lead" }, "Your assistant answers here, and what you asked is below. Work for your team goes under Tasks.")), spaces), setupSlot, box, list);
   fill(setupSlot, setupCard());
   draw();
   await Promise.all([refreshList(), state.crew ? null : loadCrew().catch(() => {}), state.orgs ? null : loadOrgs().catch(() => {}), state.mail ? null : loadMail().catch(() => {})]);

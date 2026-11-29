@@ -87,7 +87,7 @@ export function tasksHead() {
  * With `owner`, the task is for that person and nobody is suggested. Priority, project and the rest are under
  * "More choices", which opens the full form with what was typed.
  */
-export function askBox({ owner = "", placeholder = "What do you need done?", onCreated = null }: { owner?: string; placeholder?: string; onCreated?: ((item: any) => void) | null } = {}) {
+export function askBox({ owner = "", placeholder = "Give your team something to do", onCreated = null }: { owner?: string; placeholder?: string; onCreated?: ((item: any) => void) | null } = {}) {
   const org = activeOrg();
   const crew = new Map<any, any>((state.crew?.bots ?? []).map((b: any) => [b.id, b]));
   const tasks = ui.tasks ?? [];
