@@ -6,13 +6,17 @@
 import type { Bot } from "../core/index.ts";
 import { apiKey, getConfig } from "./store.ts";
 import { splitRef } from "./models.ts";
+import { listServices } from "./connector-kit.ts";
+import "./services/index.ts";
 
 export interface Need {
-  id: "model-key" | "repository" | "choose-repository";
+  id: "model-key" | "repository" | "choose-repository" | "connect-service";
   title: string;
   detail: string;
   /** Where the person fixes it. */
-  fix: "settings" | "integrations-ai-models" | "integrations-git" | "integrations-openrouter" | "choose-repository";
+  fix: "settings" | "integrations-ai-models" | "integrations-git" | "integrations-openrouter" | "choose-repository" | "connect-service";
+  /** For a service to connect: which one. */
+  service?: string;
   /** Whether the task could still be started without it (a model with no key cannot run at all). */
   canSkip: boolean;
 }
@@ -60,5 +64,21 @@ export function needsFor({ bot, text, project }: { bot: Bot; text: string; proje
       });
     }
   }
+  // A task that names a service Talqava can connect to, and has not been connected, would send the agent looking
+  // for something that is not there. The owner is offered the connection first, and may start anyway.
+  for (const s of missingServices(text)) {
+    needs.push({ id: "connect-service", title: `Connect ${s.name}`, detail: `This task mentions ${s.name}, and ${s.name} is not connected, so ${bot.name} could not use it. Connect it and the task starts by itself. Or start anyway, if the task does not need ${s.name} itself.`, fix: "connect-service", service: s.id, canSkip: true });
+  }
   return needs;
 }
+
+/** Services Talqava offers that a task's words name and that are not connected, each once. A name is matched as whole words. */
+export function missingServices(text: string): { id: string; name: string }[] {
+  const said = text.replace(/\[This task is for your whole team[\s\S]*$/, "");
+  return listServices()
+    .filter((s) => !s.connections.length)
+    .map((s) => ({ id: s.id, name: s.name.replace(/\s*\(.*\)$/, "") }))
+    .filter((s) => s.name.length >= 4 && new RegExp(`(?<![\\w-])${s.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`, ORDINARY_WORDS.has(s.name) ? "" : "i").test(said));
+}
+/** Service names that are also ordinary words: these count only when written with their capital ("the outlook for sales" is not the mail service). */
+const ORDINARY_WORDS = new Set(["Outlook", "Teams", "Front", "Close", "Linear", "Notion", "Square", "Buffer", "Ghost", "Medium", "Tally", "Gusto"]);

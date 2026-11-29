@@ -2,8 +2,9 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, attempt, fill, h, lab, libDialog, loadCrew, remember, renderTop, state, toast, ui } from "/app.js";
+import { activeOrg, api, attempt, fill, go, h, lab, libDialog, loadCrew, remember, renderTop, state, toast, ui } from "/app.js";
 import { aiModelsSection } from "/settings.js";
+import { createTask, openTask } from "/tasks.js";
 import { ago, money, shortWhen } from "/words.js";
 
 // The outside tools agents work with, filed by category. Git is the first:
@@ -38,7 +39,7 @@ function aiModelsPage(col, again) {
   const save = connectionSaver(col, again);
   fill(
     col,
-    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations"),
+    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections"),
     h("div", { class: "ihero" }, integrationMark("ai-models"), h("div", { class: "grow" }, h("h1", {}, "AI models"), h("p", { class: "lead" }, "The AI services your agents think with. Pick one, paste its key, and Talqava checks it and finds its models. Connect as many as you like: your team uses one, any agent can use another, and backups take over when a service is down."))),
   );
   aiModelsSection(col);
@@ -88,7 +89,7 @@ function apiKeysPage(col, again) {
   const save = connectionSaver(col, again);
   fill(
     col,
-    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations"),
+    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections"),
     h("div", { class: "ihero" }, integrationMark("api-keys"), h("div", { class: "grow" }, h("h1", {}, "API keys for other services"), h("p", { class: "lead" }, "For a service with no integration of its own, such as a weather, shipping or accounting service. Agents use a key by its name and never see it."))),
   );
   const sName = h("input", { placeholder: "NAME, e.g. WEATHER_KEY" });
@@ -110,7 +111,7 @@ async function telegramPage(col, again) {
   const act = (fn, done?) => attempt(async () => (await fn(), done && toast(done), again()), col);
   const token = h("input", { id: "telegram-token", type: "password", autocomplete: "off", placeholder: "123456789:AA…", "aria-label": "Bot token" });
   const head = [
-    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations"),
+    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections"),
     h("div", { class: "ihero" }, h("span", { class: "packicon conn", "aria-hidden": "true" }, "T"), h("div", { class: "grow" }, h("h1", {}, "Telegram"), h("p", { class: "lead" }, "Talk to your assistant from your phone, in a private Telegram chat."))),
     h(
       "section",
@@ -168,10 +169,11 @@ async function telegramPage(col, again) {
 
 /** Connections › any service built on the connector kit: what agents can do, connect an account, set the rule. One page for all. */
 async function servicePage(col, again, id) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections");
   let d, svc;
+  let lately: any[] = [];
   try {
-    d = await api("GET", "integrations/services");
+    [d, lately] = await Promise.all([api("GET", "integrations/services"), api("GET", `integrations/services/${id}/recent`).then((r) => r.recent, () => [])]);
     svc = d.services.find((x) => x.id === id);
     if (!svc) throw new Error("There is no such service.");
   } catch (err) {
@@ -190,6 +192,26 @@ async function servicePage(col, again, id) {
     h("b", {}, "What agents can do"),
     KINDS.filter(([k]) => svc.actions.some((a) => a.kind === k)).map(([k, words]) => h("div", {}, h("div", { class: "label" }, words), h("ul", {}, svc.actions.filter((a) => a.kind === k).map((a) => h("li", {}, a.summary))))),
     h("p", { class: "note small" }, "Only agents with the “connected services” power can use it. You choose below whether they only read, ask before each change, or change things without asking."),
+  );
+  // A task that was waiting for this service starts by itself now that it is connected.
+  const carryOn = () => {
+    const waiting = ui.afterConnect;
+    if (waiting?.service !== id) return;
+    ui.afterConnect = null;
+    attempt(async () => {
+      const reply = await createTask(waiting.payload);
+      if (reply?.item) (toast("Your task has started."), openTask(reply.item.id));
+    });
+  };
+  const waitingTask = ui.afterConnect?.service === id ? h("div", { class: "banner" }, `“${String(ui.afterConnect.payload.title || ui.afterConnect.payload.description || "Your task").slice(0, 80)}” is waiting. It starts by itself once ${svc.name} is connected.`) : null;
+  const can = (kind) => svc.actions.filter((x) => x.kind === kind).map((x) => x.summary.replace(/ \(always asks you first\)$/, "").replace(/\.$/, ""));
+  const promise = h(
+    "div",
+    { class: "card form connpromise" },
+    h("b", {}, `Connect ${svc.name}?`),
+    can("read").length ? h("p", {}, h("b", {}, "Your team will be able to look: "), `${can("read").slice(0, 3).join("; ").toLowerCase()}.`) : null,
+    can("write").length || can("destructive").length ? h("p", {}, h("b", {}, "With your yes each time: "), `${[...can("write"), ...can("destructive")].slice(0, 3).join("; ").toLowerCase()}.`) : null,
+    h("p", { class: "note small" }, svc.browser ? `You sign in on ${svc.name}'s own page. Talqava never sees your password.` : `${svc.name} connects with a key you make there; it stays on this computer.`),
   );
   const org = activeOrg();
   const patch = (c, change, done = "Saved.") => act(() => api("PATCH", `integrations/services/connections/${c.id}`, change), done);
@@ -255,23 +277,52 @@ async function servicePage(col, again, id) {
       ),
     );
   };
+  /** What the team may do with an account, as three sentences. Sending and deleting ask whatever is chosen. */
+  const RULE_WORDS = {
+    read: ["Only look", "Find and read. Nothing is written, changed or sent."],
+    ask: ["Ask me before it changes anything", "Reading is free. Every change waits for your yes in the Inbox."],
+    auto: ["Change without asking", "Changes happen straight away in your real account. Sending to someone and deleting still ask, always."],
+  };
+  const crewNames = new Map<any, any>((state.crew?.bots ?? []).map((bot) => [bot.id, bot.name]));
   const card = (c) => {
-    const rule = h(
-      "select",
-      { "aria-label": "What agents may do", onchange: (e) => (e.target.value !== "auto" || confirm(`Let agents change things in ${svc.name} (${c.label}) without asking?\n\nChanges happen straight away in your real account. Choose this only when you trust the work and check it regularly.`) ? act(() => api("PATCH", `integrations/services/connections/${c.id}`, { rule: e.target.value }), "Saved.") : again()) },
-      d.rules.map((r) => h("option", { value: r.id, selected: r.id === c.rule }, r.words)),
+    const setRule = (id) => (id !== "auto" || confirm(`Let your team change things in ${svc.name} (${c.label}) without asking?\n\nChanges happen straight away in your real account. Choose this only when you trust the work and check it regularly.`)) && act(() => api("PATCH", `integrations/services/connections/${c.id}`, { rule: id }), "Saved.");
+    const choices = d.rules.map((r) =>
+      h(
+        "label",
+        { class: `rulechoice ${r.id === c.rule ? "on" : ""}` },
+        h("input", { type: "radio", name: `rule-${c.id}`, checked: r.id === c.rule, onchange: () => setRule(r.id) }),
+        h("span", {}, h("b", {}, RULE_WORDS[r.id]?.[0] ?? r.words), h("span", { class: "note small" }, RULE_WORDS[r.id]?.[1] ?? "")),
+      ),
     );
+    const users = Object.entries((c.users ?? {}) as Record<string, string>).sort((x, y) => y[1].localeCompare(x[1]));
+    const since = new Date(c.addedAt).toLocaleDateString([], { day: "numeric", month: "long" });
     return h(
       "div",
-      { class: "card form" },
-      h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, c.label), h("div", { class: "note small" }, `Connected ${new Date(c.addedAt).toLocaleDateString()}`)), h("span", { class: `chip ${c.problem ? "bad" : "on"}` }, c.problem ? "Needs attention" : "Connected")),
-      c.problem ? h("div", { class: "banner error" }, `${c.problem} ${svc.browser ? `Sign in to ${svc.name} again below` : "Make a new key and connect again below"}; the account keeps its settings.`) : null,
-      h("label", {}, "What agents may do with this account", rule),
-      whoMay(c),
-      actionSwitches(c),
-      eventsBox(c),
-      h("p", { class: "note small" }, c.checkedAt ? `Last checked ${new Date(c.checkedAt).toLocaleString()}. Talqava checks every few hours that the key still works. ` : "", h("button", { type: "button", class: "plain link", onclick: () => act(() => api("POST", "integrations/services/check"), "Checked.") }, "Check now")),
-      h("div", { class: "row" }, h("button", { class: "plain danger", onclick: () => confirm(`Disconnect ${svc.name} (${c.label})? Agents can no longer use it, and its key is forgotten. Nothing in ${svc.name} is changed.`) && act(() => api("DELETE", `integrations/services/connections/${c.id}`), "Disconnected.") }, "Disconnect")),
+      { class: "card form conncard" },
+      h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, c.label), h("div", { class: "note small" }, `Signed in since ${since}.`)), h("span", { class: `chip ${c.problem ? "bad" : "on"}` }, c.problem ? "Not working" : "Working")),
+      c.problem ? h("div", { class: "banner error" }, h("span", { class: "grow" }, `${c.problem} The account keeps its settings.`), h("button", { class: "primary small", onclick: () => document.querySelector(".connect-again")?.scrollIntoView({ behavior: "smooth", block: "center" }) }, svc.browser ? "Sign in again" : "Connect again")) : null,
+      h("div", { class: "conntwo" },
+        h("div", { class: "connside" }, h("b", {}, "What may your team do with it?"), choices),
+        h(
+          "div",
+          { class: "connside" },
+          h("b", {}, "Used by"),
+          users.length ? h("div", { class: "connmini" }, users.map(([who, at]) => h("div", {}, h("span", {}, who ? (crewNames.get(who) ?? "An agent no longer on your team") : "Your assistant"), h("em", {}, ago(at))))) : h("p", { class: "note small" }, "Nobody yet. It shows here the first time an agent uses it."),
+          h("b", {}, "Lately"),
+          lately.length ? h("div", { class: "connmini" }, lately.map((e) => h("div", {}, h("span", {}, e.what), h("em", {}, ago(e.at))))) : h("p", { class: "note small" }, "Nothing yet."),
+          h("button", { class: "plain link small", onclick: () => go("audit") }, "See everything in the Activity log"),
+        ),
+      ),
+      h(
+        "details",
+        { class: "connmore", open: Boolean((c.agents ?? []).length || (c.off ?? []).length || svc.watches.some((w) => w.connection === c.id)) },
+        h("summary", {}, "More: who may use it, single actions, start work when something arrives"),
+        whoMay(c),
+        actionSwitches(c),
+        eventsBox(c),
+        h("p", { class: "note small" }, c.checkedAt ? `Last checked ${ago(c.checkedAt)}. Talqava checks every few hours that the sign-in still works. ` : "", h("button", { type: "button", class: "plain link", onclick: () => act(() => api("POST", "integrations/services/check"), "Checked.") }, "Check now")),
+      ),
+      h("div", { class: "row" }, h("button", { class: "plain danger", onclick: () => confirm(`Disconnect ${svc.name} (${c.label})? Your team can no longer use it, and its sign-in is forgotten. Nothing in ${svc.name} is changed.`) && act(() => api("DELETE", `integrations/services/connections/${c.id}`), "Disconnected.") }, "Disconnect")),
     );
   };
   const inputs = svc.fields.map((f) => ({ f, node: h("input", { type: f.secret ? "password" : "text", autocomplete: "off", placeholder: f.placeholder ?? f.label, "aria-label": f.label }) }));
@@ -315,20 +366,23 @@ async function servicePage(col, again, id) {
   };
   // While a sign-in is under way, look every two seconds for the new connection, for up to five minutes.
   if (ui.signIn?.id === id) {
-    if (svc.connections.length > ui.signIn.had) (toast(`${svc.name} is connected.`), (ui.signIn = null));
+    if (svc.connections.length > ui.signIn.had) (toast(`${svc.name} is connected. Your team may look freely; anything it wants to change waits for your yes.`), (ui.signIn = null), carryOn());
     else if (Date.now() - ui.signIn.since > 300_000) ui.signIn = null;
     else setTimeout(() => state.view === "integrations" && ui.integration === `service:${id}` && ui.signIn?.id === id && again(), 2000);
   }
   fill(
     col,
     back,
-    h("div", { class: "ihero" }, h("span", { class: "packicon conn big", "aria-hidden": "true" }, svc.name[0].toUpperCase()), h("div", { class: "grow" }, h("div", { class: "row" }, h("h1", {}, svc.name), h("span", { class: `chip ${svc.connections.length ? "on" : ""}` }, svc.connections.length ? "Connected" : "Not connected")), h("p", { class: "lead" }, svc.about))),
-    allows,
+    h("div", { class: "ihero" }, h("span", { class: "packicon conn big", "aria-hidden": "true" }, svc.name[0].toUpperCase()), h("div", { class: "grow" }, h("div", { class: "row" }, h("h1", {}, svc.name), svc.connections.length ? h("span", { class: `chip ${svc.connections.some((c) => c.problem) ? "bad" : "on"}` }, svc.connections.some((c) => c.problem) ? "Not working" : "Working") : null), h("p", { class: "lead" }, svc.about))),
+    waitingTask,
     svc.connections.map(card),
-    svc.browser ? browserForm() : null,
+    // Before connecting: what the team will be able to do, in two short lines, then the one button.
+    svc.connections.length ? null : promise,
+    h("div", { class: "connect-again" }, svc.browser ? (svc.connections.length ? h("details", { class: "card form" }, h("summary", {}, svc.connections.some((c) => c.problem) ? `Sign in to ${svc.name} again` : "Connect another account"), browserForm()) : browserForm()) : null),
+    h("details", { class: "connmore" }, h("summary", {}, `Everything your team can do in ${svc.name}`), allows),
     !svc.fields.length ? null : ((form) => (svc.browser ? h("details", { class: "card form" }, h("summary", {}, "Use a key instead"), form) : form))(h(
       "form",
-      { class: svc.browser ? "form" : "card form", onsubmit: (e) => (e.preventDefault(), act(() => api("POST", `integrations/services/${svc.id}/connect`, { values: values() }), (c) => `${svc.name} is connected (${c.label}). Agents ask before each change until you choose otherwise.`)) },
+      { class: svc.browser ? "form" : "card form", onsubmit: (e) => (e.preventDefault(), act(() => api("POST", `integrations/services/${svc.id}/connect`, { values: values() }), (c) => (setTimeout(carryOn, 0), `${svc.name} is connected (${c.label}). Your team may look freely; anything it wants to change waits for your yes.`))) },
       svc.browser ? null : h("b", {}, svc.connections.length ? "Connect another account" : `Connect ${svc.name}`),
       h("ol", {}, svc.steps.map((step) => h("li", {}, step))),
       inputs.map((x) => h("label", {}, x.f.label, x.node, x.f.help ? h("span", { class: "note small" }, x.f.help) : null)),
@@ -340,7 +394,7 @@ async function servicePage(col, again, id) {
 
 /** Connections › WordPress: connect a site, choose what agents may do there, and set up a blog post that writes itself. */
 async function wordpressPage(col, again) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections");
   let d;
   try {
     d = await api("GET", "integrations/wordpress");
@@ -568,7 +622,7 @@ const perMillion = (n) => (n === 0 ? "free" : n < 0.1 ? `$${n.toFixed(3)}` : `$$
 
 /** The OpenRouter integration: one account for hundreds of models, chosen from a list that shows the cost. */
 function openrouterIntegrationPage(or, act, col, again) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), (ui.orWaiting = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), (ui.orWaiting = null), again()) }, "← Connections");
   const head = h(
     "div",
     { class: "ihero" },
@@ -736,7 +790,7 @@ function waitForSignIn() {
 
 /** The MCP integration: Talqava inside Claude and other AI apps, and other services' tools for the agents. */
 function mcpIntegrationPage(mcp, act, col, again) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections");
   const copy = (text, btn) => navigator.clipboard?.writeText(text).then(() => ((btn.textContent = "Copied"), setTimeout(() => (btn.textContent = "Copy"), 1500))).catch(() => {});
   const copyBox = (label, text) => {
     const btn = h("button", { type: "button" }, "Copy");
@@ -782,7 +836,7 @@ function mcpIntegrationPage(mcp, act, col, again) {
 
 /** The Git integration: what it does, whether it is ready, the repositories, and GitHub. */
 function gitIntegrationPage(git, act, col, again) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections");
   const step = (done, title, body) => h("div", { class: `istep ${done ? "done" : ""}` }, h("span", { class: "istepmark", "aria-hidden": "true" }, done ? "✓" : ""), h("div", { class: "grow" }, h("b", {}, title), body));
   const head = h("div", { class: "ihero" }, integrationMark("git"), h("div", { class: "grow" }, h("div", { class: "row" }, h("h1", {}, "Git and GitHub"), h("span", { class: `chip ${STATE_WORDS[git.state][1]}` }, STATE_WORDS[git.state][0])), h("p", { class: "lead" }, git.summary)));
   // Looking through folders on this computer happens only when asked.
