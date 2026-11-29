@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import type { Tool } from "../core/index.ts";
 import { defineTool } from "../core/index.ts";
 import { getConfig, saveConfig } from "./store.ts";
-import { audit } from "./audit.ts";
+import { audit, readAudit } from "./audit.ts";
 import { noteSent } from "./sent.ts";
 import type { DirectoryCategory } from "./directory.ts";
 import { findSecrets, leaving } from "./sensitivity.ts";
@@ -52,6 +52,8 @@ export interface Connection {
   agents?: string[];
   /** Actions the owner switched off for this account, by name. */
   off?: string[];
+  /** Who used this account and when they last did: agent id (or "" for the assistant) to the time. The newest twelve. */
+  users?: Record<string, string>;
 }
 
 /** Something that can happen in a service and start a task: a new order, a new email, a new form answer. */
@@ -349,6 +351,31 @@ export async function checkConnections(): Promise<PublicConnection[]> {
   return saved().map(view);
 }
 
+/**
+ * Notes that an agent used a connection, so the owner can see which connections are in use and by whom. Written at
+ * most once a minute per agent: an agent reading forty emails is one use, not forty saves of the settings.
+ */
+function noteUse(connectionId: string, agent: string | undefined, now = Date.now()): void {
+  const all = saved();
+  const c = all.find((x) => x.id === connectionId);
+  if (!c) return;
+  const who = agent ?? "";
+  const last = Date.parse(c.users?.[who] ?? "");
+  if (now - last < 60_000) return;
+  const users = Object.entries({ ...c.users, [who]: new Date(now).toISOString() }).sort((a, b) => b[1].localeCompare(a[1])).slice(0, 12);
+  c.users = Object.fromEntries(users);
+  store(all);
+}
+
+/** What was lately done with a service, newest first, from the activity log: connecting, changes to its rules, and what agents changed or sent. */
+export function recentUse(serviceId: string, limit = 5): { at: string; who: string; what: string }[] {
+  const def = serviceOf(serviceId);
+  return readAudit({ kind: "integration", q: def.name, limit: 200 })
+    .entries.filter((e) => e.action.includes(def.name))
+    .slice(0, limit)
+    .map((e) => ({ at: e.at, who: e.actorName, what: e.action }));
+}
+
 /** Records that a connection stopped working, or works again. Read fresh each time, so nothing saved meanwhile is lost. */
 function mark(connectionId: string, problem: string | undefined): void {
   const all = saved();
@@ -429,6 +456,7 @@ export function serviceTools(agent?: string): Tool[] {
               throw err;
             }
             if (connection.problem) mark(connection.id, undefined);
+            noteUse(connection.id, agent);
             if (action.kind !== "read") {
               audit({ actor: "system", actorName: def.name, kind: "integration", action: `An agent used ${def.name}: ${action.summary.toLowerCase()}`, detail: `${connection.label} · ${out.slice(0, 160)}` });
               noteSent({ kind: "service", to: `${def.name} (${connection.label})`, what: action.summary });

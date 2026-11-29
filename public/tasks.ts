@@ -415,6 +415,13 @@ export async function createTask(payload) {
   if (!reply.needs) return reply;
   const choice = await needsDialog(reply.needs, reply.repositories ?? []);
   if (!choice) return null;
+  // A service to connect first: the task is kept, and starts by itself once the service is connected.
+  if (choice.connect) {
+    ui.afterConnect = { service: choice.connect, payload: { ...payload, anyway: true } };
+    ui.integration = `service:${choice.connect}`;
+    go("integrations");
+    return null;
+  }
   if (choice.project) return createTask({ ...payload, project: choice.project });
   if (choice.anyway) return createTask({ ...payload, anyway: true });
   return null;

@@ -145,6 +145,8 @@ export interface Config {
   assistantSeesGroups?: boolean;
   /** Parts of Talqava that are set aside and shown only when the owner switches them on (Settings › Labs). */
   labs?: string[];
+  /** Services the owner asked for that Talqava does not offer yet, so the most wanted can be built first. */
+  wantedServices?: { name: string; at: string }[];
   /** Apps the owner added to Talqava Office (Files comes with it and is not listed). */
   apps?: string[];
   /** The last model check of each model, by ref. */

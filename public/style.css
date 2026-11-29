@@ -719,17 +719,10 @@ button.primary { letter-spacing: 0.005em; }
 .integrations h1 { margin: 0 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
 .integrations h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .integrations .lead { margin: 0; }
-.igrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
-.icard { display: flex; flex-direction: column; gap: 12px; align-items: stretch; text-align: left; padding: 18px; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-l); }
-.icard.coming { opacity: 0.72; border-style: dashed; }
-.icard[hidden], .icat[hidden] { display: none; }
+.icat[hidden] { display: none; }
 .isearch { width: 100%; max-width: 520px; min-height: 42px; padding: 0 14px; border-radius: var(--r-m, 10px); border: 1px solid var(--line2); background: var(--panel); color: inherit; font: inherit; }
 .pills.small .mpill { min-height: 28px; padding: 0 12px; font-size: 13px; }
-.icard:hover { background: var(--raised); border-color: color-mix(in srgb, var(--accent) 50%, var(--line2)); }
-.ihead { display: flex; gap: 14px; align-items: center; }
-.ihead b { font-size: 16px; font-weight: 600; }
 .imark { display: inline-flex; flex: none; }
-.ilink { color: var(--accent-ink); font-size: 13px; font-weight: 500; }
 .ihero { display: flex; gap: 18px; align-items: flex-start; }
 .ihero .imark svg { width: 56px; height: 56px; }
 .ihero h1 { margin: 0; }

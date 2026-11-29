@@ -2,11 +2,23 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, attempt, fill, h, lab, loadCrew, remember, renderTop, state, toast, ui } from "/app.js";
-
-
+import { activeOrg, api, attempt, fill, go, h, lab, libDialog, loadCrew, remember, renderTop, state, toast, ui } from "/app.js";
 import { aiModelsSection } from "/settings.js";
-import { money, shortWhen } from "/words.js";
+import { createTask, openTask } from "/tasks.js";
+import { ago, money, shortWhen } from "/words.js";
+
+/** One line of the Connections list, as the server gives it. */
+interface Listed {
+  id: string;
+  name: string;
+  summary: string;
+  category: string;
+  state: "connected" | "needs-setup" | "unavailable" | "coming";
+  status: string;
+  signedInAs?: string;
+  problem?: string;
+  lastUsed?: { at: string; by: string };
+}
 
 // The outside tools agents work with, filed by category. Git is the first:
 // repositories agents may work on, each task in a branch and copy of its own.
@@ -40,7 +52,7 @@ function aiModelsPage(col, again) {
   const save = connectionSaver(col, again);
   fill(
     col,
-    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations"),
+    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections"),
     h("div", { class: "ihero" }, integrationMark("ai-models"), h("div", { class: "grow" }, h("h1", {}, "AI models"), h("p", { class: "lead" }, "The AI services your agents think with. Pick one, paste its key, and Talqava checks it and finds its models. Connect as many as you like: your team uses one, any agent can use another, and backups take over when a service is down."))),
   );
   aiModelsSection(col);
@@ -90,7 +102,7 @@ function apiKeysPage(col, again) {
   const save = connectionSaver(col, again);
   fill(
     col,
-    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations"),
+    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections"),
     h("div", { class: "ihero" }, integrationMark("api-keys"), h("div", { class: "grow" }, h("h1", {}, "API keys for other services"), h("p", { class: "lead" }, "For a service with no integration of its own, such as a weather, shipping or accounting service. Agents use a key by its name and never see it."))),
   );
   const sName = h("input", { placeholder: "NAME, e.g. WEATHER_KEY" });
@@ -112,7 +124,7 @@ async function telegramPage(col, again) {
   const act = (fn, done?) => attempt(async () => (await fn(), done && toast(done), again()), col);
   const token = h("input", { id: "telegram-token", type: "password", autocomplete: "off", placeholder: "123456789:AA…", "aria-label": "Bot token" });
   const head = [
-    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations"),
+    h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections"),
     h("div", { class: "ihero" }, h("span", { class: "packicon conn", "aria-hidden": "true" }, "T"), h("div", { class: "grow" }, h("h1", {}, "Telegram"), h("p", { class: "lead" }, "Talk to your assistant from your phone, in a private Telegram chat."))),
     h(
       "section",
@@ -170,10 +182,11 @@ async function telegramPage(col, again) {
 
 /** Connections › any service built on the connector kit: what agents can do, connect an account, set the rule. One page for all. */
 async function servicePage(col, again, id) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections");
   let d, svc;
+  let lately: any[] = [];
   try {
-    d = await api("GET", "integrations/services");
+    [d, lately] = await Promise.all([api("GET", "integrations/services"), api("GET", `integrations/services/${id}/recent`).then((r) => r.recent, () => [])]);
     svc = d.services.find((x) => x.id === id);
     if (!svc) throw new Error("There is no such service.");
   } catch (err) {
@@ -192,6 +205,26 @@ async function servicePage(col, again, id) {
     h("b", {}, "What agents can do"),
     KINDS.filter(([k]) => svc.actions.some((a) => a.kind === k)).map(([k, words]) => h("div", {}, h("div", { class: "label" }, words), h("ul", {}, svc.actions.filter((a) => a.kind === k).map((a) => h("li", {}, a.summary))))),
     h("p", { class: "note small" }, "Only agents with the “connected services” power can use it. You choose below whether they only read, ask before each change, or change things without asking."),
+  );
+  // A task that was waiting for this service starts by itself now that it is connected.
+  const carryOn = () => {
+    const waiting = ui.afterConnect;
+    if (waiting?.service !== id) return;
+    ui.afterConnect = null;
+    attempt(async () => {
+      const reply = await createTask(waiting.payload);
+      if (reply?.item) (toast("Your task has started."), openTask(reply.item.id));
+    });
+  };
+  const waitingTask = ui.afterConnect?.service === id ? h("div", { class: "banner" }, `“${String(ui.afterConnect.payload.title || ui.afterConnect.payload.description || "Your task").slice(0, 80)}” is waiting. It starts by itself once ${svc.name} is connected.`) : null;
+  const can = (kind: string): string[] => svc.actions.filter((x: { kind: string }) => x.kind === kind).map((x: { summary: string }) => x.summary.replace(/ \(always asks you first\)$/, "").replace(/\.$/, ""));
+  const promise = h(
+    "div",
+    { class: "card form connpromise" },
+    h("b", {}, `Connect ${svc.name}?`),
+    can("read").length ? h("p", {}, h("b", {}, "Your team will be able to look: "), `${can("read").slice(0, 3).join("; ").toLowerCase()}.`) : null,
+    can("write").length || can("destructive").length ? h("p", {}, h("b", {}, "With your yes each time: "), `${[...can("write"), ...can("destructive")].slice(0, 3).join("; ").toLowerCase()}.`) : null,
+    h("p", { class: "note small" }, svc.browser ? `You sign in on ${svc.name}'s own page. Talqava never sees your password.` : `${svc.name} connects with a key you make there; it stays on this computer.`),
   );
   const org = activeOrg();
   const patch = (c, change, done = "Saved.") => act(() => api("PATCH", `integrations/services/connections/${c.id}`, change), done);
@@ -257,23 +290,52 @@ async function servicePage(col, again, id) {
       ),
     );
   };
+  /** What the team may do with an account, as three sentences. Sending and deleting ask whatever is chosen. */
+  const RULE_WORDS = {
+    read: ["Only look", "Find and read. Nothing is written, changed or sent."],
+    ask: ["Ask me before it changes anything", "Reading is free. Every change waits for your yes in the Inbox."],
+    auto: ["Change without asking", "Changes happen straight away in your real account. Sending to someone and deleting still ask, always."],
+  };
+  const crewNames = new Map<any, any>((state.crew?.bots ?? []).map((bot) => [bot.id, bot.name]));
   const card = (c) => {
-    const rule = h(
-      "select",
-      { "aria-label": "What agents may do", onchange: (e) => (e.target.value !== "auto" || confirm(`Let agents change things in ${svc.name} (${c.label}) without asking?\n\nChanges happen straight away in your real account. Choose this only when you trust the work and check it regularly.`) ? act(() => api("PATCH", `integrations/services/connections/${c.id}`, { rule: e.target.value }), "Saved.") : again()) },
-      d.rules.map((r) => h("option", { value: r.id, selected: r.id === c.rule }, r.words)),
+    const setRule = (id: string) => (id !== "auto" || confirm(`Let your team change things in ${svc.name} (${c.label}) without asking?\n\nChanges happen straight away in your real account. Choose this only when you trust the work and check it regularly.`)) && act(() => api("PATCH", `integrations/services/connections/${c.id}`, { rule: id }), "Saved.");
+    const choices = d.rules.map((r) =>
+      h(
+        "label",
+        { class: `rulechoice ${r.id === c.rule ? "on" : ""}` },
+        h("input", { type: "radio", name: `rule-${c.id}`, checked: r.id === c.rule, onchange: () => setRule(r.id) }),
+        h("span", {}, h("b", {}, RULE_WORDS[r.id]?.[0] ?? r.words), h("span", { class: "note small" }, RULE_WORDS[r.id]?.[1] ?? "")),
+      ),
     );
+    const users = Object.entries((c.users ?? {}) as Record<string, string>).sort((x, y) => y[1].localeCompare(x[1]));
+    const since = new Date(c.addedAt).toLocaleDateString([], { day: "numeric", month: "long" });
     return h(
       "div",
-      { class: "card form" },
-      h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, c.label), h("div", { class: "note small" }, `Connected ${new Date(c.addedAt).toLocaleDateString()}`)), h("span", { class: `chip ${c.problem ? "bad" : "on"}` }, c.problem ? "Needs attention" : "Connected")),
-      c.problem ? h("div", { class: "banner error" }, `${c.problem} ${svc.browser ? `Sign in to ${svc.name} again below` : "Make a new key and connect again below"}; the account keeps its settings.`) : null,
-      h("label", {}, "What agents may do with this account", rule),
-      whoMay(c),
-      actionSwitches(c),
-      eventsBox(c),
-      h("p", { class: "note small" }, c.checkedAt ? `Last checked ${new Date(c.checkedAt).toLocaleString()}. Talqava checks every few hours that the key still works. ` : "", h("button", { type: "button", class: "plain link", onclick: () => act(() => api("POST", "integrations/services/check"), "Checked.") }, "Check now")),
-      h("div", { class: "row" }, h("button", { class: "plain danger", onclick: () => confirm(`Disconnect ${svc.name} (${c.label})? Agents can no longer use it, and its key is forgotten. Nothing in ${svc.name} is changed.`) && act(() => api("DELETE", `integrations/services/connections/${c.id}`), "Disconnected.") }, "Disconnect")),
+      { class: "card form conncard" },
+      h("div", { class: "row" }, h("div", { class: "grow" }, h("b", {}, c.label), h("div", { class: "note small" }, `Signed in since ${since}.`)), h("span", { class: `chip ${c.problem ? "bad" : "on"}` }, c.problem ? "Not working" : "Working")),
+      c.problem ? h("div", { class: "banner error" }, h("span", { class: "grow" }, `${c.problem} The account keeps its settings.`), h("button", { class: "primary small", onclick: () => document.querySelector(".connect-again")?.scrollIntoView({ behavior: "smooth", block: "center" }) }, svc.browser ? "Sign in again" : "Connect again")) : null,
+      h("div", { class: "conntwo" },
+        h("div", { class: "connside" }, h("b", {}, "What may your team do with it?"), choices),
+        h(
+          "div",
+          { class: "connside" },
+          h("b", {}, "Used by"),
+          users.length ? h("div", { class: "connmini" }, users.map(([who, at]) => h("div", {}, h("span", {}, who ? (crewNames.get(who) ?? "An agent no longer on your team") : "Your assistant"), h("em", {}, ago(at))))) : h("p", { class: "note small" }, "Nobody yet. It shows here the first time an agent uses it."),
+          h("b", {}, "Lately"),
+          lately.length ? h("div", { class: "connmini" }, lately.map((e) => h("div", {}, h("span", {}, e.what), h("em", {}, ago(e.at))))) : h("p", { class: "note small" }, "Nothing yet."),
+          h("button", { class: "plain link small", onclick: () => go("audit") }, "See everything in the Activity log"),
+        ),
+      ),
+      h(
+        "details",
+        { class: "connmore", open: Boolean((c.agents ?? []).length || (c.off ?? []).length || svc.watches.some((w) => w.connection === c.id)) },
+        h("summary", {}, "More: who may use it, single actions, start work when something arrives"),
+        whoMay(c),
+        actionSwitches(c),
+        eventsBox(c),
+        h("p", { class: "note small" }, c.checkedAt ? `Last checked ${ago(c.checkedAt)}. Talqava checks every few hours that the sign-in still works. ` : "", h("button", { type: "button", class: "plain link", onclick: () => act(() => api("POST", "integrations/services/check"), "Checked.") }, "Check now")),
+      ),
+      h("div", { class: "row" }, h("button", { class: "plain danger", onclick: () => confirm(`Disconnect ${svc.name} (${c.label})? Your team can no longer use it, and its sign-in is forgotten. Nothing in ${svc.name} is changed.`) && act(() => api("DELETE", `integrations/services/connections/${c.id}`), "Disconnected.") }, "Disconnect")),
     );
   };
   const inputs = svc.fields.map((f) => ({ f, node: h("input", { type: f.secret ? "password" : "text", autocomplete: "off", placeholder: f.placeholder ?? f.label, "aria-label": f.label }) }));
@@ -317,20 +379,23 @@ async function servicePage(col, again, id) {
   };
   // While a sign-in is under way, look every two seconds for the new connection, for up to five minutes.
   if (ui.signIn?.id === id) {
-    if (svc.connections.length > ui.signIn.had) (toast(`${svc.name} is connected.`), (ui.signIn = null));
+    if (svc.connections.length > ui.signIn.had) (toast(`${svc.name} is connected. Your team may look freely; anything it wants to change waits for your yes.`), (ui.signIn = null), carryOn());
     else if (Date.now() - ui.signIn.since > 300_000) ui.signIn = null;
     else setTimeout(() => state.view === "integrations" && ui.integration === `service:${id}` && ui.signIn?.id === id && again(), 2000);
   }
   fill(
     col,
     back,
-    h("div", { class: "ihero" }, h("span", { class: "packicon conn big", "aria-hidden": "true" }, svc.name[0].toUpperCase()), h("div", { class: "grow" }, h("div", { class: "row" }, h("h1", {}, svc.name), h("span", { class: `chip ${svc.connections.length ? "on" : ""}` }, svc.connections.length ? "Connected" : "Not connected")), h("p", { class: "lead" }, svc.about))),
-    allows,
+    h("div", { class: "ihero" }, h("span", { class: "packicon conn big", "aria-hidden": "true" }, svc.name[0].toUpperCase()), h("div", { class: "grow" }, h("div", { class: "row" }, h("h1", {}, svc.name), svc.connections.length ? h("span", { class: `chip ${svc.connections.some((c) => c.problem) ? "bad" : "on"}` }, svc.connections.some((c) => c.problem) ? "Not working" : "Working") : null), h("p", { class: "lead" }, svc.about))),
+    waitingTask,
     svc.connections.map(card),
-    svc.browser ? browserForm() : null,
+    // Before connecting: what the team will be able to do, in two short lines, then the one button.
+    svc.connections.length ? null : promise,
+    h("div", { class: "connect-again" }, svc.browser ? (svc.connections.length ? h("details", { class: "card form" }, h("summary", {}, svc.connections.some((c) => c.problem) ? `Sign in to ${svc.name} again` : "Connect another account"), browserForm()) : browserForm()) : null),
+    h("details", { class: "connmore" }, h("summary", {}, `Everything your team can do in ${svc.name}`), allows),
     !svc.fields.length ? null : ((form) => (svc.browser ? h("details", { class: "card form" }, h("summary", {}, "Use a key instead"), form) : form))(h(
       "form",
-      { class: svc.browser ? "form" : "card form", onsubmit: (e) => (e.preventDefault(), act(() => api("POST", `integrations/services/${svc.id}/connect`, { values: values() }), (c) => `${svc.name} is connected (${c.label}). Agents ask before each change until you choose otherwise.`)) },
+      { class: svc.browser ? "form" : "card form", onsubmit: (e) => (e.preventDefault(), act(() => api("POST", `integrations/services/${svc.id}/connect`, { values: values() }), (c) => (setTimeout(carryOn, 0), `${svc.name} is connected (${c.label}). Your team may look freely; anything it wants to change waits for your yes.`))) },
       svc.browser ? null : h("b", {}, svc.connections.length ? "Connect another account" : `Connect ${svc.name}`),
       h("ol", {}, svc.steps.map((step) => h("li", {}, step))),
       inputs.map((x) => h("label", {}, x.f.label, x.node, x.f.help ? h("span", { class: "note small" }, x.f.help) : null)),
@@ -342,7 +407,7 @@ async function servicePage(col, again, id) {
 
 /** Connections › WordPress: connect a site, choose what agents may do there, and set up a blog post that writes itself. */
 async function wordpressPage(col, again) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections");
   let d;
   try {
     d = await api("GET", "integrations/wordpress");
@@ -443,10 +508,12 @@ export async function integrationsView() {
   fill(ui.body, h("main", { class: "center" }, col));
   const again = () => integrationsView();
   let list, git;
+  let spent = 0;
   try {
     [list, git] = await Promise.all([api("GET", "integrations"), ["git", "mcp", "openrouter"].includes(ui.integration) ? api("GET", `integrations/${ui.integration}`) : null]);
     // What has stopped working, for the line at the top of the list.
     state.serviceProblems = await api("GET", "gateway/problems").catch(() => state.serviceProblems ?? []);
+    spent = ui.integration ? 0 : await api("GET", "usage?days=30").then((u) => u.total?.cost ?? 0, () => 0);
   } catch (err) {
     return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
@@ -465,80 +532,98 @@ export async function integrationsView() {
     return fill(col, ...openrouterIntegrationPage(git, act, col, again));
   }
 
-  // One directory: every service, connected, available or coming, filed under plain categories, with a search box.
+  // A short status page: the AI model, what is connected and whether it works, and what to add next. The whole list
+  // is one link away, and a service Talqava does not offer can be asked for.
   // Git repositories are set aside unless switched on under Labs, or already in use.
-  const all = list.integrations.filter((i) => i.id !== "git" || lab("git") || i.state === "connected");
-  const count = (state) => all.filter((i) => (state === "available" ? i.state === "needs-setup" || i.state === "unavailable" : i.state === state)).length;
-  // In view to begin with: the AI model, and the eight services most owners connect. What is already connected is
-  // always shown. The rest, and the settings for connecting by hand, are under More services.
-  const CORE = new Set(["ai-models", "service:gmail", "service:googlecalendar", "service:outlook", "service:googledrive", "service:onedrive", "service:slack", "wordpress", "telegram"]);
-  const inView = (i) => CORE.has(i.id) || i.state === "connected";
-  const SHOW = [
-    ["all", `All (${all.length - count("coming")})`],
-    ["connected", `Connected (${count("connected")})`],
-  ];
-  const open = async (i) => {
-    if (i.state === "coming") return;
-    (ui.integration = i.id), again();
+  const all: Listed[] = list.integrations.filter((i: Listed) => i.id !== "git" || lab("git") || i.state === "connected");
+  const ai = all.find((i) => i.id === "ai-models")!;
+  const connected = all.filter((i) => i.state === "connected" && i.id !== "ai-models");
+  const offered = all.filter((i) => i.state !== "connected" && i.state !== "coming" && i.id !== "ai-models");
+  const coming = all.filter((i) => i.state === "coming");
+  const open = (i: Listed) => ((ui.integration = i.id), again());
+  const markOf = (i: Listed, c = "") => (INTEGRATION_MARKS[i.id] ? integrationMark(i.id) : h("span", { class: `packicon conn ${c}`, "aria-hidden": "true" }, i.name[0].toUpperCase()));
+  /** The first sentence of what a service is for. */
+  const short = (i: Listed) => String(i.summary).split(/(?<=\.)\s/)[0];
+  const problems = state.serviceProblems ?? [];
+  const broken = (i: Listed): string | undefined => i.problem || problems.find((x: { integration?: string; id: string; problem: string }) => x.integration === i.id || `service:${x.id}` === i.id)?.problem;
+  const row = (i: Listed) => {
+    const bad = broken(i);
+    const use = i.lastUsed ? `Used ${ago(i.lastUsed.at)} by ${i.lastUsed.by === "Your assistant" ? "your assistant" : `the ${i.lastUsed.by}`}.` : i.signedInAs ? "Not used yet." : "";
+    const words = bad ? bad : [i.signedInAs ? `${i.signedInAs}.` : i.status, use].filter(Boolean).join(" ");
+    return h(
+      "div",
+      { class: `connrow ${bad ? "bad" : ""}` },
+      h("button", { class: "plain connmain", onclick: () => open(i), title: `Open ${i.name}` }, markOf(i), h("span", { class: "connwords" }, h("b", {}, i.name), h("span", { class: "note" }, words))),
+      h("span", { class: `chip ${bad ? "bad" : "on"}` }, bad ? "Not working" : "Working"),
+      bad ? h("button", { class: "primary small", onclick: () => open(i) }, "Fix it") : h("button", { class: "plain small", onclick: () => open(i) }, "Open"),
+    );
   };
-  const order = { connected: 0, "needs-setup": 1, unavailable: 1, coming: 2 };
-  const cards = all
-    .slice()
-    .sort((x, y) => order[x.state] - order[y.state])
-    .map((i) => {
-      const mark = INTEGRATION_MARKS[i.id] ? integrationMark(i.id) : h("span", { class: "packicon conn", "aria-hidden": "true" }, i.name[0].toUpperCase());
-      const inside = [h("div", { class: "ihead" }, mark, h("div", { class: "grow" }, h("b", {}, i.name), h("div", { class: "by" }, i.status)), h("span", { class: `chip ${STATE_WORDS[i.state][1]}` }, STATE_WORDS[i.state][0])), h("p", { class: "mdesc" }, i.summary)];
-      const node = i.state === "coming" ? h("article", { class: "icard coming" }, ...inside) : h("button", { class: "icard", onclick: () => attempt(() => open(i), col) }, ...inside, h("span", { class: "ilink" }, i.state === "connected" ? "Manage" : i.connector ? "See what it can do" : "Set up"));
-      return { i, node, words: `${i.name} ${i.summary} ${i.category}`.toLowerCase() };
-    });
-  const sections = list.categories.map((c) => ({ c, mine: cards.filter((x) => x.i.category === c), node: null })).filter((x) => x.mine.length);
-  for (const sec of sections) sec.node = h("section", { class: "icat" }, h("h2", {}, sec.c), h("div", { class: "igrid" }, sec.mine.map((x) => x.node)));
-  const none = h("p", { class: "note", role: "status", hidden: true }, "Nothing matches. Any service that offers a connector (an MCP server) can be added by hand under Connectors and AI apps.");
-  const search = h("input", { type: "search", class: "isearch", placeholder: "Search for a service, such as Asana or email", "aria-label": "Search integrations", value: ui.integrationSearch ?? "" });
-  const showPills = h("div", { class: "pills", role: "group", "aria-label": "Show" });
-  const moreBox = h("div", { class: "imore" });
-  // The kinds of service are one menu beside the search box; the list below is already set out under the same headings.
-  const catPick = h("select", { class: "icatpick", "aria-label": "Kind of service" });
-  catPick.addEventListener("change", () => ((ui.integrationCategory = catPick.value), apply()));
+  const aiRow = () => {
+    const on = ai?.state === "connected";
+    const cost = spent >= 0.005 ? ` ${money(spent)} used in the last 30 days.` : "";
+    return h(
+      "div",
+      { class: "connrow" },
+      h("button", { class: "plain connmain", onclick: () => open(ai), title: "Open AI models" }, markOf(ai), h("span", { class: "connwords" }, h("b", {}, on ? "Your AI model" : "No AI model yet"), h("span", { class: "note" }, on ? `${ai.status.replace(/ · /g, ", ")}. Your team thinks with it.${cost}` : "Your team needs one to do anything. Connect a service, or use a free model on this computer."))),
+      on ? h("span", { class: "chip on" }, "Working") : null,
+      on ? h("button", { class: "plain small", onclick: () => open(ai) }, "Change") : h("button", { class: "primary small", onclick: () => open(ai) }, "Connect"),
+    );
+  };
+  // What to suggest: mail, calendar and files first, since most small businesses use them. A connected one makes room for the next.
+  const SUGGEST = ["service:gmail", "service:googlecalendar", "service:outlook", "service:googledrive", "service:onedrive", "service:slack", "wordpress", "telegram"];
+  const suggested = SUGGEST.map((id) => offered.find((i) => i.id === id)).filter((i): i is Listed => Boolean(i)).slice(0, 4);
+  const tile = (i: Listed) => h("div", { class: "conntile" }, h("div", { class: "row" }, markOf(i), h("b", {}, i.name)), h("span", { class: "note small" }, short(i)), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
+  const wanted = async (name = "") => {
+    const box = h("input", { value: name, maxlength: 80, placeholder: "e.g. QuickBooks", "aria-label": "Which service" });
+    const got = await libDialog("Ask for a service", h("div", { class: "composeform" }, h("label", {}, "Which service would you like Talqava to connect to?", box), h("p", { class: "note small" }, "It is noted on this computer, in your Activity log. Tell us on the project's GitHub page too, so it can be counted with other people's requests.")), [["Ask for it", () => box.value.trim(), true]]);
+    if (got) await attempt(async () => (await api("POST", "integrations/wanted", { name: got }), toast(`Noted: you would like ${got}.`)), col);
+  };
+  const search = h("input", { type: "search", class: "isearch", placeholder: "Find a service, such as Outlook or Slack", "aria-label": "Find a service", value: ui.integrationSearch ?? "" });
+  const found = h("div", { class: "connfound" });
+  const everything = h("div", { class: "connall" });
+  const listRow = (i: Listed) => h("div", { class: "connrow" }, h("button", { class: "plain connmain", onclick: () => open(i) }, markOf(i), h("span", { class: "connwords" }, h("b", {}, i.name), h("span", { class: "note" }, short(i)))), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
   const apply = () => {
     const q = (ui.integrationSearch ?? "").trim().toLowerCase();
-    const show = ui.integrationShow ?? "all";
-    const cat = ui.integrationCategory ?? "All";
-    const wide = Boolean(q) || Boolean(ui.integrationMore) || cat !== "All" || show !== "all";
-    const fits = (x) => (wide || inView(x.i)) && (!q || q.split(/\s+/).every((w) => x.words.includes(w))) && (show === "all" ? Boolean(q) || x.i.state !== "coming" : (show === "available" ? x.i.state === "needs-setup" || x.i.state === "unavailable" : x.i.state === show));
-    let any = false;
-    for (const sec of sections) {
-      let seen = false;
-      for (const x of sec.mine) {
-        const on = fits(x) && (cat === "All" || sec.c === cat);
-        x.node.hidden = !on;
-        seen = seen || on;
-      }
-      sec.node.hidden = !seen;
-      any = any || seen;
+    const fits = (i: Listed) => q.split(/\s+/).every((w: string) => `${i.name} ${i.summary} ${i.category}`.toLowerCase().includes(w));
+    if (!q) {
+      fill(found, suggested.length ? h("div", { class: "conngrid" }, suggested.map(tile)) : h("p", { class: "note" }, "Everything Talqava suggests first is connected. The full list is below."));
+    } else {
+      const hits = offered.filter(fits);
+      const later = coming.filter(fits);
+      fill(
+        found,
+        hits.length ? h("div", { class: "simplecard" }, hits.map(listRow)) : null,
+        later.map((i) => h("div", { class: "connrow quiet" }, h("span", { class: "connmain" }, markOf(i), h("span", { class: "connwords" }, h("b", {}, i.name), h("span", { class: "note" }, "Talqava does not connect to this yet."))), h("button", { class: "small", onclick: () => wanted(i.name) }, "Ask for it"))),
+        !hits.length && !later.length ? h("p", { class: "note", role: "status" }, "Nothing matches. ", h("button", { class: "plain link", onclick: () => wanted(search.value.trim()) }, "Ask for it"), ", or add any service that offers a connector under ", h("button", { class: "plain link", onclick: () => ((ui.integration = "mcp"), again()) }, "Connectors and AI apps"), ".") : null,
+      );
     }
-    none.hidden = any;
-    const rest = all.filter((i) => i.state !== "coming" && !inView(i)).length;
-    fill(moreBox, rest && !q && cat === "All" && show === "all" ? h("button", { class: "plain link small", onclick: () => ((ui.integrationMore = !ui.integrationMore), apply()) }, ui.integrationMore ? "Show only the main services" : `More services, ${rest}`) : null);
-    fill(showPills, SHOW.map(([id, words]) => h("button", { class: `mpill ${id === show ? "on" : ""}`, "aria-pressed": String(id === show), onclick: () => ((ui.integrationShow = id), apply()) }, words)));
-    fill(catPick, ["All", ...sections.map((x) => x.c)].map((c) => h("option", { value: c, selected: c === cat }, c === "All" ? "Every kind" : c)));
+    // The whole list, by kind, when asked for.
+    fill(
+      everything,
+      ui.integrationMore && !q
+        ? list.categories.map((c) => ((mine) => (mine.length ? h("section", { class: "icat" }, h("h2", { class: "simplelabel" }, c), h("div", { class: "simplecard" }, mine.map(listRow))) : null))(offered.filter((i) => i.category === c)))
+        : null,
+    );
   };
   search.addEventListener("input", () => ((ui.integrationSearch = search.value), apply()));
-  if (ui.integrationCategory && !sections.some((x) => x.c === ui.integrationCategory)) ui.integrationCategory = "All";
-  if (ui.integrationShow === "available" || ui.integrationShow === "coming") ui.integrationShow = "all";
   fill(
     col,
-    h("div", {}, h("h1", {}, "Connections"), h("p", { class: "lead" }, "Connect the tools your business already uses, so your agents can work where the work is. Each integration says exactly what agents can and cannot do with it.")),
-    // Anything that has stopped working is said first, with the way to put it right.
-    (state.serviceProblems ?? []).length
-      ? h("div", { class: "banner error brokenlist", role: "alert" }, h("b", {}, (state.serviceProblems ?? []).length === 1 ? "One connection has stopped working." : `${state.serviceProblems.length} connections have stopped working.`), (state.serviceProblems ?? []).map((p) => h("div", { class: "row" }, h("span", { class: "grow" }, `${p.name}: ${p.problem}`), p.integration ? h("button", { class: "small", onclick: () => ((ui.integration = p.integration), again()) }, "Put it right") : null)))
-      : null,
-    h("div", { class: "row ifind" }, search, catPick),
-    showPills,
-    none,
-    ...sections.map((x) => x.node),
-    moreBox,
-    h("p", { class: "note" }, "A service that is planned but not built yet shows up when you search for it. Any service that offers a connector (an MCP server) can already be added under ", h("button", { class: "plain link", onclick: () => ((ui.integration = "mcp"), again()) }, "Connectors and AI apps"), "."),
+    h("div", {}, h("h1", {}, "Connections"), h("p", { class: "lead" }, "What Talqava is signed in to. Your team uses these, and never sees your passwords.")),
+    h("h2", { class: "simplelabel" }, "Your AI model"),
+    h("div", { class: "simplecard" }, aiRow()),
+    h("h2", { class: `simplelabel ${connected.some(broken) ? "needs" : ""}` }, connected.length ? `Connected (${connected.length})` : "Connected"),
+    connected.length ? h("div", { class: "simplecard" }, [...connected].sort((x, y) => Number(Boolean(broken(y))) - Number(Boolean(broken(x)))).map(row)) : h("p", { class: "note simplecalm" }, "Nothing yet. Pick one below: mail and calendar are where most people start."),
+    h("h2", { class: "simplelabel" }, "Add a connection"),
+    search,
+    found,
+    h(
+      "p",
+      { class: "note connlinks" },
+      h("button", { class: "plain link", onclick: () => ((ui.integrationMore = !ui.integrationMore), again()) }, ui.integrationMore ? "Show fewer" : `Show all ${offered.length} services`),
+      " or ",
+      h("button", { class: "plain link", onclick: () => wanted() }, "ask for one we do not have"),
+    ),
+    everything,
   );
   apply();
 }
@@ -550,7 +635,7 @@ const perMillion = (n) => (n === 0 ? "free" : n < 0.1 ? `$${n.toFixed(3)}` : `$$
 
 /** The OpenRouter integration: one account for hundreds of models, chosen from a list that shows the cost. */
 function openrouterIntegrationPage(or, act, col, again) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), (ui.orWaiting = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), (ui.orWaiting = null), again()) }, "← Connections");
   const head = h(
     "div",
     { class: "ihero" },
@@ -718,7 +803,7 @@ function waitForSignIn() {
 
 /** The MCP integration: Talqava inside Claude and other AI apps, and other services' tools for the agents. */
 function mcpIntegrationPage(mcp, act, col, again) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections");
   const copy = (text, btn) => navigator.clipboard?.writeText(text).then(() => ((btn.textContent = "Copied"), setTimeout(() => (btn.textContent = "Copy"), 1500))).catch(() => {});
   const copyBox = (label, text) => {
     const btn = h("button", { type: "button" }, "Copy");
@@ -764,7 +849,7 @@ function mcpIntegrationPage(mcp, act, col, again) {
 
 /** The Git integration: what it does, whether it is ready, the repositories, and GitHub. */
 function gitIntegrationPage(git, act, col, again) {
-  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← All integrations");
+  const back = h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections");
   const step = (done, title, body) => h("div", { class: `istep ${done ? "done" : ""}` }, h("span", { class: "istepmark", "aria-hidden": "true" }, done ? "✓" : ""), h("div", { class: "grow" }, h("b", {}, title), body));
   const head = h("div", { class: "ihero" }, integrationMark("git"), h("div", { class: "grow" }, h("div", { class: "row" }, h("h1", {}, "Git and GitHub"), h("span", { class: `chip ${STATE_WORDS[git.state][1]}` }, STATE_WORDS[git.state][0])), h("p", { class: "lead" }, git.summary)));
   // Looking through folders on this computer happens only when asked.

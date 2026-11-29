@@ -251,10 +251,6 @@ button.card.officestart:hover { background: var(--raised); border-color: var(--a
 /* The team page without the finished-work column, until something has finished. */
 @media (min-width: 861px) { .body.three.nolog { grid-template-columns: 272px minmax(0, 1fr); } }
 
-/* Connections: the search box and the kinds of service on one row. */
-.ifind { gap: 10px; align-items: center; }
-.ifind .isearch { flex: 1; min-width: 0; }
-.ifind .icatpick { width: auto; max-width: 240px; }
 /* Settings: an explanation folded under its setting. */
 details.why { margin: -2px 0 4px; }
 details.why > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); list-style: none; width: fit-content; }
@@ -279,8 +275,6 @@ td.autonum .autoout { margin: 0 0 0 8px; }
 .guaranteelist li { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--soft); font-size: 13.5px; }
 .guaranteelist li b { color: var(--text); }
 td.autonum .autoby { display: block; }
-.brokenlist { display: grid; gap: 8px; }
-.brokenlist::before { display: none; }
 
 /* Backups: each one with its Restore button, and the line that says what is waiting. */
 .backuplist { display: grid; gap: 6px; margin-top: 6px; }
@@ -547,3 +541,48 @@ button.plain.apptile:hover { border-color: var(--line2); }
 .appback { color: var(--muted); }
 .appsep { color: var(--muted); padding: 0; }
 @media (max-width: 720px) { .areatabs { padding: 0 10px; } }
+
+/* Connections: a status page. A row for what is connected, tiles for what to add. */
+.connrow { display: flex; align-items: center; gap: 12px; padding: 0 14px 0 0; border-bottom: 1px solid var(--line); }
+.connrow:last-child { border-bottom: 0; }
+.connrow.quiet { border: 1px dashed var(--line2); border-radius: 12px; margin-top: 8px; }
+.connmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 4px 12px 14px; text-align: left; color: var(--text); min-height: 0; border-radius: 12px; }
+button.connmain:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.connwords { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.connwords b { font-weight: 600; }
+.connwords .note { margin: 0; }
+.connrow.bad .connwords .note { color: var(--bad, #b42318); }
+.conngrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.conntile { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.conntile .row { align-items: center; gap: 10px; }
+.conntile button { align-self: flex-start; margin-top: auto; }
+.connlinks { margin: 2px 0 0; }
+.connall { display: grid; gap: 14px; }
+.integrations > .simplelabel { margin: 14px 0 -4px; }
+.integrations .isearch { width: 100%; }
+/* A problem that needs the owner: a dot on the account button. */
+.acctbutton.alert { position: relative; }
+.acctbutton.alert::after { content: ""; position: absolute; top: -1px; right: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--bad, #b42318); border: 2px solid var(--bg); }
+
+/* One connection: a question in three sentences, who uses it, and the rest folded. */
+.conntwo { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 760px) { .conntwo { grid-template-columns: 1fr; } }
+.connside { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rulechoice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.rulechoice.on { border-color: var(--accent-text, #007a3d); background: var(--surface-hover); }
+.rulechoice input { margin-top: 4px; flex: none; }
+.rulechoice span { display: flex; flex-direction: column; }
+.rulechoice b { font-weight: 600; }
+.connmini { display: grid; gap: 6px; font-size: 13.5px; }
+.connmini div { display: flex; justify-content: space-between; gap: 10px; }
+.connmini em { font-style: normal; color: var(--muted); white-space: nowrap; }
+.connmore > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; font-weight: 600; padding: 4px 0; }
+.connmore[open] > summary { margin-bottom: 8px; }
+.connpromise p { margin: 0; }
+/* Marks on the Connections page are tiles, like the agents'. */
+.connrow .packicon.conn, .conntile .packicon.conn { flex: none; width: 34px; height: 34px; border-radius: 9px; background: #0a0a0a; color: #f2f2f2; display: grid; place-items: center; font: 600 13px/1 var(--sans); border: 1px solid #2a2a2a; }
+.conntile .note { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.integrations input.isearch { width: 100%; max-width: none; box-sizing: border-box; }
+.conncard label.rulechoice { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; }
+.conncard label.rulechoice input { width: auto; min-height: 0; margin: 4px 0 0; }
+.connrow .chip.bad { color: var(--bad, #b42318); border-color: currentColor; }

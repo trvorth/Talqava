@@ -8,18 +8,29 @@ import { mcpIntegration, setClaudeDesktop } from "../mcpintegration.ts";
 import { connect, disconnect } from "../gateway.ts";
 import { PUBLISH_RULES, PUBLISH_WORDS, connectSite, dailyPostPrompt, listContent, listSites, removeSite, updateSite } from "../wordpress.ts";
 import { projects } from "../projects.ts";
-import { addWatch, changeRules, checkConnections, pollWatches, removeWatch, setWatch, startBrowserSignIn, connectService, listServices, removeConnection, updateConnection } from "../connector-kit.ts";
+import { addWatch, changeRules, checkConnections, pollWatches, removeWatch, setWatch, startBrowserSignIn, connectService, listServices, removeConnection, updateConnection, recentUse } from "../connector-kit.ts";
 import { openrouterIntegration, openrouterModels, removeOpenRouter, saveOpenRouterKey, startOpenRouterSignIn, useOpenRouterModel } from "../openrouter.ts";
 import { autoSetupGit, cloneRepository, disconnectRepository, gitIntegration, githubAccounts, githubRepos, installGit, listIntegrations, pollGithubSignIn, removeGitIntegration, startGithubSignIn, testGithub } from "../integrations.ts";
 import { connectTelegram, disconnectTelegram, renewTelegramCode, telegramStatus } from "../telegram-chat.ts";
 import { getConfig } from "../store.ts";
 // Still in server.ts, where the engine and the schedule book live.
 import { jobOwner, jobs, startFromEvent } from "../server.ts";
+import { HttpError } from "../refusals.ts";
+import { audit } from "../audit.ts";
 import type { Asked } from "./asked.ts";
 
 // Connections: the outside tools agents work with. Git is the first.
 export async function integrationsRoutes({ req, res, url, parts, route, body, send, attempt }: Asked): Promise<boolean> {
   if (route === "GET integrations" && !parts[1]) return send(res, 200, await listIntegrations());
+  // A service the owner would like and Talqava does not offer: noted on this computer, so it can be counted.
+  if (route === "POST integrations" && parts[1] === "wanted") {
+    const name = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+    if (!name) throw new HttpError(400, "Say which service you would like.");
+    const wanted = [...(getConfig().wantedServices ?? []).filter((w) => w.name.toLowerCase() !== name.toLowerCase()), { name, at: new Date().toISOString() }].slice(-50);
+    saveConfig({ wantedServices: wanted });
+    audit({ actor: "owner", actorName: "You", kind: "integration", action: `Asked for a connection to ${name}` });
+    return send(res, 200, { ok: true, wanted: wanted.map((w) => w.name) });
+  }
   if (route === "GET integrations" && parts[1] === "git") return send(res, 200, await gitIntegration());
   if (route === "GET integrations" && parts[1] === "mcp") return send(res, 200, mcpIntegration());
   // Services built on the connector kit: one set of routes for all of them.
@@ -28,6 +39,7 @@ export async function integrationsRoutes({ req, res, url, parts, route, body, se
     // which both Google and Microsoft accept for an app on the owner's own machine (Microsoft ignores its port).
     const redirect = `${req.headers["x-forwarded-proto"] === "https" ? "https" : "http"}://${String(req.headers.host).replace(/^127\.0\.0\.1(?=:|$)/, "localhost")}/api/oauth/callback`;
     if (route === "GET integrations" && !parts[2]) return send(res, 200, { services: listServices(), rules: changeRules(), redirect });
+    if (route === "GET integrations" && parts[2] && parts[3] === "recent") return send(res, 200, await attempt(() => ({ recent: recentUse(parts[2]) })));
     if (route === "POST integrations" && parts[2] && parts[3] === "sign-in") return send(res, 200, await attempt(async () => startBrowserSignIn(parts[2], body, redirect)));
     if (route === "POST integrations" && parts[2] && parts[3] === "connect") return send(res, 200, await attempt(() => connectService(parts[2], body)));
     if (route === "POST integrations" && parts[2] === "check") return send(res, 200, await checkConnections());

@@ -4,12 +4,23 @@ Connections connect Talqava to the tools your business already uses, so your age
 
 ## What you'll see
 
-- **Connections** at the top, with a **search box**: type a service's name, or what you want to do, such as "email" or "invoice".
-- Beside the search box, a menu to show one kind of service, from **Email and calendar** to **Advanced**.
-- **All** and **Connected** buttons, each with a count. To begin with the list shows the AI model, the eight services most owners connect (Gmail, Google Calendar, Outlook, Google Drive, OneDrive, Slack, WordPress and Telegram) and anything you have connected. **More services**, at the foot of the list, shows the rest, with connecting by hand and saved keys. A service that is planned but not built yet is not listed; it shows up, marked **Coming**, if you search for it.
-- A card for each service with its name, a one-line status, a short summary of what agents could do with it, and a badge: **Connected**, **Not set up**, **Unavailable** or **Coming**.
-- **Set up →**, **See what it can do →** or **Manage →** on each card. A service marked **Coming** is planned and cannot be connected yet; it is listed so you know where it stands.
-- **← All integrations** on a service's own page takes you back.
+The page is a short status of what Talqava is signed in to, in three parts.
+
+- **Your AI model** comes first, since nothing works without one. It says which model your team uses and what it has cost in the last 30 days, with **Change**. With none connected it says so, with **Connect**.
+- **Connected** lists each thing you have connected: its name, which account it is, who used it last and when ("Used 10 minutes ago by the Bookkeeper", or "Not used yet"), and **Working** or **Not working**. A connection that has stopped working is listed first, in red, with **Fix it**.
+- **Add a connection** has a box to find a service, and four suggestions to begin with: mail, calendar and files, since most small businesses use them. As you connect one, the next most likely takes its place.
+- **Show all services** lists everything you can connect, by kind. **Ask for one we do not have** notes a service you would like; a service Talqava does not connect to yet is not listed, but shows up when you search for it, with **Ask for it**.
+- **← Connections** on a service's own page takes you back.
+
+A red dot on your account button, at the bottom left, means a connection needs you. The same thing is in your Inbox.
+
+### One connection's page
+
+- At the top, the account and **Working** or **Not working**.
+- **What may your team do with it?** is one choice of three: **Only look**, **Ask me before it changes anything** (what a new connection starts with), or **Change without asking**. Sending to someone and deleting always ask, whichever you choose.
+- **Used by** lists who has used it and when. **Lately** lists the last few things done with it; the full record is in the Activity log.
+- **More** holds the rest: which agents may use it, single actions to switch off, and starting work when something arrives.
+- **Disconnect** forgets the sign-in here. Nothing in the service itself is changed.
 
 ## Key ideas
 
@@ -18,6 +29,23 @@ Connections connect Talqava to the tools your business already uses, so your age
 - **Removing is safe.** Removing an integration forgets its sign-in here. It does not delete anything on GitHub or OpenRouter.
 
 ## How to…
+
+### Connect a service in one step
+
+1. Under **Add a connection**, press **Connect** on a suggestion, or find the service in the box.
+2. The page says what your team will be able to do: what it may look at, and what it may do only with your yes each time.
+3. Sign in on the service's own page. Talqava never sees your password.
+4. Back in Talqava, the service is connected. Your team may look freely; anything it wants to change waits for your yes in the Inbox, until you choose otherwise.
+
+### When a task needs a service you have not connected
+
+If you give a task that names a service Talqava can connect to and has not been connected ("Send the March invoices from Outlook"), a box says so before anything starts or is spent.
+
+1. Press **Connect Outlook** (or whichever service it names). The service's page opens, with a line saying your task is waiting.
+2. Connect it. The task starts by itself.
+3. Or press **Start anyway**, if the task does not need the service itself.
+
+A word that is also an ordinary word, such as "outlook", counts only when written with its capital.
 
 ### Connect an AI service
 
@@ -132,7 +160,7 @@ What each one does:
 - **Klaviyo**: see lists and profiles, add a person or update their name, and take someone off a list. Subscribing someone to a list records their consent and always asks you first; on a double opt-in list Klaviyo emails them to confirm. Campaigns are not included yet. Sign in through your browser with an app you make in Klaviyo, or paste a private key.
 - **Square**: see payments, orders, customers, locations and items with prices, and add a customer. Agents take no payments and give no refunds. Sign in through your browser with the Application ID of an application you create in Square's Developer Console; Talqava then asks only to see payments, orders, customers and items and to add customers. If Square refuses the return address on your computer, use the application's Production access token instead; that token reaches everything in your own Square account.
 
-Talqava checks every few hours that each key still works. If a service stops accepting its key, the account shows **Needs attention**, and your Inbox gets a note saying which connection and why; make a new key (or sign in again, for a service you connected through your browser) and connect again, and the account keeps its settings. The Connections page says at the top which connections have stopped working, each with **Put it right**. A Telegram bot that stops answering is reported the same way. **Check now**, on a connected account, checks straight away.
+Talqava checks every few hours that each key still works. If a service stops accepting its key, the account shows **Not working**, with **Sign in again**; a red dot appears on your account button and the Inbox says so. Before, the account showed **Needs attention**, and your Inbox gets a note saying which connection and why; make a new key (or sign in again, for a service you connected through your browser) and connect again, and the account keeps its settings. The Connections page says at the top which connections have stopped working, each with **Put it right**. A Telegram bot that stops answering is reported the same way. **Check now**, on a connected account, checks straight away.
 
 You can connect more than one account of a service. To disconnect, press **Disconnect** on the account; its key is forgotten and nothing in the service is changed.
 

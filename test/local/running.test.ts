@@ -149,3 +149,14 @@ test("goals and projects over the web: made, listed, changed, and refused when t
   assert.equal((await (await call("GET", "goals")).json()).goals.find((g: { id: string }) => g.id === goal.id).current, 15);
   assert.equal((await call("GET", "projects/0000000000000000")).status, 400);
 });
+
+test("a service Talqava does not offer can be asked for, and the request is kept", async () => {
+  assert.equal((await call("POST", "integrations/wanted", { name: "   " })).status, 400);
+  const first = await (await call("POST", "integrations/wanted", { name: "QuickBooks" })).json();
+  assert.deepEqual(first.wanted, ["QuickBooks"]);
+  // Asking twice is one request.
+  const again = await (await call("POST", "integrations/wanted", { name: "quickbooks" })).json();
+  assert.equal(again.wanted.length, 1);
+  assert.equal((await call("GET", "integrations/services/gmail/recent")).status, 200);
+  assert.equal((await call("GET", "integrations/services/nothing/recent")).status, 400);
+});

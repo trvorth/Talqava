@@ -235,7 +235,7 @@ export async function boot() {
   document.title = "Talqava Office";
   if (state.me?.mustSetUpSecondStep) state.view = "security";
   if (!state.config.projects.includes(state.project)) state.project = "";
-  await Promise.all([loadCrew(), loadQuests(), refreshList(), loadTemplates(), loadSpaces(), loadOrgs()]);
+  await Promise.all([loadCrew(), loadQuests(), refreshList(), loadTemplates(), loadSpaces(), loadOrgs(), loadProblems()]);
   // A first run (no AI model, or nobody on the team yet) opens as a short set-up chat, until it is finished or skipped.
   if (!state.me?.mustSetUpSecondStep && state.view === "start" && setupWanted()) state.view = "setup";
   render();
@@ -299,6 +299,13 @@ export async function refreshList() {
   ]);
 }
 
+/** What has stopped working (a connection, an AI service), so the account button can say so before anything is opened. */
+export async function loadProblems() {
+  const had = (state.serviceProblems ?? []).length;
+  state.serviceProblems = await api("GET", "gateway/problems").catch(() => state.serviceProblems ?? []);
+  if ((state.serviceProblems ?? []).length !== had) renderRail();
+}
+
 let ticks = 0;
 let ticking = false;
 /** The regular look for news. A look that is still going when the next is due is not joined by a second one. */
@@ -316,6 +323,7 @@ export async function look() {
   const before = questSignature();
   await loadQuests();
   if (ticks % 3 === 0) await Promise.all([refreshList(), loadPageSuggestions()]);
+  if (ticks % 15 === 0) await loadProblems();
   renderSpent();
   syncInboxCount();
   if (questSignature() !== before) {
@@ -497,7 +505,8 @@ function renderRail() {
   ui.recent = h("div", { hidden: true });
   const me = state.me?.person?.name || "";
   const initials = (me || activeOrg().name || "You").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "Y";
-  const account = h("button", { class: "acctbutton", "aria-label": "Account, connections and settings", "aria-haspopup": "menu", "aria-expanded": "false", "data-tip": "Account and settings", onclick: (e) => accountMenu(e.currentTarget) }, initials);
+  const wrong = (state.serviceProblems ?? []).length;
+  const account = h("button", { class: `acctbutton ${wrong ? "alert" : ""}`, "aria-label": wrong ? "Account, connections and settings. A connection needs you." : "Account, connections and settings", "aria-haspopup": "menu", "aria-expanded": "false", "data-tip": "Account and settings", onclick: (e) => accountMenu(e.currentTarget) }, initials);
   fill(
     ui.rail,
     h("button", { class: "plain brand", onclick: () => go("start"), title: "Home", "aria-label": "Talqava, home" }, brandLogo({ mark: 30, word: 0 })),
@@ -545,7 +554,8 @@ function accountMenu(anchor) {
     menu,
     h("div", { class: "accthead" }, h("span", { class: "acctavatar", "aria-hidden": "true" }, initials), h("div", { class: "who" }, h("b", {}, me?.name || org.name || "You"), h("span", {}, me ? `${state.me.role.name}${org.name ? `, ${org.name}` : ""}` : "On this computer"))),
     h("div", { class: "acctsep" }),
-    row("integrations", "Connections", () => go("integrations")),
+    // From the menu, Connections opens on its list, not on the service last looked at.
+    row("integrations", "Connections", () => ((ui.integration = null), go("integrations"))),
     row("security", "Security", () => go("security")),
     row("audit", "Activity log", () => go("audit")),
     row("usage", "Usage", () => go("usage")),
@@ -872,7 +882,9 @@ export function needsDialog(needs, repositories) {
           h("p", {}, n.detail),
           n.fix === "choose-repository"
             ? h("div", { class: "row wrap" }, repositories.map((p) => h("button", { class: "primary", onclick: () => done({ project: p }) }, basename(p))))
-            : h("div", { class: "row" }, h("button", { class: "primary", onclick: () => goFix(n) }, n.fix === "integrations-git" ? "Connect a repository" : n.fix === "integrations-openrouter" ? "Connect OpenRouter" : n.fix === "integrations-ai-models" ? "Open AI models" : "Open Settings")),
+            : n.fix === "connect-service"
+              ? h("div", { class: "row" }, h("button", { class: "primary", onclick: () => done({ connect: n.service }) }, n.title))
+              : h("div", { class: "row" }, h("button", { class: "primary", onclick: () => goFix(n) }, n.fix === "integrations-git" ? "Connect a repository" : n.fix === "integrations-openrouter" ? "Connect OpenRouter" : n.fix === "integrations-ai-models" ? "Open AI models" : "Open Settings")),
         ),
       ),
       h("div", { class: "row end" }, h("button", { class: "plain", onclick: () => done(null) }, "Cancel"), canSkip ? h("button", { onclick: () => done({ anyway: true }) }, "Start anyway") : null),
