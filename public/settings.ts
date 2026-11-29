@@ -280,6 +280,13 @@ export function aiModelsSection(col) {
   refresh();
 }
 
+/** The palettes in palettes.css: id, name, and the page ground in light and in dark (for the chip's two-tone dot). */
+const PALETTES: [string, string, string, string][] = [
+  ["talqava", "Talqava", "#f7f9f8", "#0a0a0a"],
+  ["slate", "Slate", "#f3f5f9", "#131519"],
+  ["paper", "Paper", "#f3f1ec", "#161513"],
+  ["graphite", "Graphite", "#ffffff", "#000000"],
+];
 const SETTINGS_TABS: [string, string][] = [["general", "General"], ["agents", "How agents work"], ["more", "More"]];
 /** How carefully agents think, by the names an owner would use. */
 const EFFORT_WORDS: Record<string, [string, string]> = {
@@ -333,6 +340,17 @@ export function settingsView() {
         }),
       );
     drawTheme();
+    // The palette of greys under the light or dark look; each chip shows its day and night grounds.
+    const paletteRow = h("div", { class: "row wrap simplechips", role: "radiogroup", "aria-label": "Palette" });
+    const drawPalette = () =>
+      fill(
+        paletteRow,
+        PALETTES.map(([id, label, day, night]) => {
+          const on = (window.talqavaTheme?.palette ?? "talqava") === id;
+          return h("button", { class: `chip palettechip ${on ? "on" : ""}`, role: "radio", "aria-checked": String(on), onclick: () => (window.talqavaTheme?.setPalette(id), drawPalette()) }, h("span", { class: "palettedot", style: `--day: ${day}; --night: ${night}`, "aria-hidden": "true" }), label);
+        }),
+      );
+    drawPalette();
     // The accent is a per-person choice, kept in this browser, so it changes at once.
     const accentRow = h("div", { class: "setaccent" });
     const drawAccent = () => fill(accentRow, swatches(currentAccent(), (name) => (applyAccent(name), drawAccent()), "Accent colour"));
@@ -364,7 +382,7 @@ export function settingsView() {
     );
     col.append(
       h("h2", { class: "simplelabel" }, "How Talqava looks"),
-      h("div", { class: "simplecard" }, line("Light or dark", "Light is how Talqava starts.", themeRow), line("Accent colour", "The colour of buttons and highlights.", accentRow)),
+      h("div", { class: "simplecard" }, line("Light or dark", "Light is how Talqava starts.", themeRow), line("Palette", "The greys behind everything: Talqava's own, cool Slate, warm Paper, or high-contrast Graphite.", paletteRow), line("Accent colour", "The colour of buttons and highlights.", accentRow)),
       h("h2", { class: "simplelabel" }, "Your assistant"),
       h(
         "div",
