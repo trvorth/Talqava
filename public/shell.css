@@ -829,3 +829,14 @@ button.small, .center select, .center input[type="number"], .center input[type="
 .connpick .packicon { width: 24px; height: 24px; border-radius: 7px; font-size: 10.5px; }
 .connpick > :first-child { flex: none; width: 24px; height: 24px; display: inline-grid; place-items: center; line-height: 1; margin: 0; }
 .connpick { height: 34px; }
+
+/* Activity log: a piece of work is one entry; what did not work says what happened and what to do. */
+.activitybad { color: var(--bad-ink); font-weight: 600; }
+.activityshow { flex: none; white-space: nowrap; }
+.activityone.bad > summary { color: var(--bad-ink); }
+.activitytrouble { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--bad); border-radius: 12px; background: color-mix(in srgb, var(--bad) 7%, var(--panel)); }
+.activitytrouble p { margin: 0; font-size: 14px; line-height: 22px; color: var(--soft); }
+.activitytrouble p b { color: var(--text); }
+.activityproof { display: flex; flex-direction: column; gap: 12px; }
+.activityintact { border: 1px solid var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.activityintact.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 7%, var(--panel)); }

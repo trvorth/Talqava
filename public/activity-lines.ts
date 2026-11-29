@@ -31,18 +31,23 @@ export const failed = (e: Entry): boolean => e.ok === false || e.kind === "probl
 /** The ways to narrow the list. */
 export const FILTERS = [
   ["all", "Everything"],
-  ["agents", "Your agents"],
+  ["agents", "Your team"],
   ["you", "You"],
   ["failed", "Did not work"],
-  ["cost", "Cost money"],
+  ["changed", "Sent or changed something"],
 ] as const;
 export type Filter = (typeof FILTERS)[number][0];
+
+// The first words of a record that mean something left the business or was altered.
+const CHANGING = /^(Sent|Changed|Deleted|Removed|Published|Posted|Updated|Wrote|Created|Saved|Added|Moved|Renamed|Paid|Replied)\b/;
+/** Whether an agent sent or changed something. What the owner does by hand is not counted: this is for what the team did. */
+export const changes = (e: Entry): boolean => e.actor !== "owner" && e.actor !== "system" && CHANGING.test(e.action.trim());
 
 export function matches(e: Entry, filter: Filter): boolean {
   if (filter === "agents") return e.actor !== "owner" && e.actor !== "system";
   if (filter === "you") return e.actor === "owner";
   if (filter === "failed") return failed(e);
-  if (filter === "cost") return Boolean(e.cost && e.cost > 0);
+  if (filter === "changed") return changes(e);
   return true;
 }
 
@@ -123,4 +128,103 @@ export function byDay(lines: Line[], now: Date = new Date()): { day: string; lin
     else days.push({ day, lines: [line] });
   }
   return days;
+}
+
+/** A piece of work: every record of one task on one day, or a line of records with no task. */
+export interface Piece {
+  /** The newest record. */
+  first: Entry;
+  /** Every record, newest first. */
+  all: Entry[];
+  cost: number;
+  /** How many of its records did not work. */
+  failed: number;
+  /** The task the records belong to, when they belong to one. */
+  task?: string;
+}
+
+/**
+ * Gathers records into pieces of work. The records of one task on one day become one piece, however many other
+ * things happened in between, so twenty steps are one entry and not twenty lines. Records with no task are folded
+ * as before (the same thing done several times is one line). Pieces are in the order of their newest record.
+ */
+export function pieces(entries: Entry[], now: Date = new Date()): Piece[] {
+  const out: Piece[] = [];
+  const byTask = new Map<string, Piece>();
+  const loose: Entry[] = [];
+  const flush = () => {
+    for (const line of fold(loose.splice(0))) out.push({ first: line.first, all: line.all, cost: line.cost, failed: line.failed ? 1 : 0 });
+  };
+  for (const e of entries) {
+    if (!e.task || e.actor === "owner") {
+      loose.push(e);
+      continue;
+    }
+    const key = `${e.task}|${dayLabel(e.at, now)}`;
+    const piece = byTask.get(key);
+    if (piece) {
+      piece.all.push(e);
+      piece.cost += e.cost ?? 0;
+      piece.failed += failed(e) ? 1 : 0;
+      continue;
+    }
+    flush();
+    const made: Piece = { first: e, all: [e], cost: e.cost ?? 0, failed: failed(e) ? 1 : 0, task: e.task };
+    byTask.set(key, made);
+    out.push(made);
+  }
+  flush();
+  return out;
+}
+
+const COUNTED: [RegExp, string][] = [[/^Read\b/, "read"], [/^Searched\b/, "searched"], [/^(Wrote|Created|Saved)\b/, "wrote"], [/^Drafted\b/, "drafted"], [/^(Sent|Replied|Posted|Published)\b/, "sent"], [/^(Changed|Updated|Moved|Renamed)\b/, "changed"], [/^(Deleted|Removed)\b/, "deleted"], [/^Asked\b/, "asked you"]];
+/** What a piece of work came to, in a few words: how many steps, and how many of them read, wrote, sent and so on. */
+export function tally(piece: Piece): string {
+  const counts = new Map<string, number>();
+  for (const e of piece.all) for (const [test, word] of COUNTED) if (test.test(e.action.trim())) counts.set(word, (counts.get(word) ?? 0) + 1);
+  const did = COUNTED.map(([, word]) => word).filter((word, i, all) => all.indexOf(word) === i && counts.has(word)).map((word) => `${word} ${counts.get(word)} time${counts.get(word) === 1 ? "" : "s"}`);
+  return [`${piece.all.length} step${piece.all.length === 1 ? "" : "s"}`, ...did.slice(0, 3)].join(" · ");
+}
+
+/** A piece of work as a heading: who worked on what. A piece with no task reads as its line does. */
+export function pieceWords(piece: Piece, title?: string): string {
+  if (!piece.task || piece.all.length === 1) return lineWords({ first: piece.first, all: piece.all, cost: piece.cost, failed: piece.failed > 0 });
+  const name = piece.first.actorName || "An agent";
+  const who = /^(Your|The|An?) /.test(name) ? name : `The ${name}`;
+  return title ? `${who} worked on “${title}”` : `${who} worked on a task`;
+}
+
+/** One sentence on a day: how many pieces of work, how many steps, what it cost, and how much did not work. */
+export function daySummary(day: Piece[], money: (n: number) => string): { lead: string; rest: string } {
+  if (!day.length) return { lead: "Nothing yet today.", rest: "" };
+  const steps = day.reduce((n, p) => n + p.all.length, 0);
+  const cost = day.reduce((n, p) => n + p.cost, 0);
+  const bad = day.reduce((n, p) => n + p.failed, 0);
+  const lead = `Today: ${day.length} piece${day.length === 1 ? "" : "s"} of work, ${steps} step${steps === 1 ? "" : "s"}${cost >= 0.005 ? `, ${money(cost)}` : ""}.`;
+  return { lead, rest: bad ? `${bad} thing${bad === 1 ? "" : "s"} did not work.` : "Everything worked." };
+}
+
+/** Whether the work carried on after a record that did not work: later records of the same task, as a sentence. */
+export function carriedOn(e: Entry, all: Entry[]): string {
+  if (!e.task) return "";
+  const after = all.filter((x) => x.task === e.task && x.at > e.at && !failed(x)).length;
+  return after ? `Yes: ${after} more step${after === 1 ? "" : "s"} followed in the same task.` : "No: nothing followed it in that task.";
+}
+
+/** The owner's yes for a record: an approval of theirs for the same task in the ten minutes before it, if there was one. */
+export function approvalFor(e: Entry, all: Entry[]): Entry | null {
+  if (!e.task || e.actor === "owner") return null;
+  const from = Date.parse(e.at) - 600_000;
+  return all.filter((x) => x.actor === "owner" && x.kind === "approval" && x.task === e.task && Date.parse(x.at) >= from && x.at <= e.at).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
+}
+
+/** What names a record, for remembering that the owner said a failure does not matter. */
+export const keyOf = (e: Entry): string => `${e.at}|${e.actor}|${e.action}`;
+
+/** The months a copy can be saved for: this one and the five before it, newest first, as ["2026-11", "November 2026"]. */
+export function months(now: Date = new Date()): [string, string][] {
+  return [0, 1, 2, 3, 4, 5].map((back) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    return [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, d.toLocaleDateString("en-GB", { month: "long", year: "numeric" })] as [string, string];
+  });
 }
