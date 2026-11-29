@@ -267,7 +267,7 @@ td.autonum .autoby { display: block; }
 .restorewait { display: flex; gap: 12px; align-items: center; }
 
 /* ---------- choosing the AI model in the message box: a short list, the rest by typing ---------- */
-.modelbtn { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 5px 10px; border: 1px solid var(--line2); border-radius: 999px; background: transparent; color: var(--soft); font-size: 13px; min-height: 0; }
+.modelbtn { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 5px 10px; border: 1px solid var(--line2); border-radius: 999px; background: transparent; color: var(--soft); font-size: 13px; min-height: 0; }
 .modelbtn:hover { color: var(--text); border-color: var(--accent); }
 .modelbtnname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modelmenu { position: fixed; z-index: 60; width: 360px; max-width: calc(100vw - 24px); max-height: min(520px, calc(100vh - 120px)); display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-l); }
@@ -739,3 +739,8 @@ button.small, .center select, .center input[type="number"], .center input[type="
 .center > .inbox2 { padding: 0 0 60px; }
 .packicon.conn { font-size: 13px; letter-spacing: -0.02em; }
 .autocount { font-size: 13px; }
+
+.orghead .personcrumb { margin: 0 0 4px; }
+
+/* An opened task sits beside the list, not over it, when the window is wide enough for both. */
+@media (min-width: 1100px) { .body:has(> .taskpanel:not([hidden])) > main.center { padding-right: 496px; } }
