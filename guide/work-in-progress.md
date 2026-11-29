@@ -98,7 +98,7 @@ This page is **Work in progress**. It is set aside to keep Team simple: switch o
 ## If something goes wrong
 
 - **"Failed"** in Completed work: open the task. The reason is in a red banner. Fix it, then retry from the Tasks page.
-- **"its own monthly budget is used up"**: raise **Monthly budget ($)** on the agent's page, or wait for next month. **"The … group: its monthly budget is used up"**: raise the group's monthly budget on the Organization page. **"All agents: the monthly budget for all agents is used up"**: raise it under Security › Rules for agents.
+- **"its own monthly budget is used up"**: raise **Monthly budget ($)** on the agent's page, or wait for next month. **"The … group: its monthly budget is used up"**: raise the group's monthly budget on the Organization page. **"All agents: the monthly budget for all agents is used up"**: raise it under Security › What agents may do.
 - **"6 quests are already under way"**: only six tasks run at once. Wait for one to finish, or stop one.
 - **"✕ Check failed"**: open the task to see which check failed, and use **Hand to Claude** if it is offered.
 - **"No model"** next to an agent: set one under Settings or on the agent's page.

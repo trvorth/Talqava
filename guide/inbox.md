@@ -107,7 +107,7 @@ Work handed between agents doesn't send you separate messages. Its progress show
 
 - **A message says the agent "left no report"**: open the task and look at the **Conversation** tab to see what it did.
 - **"Could not finish"**: the reason is in a red banner. Fix it, then retry the task from the Tasks page, or reply to ask the agent to try again.
-- **Parts of a task stopped**: the message says how many and whether the task reached its budget. The receipt shows which parts and what each cost. Reply "continue", or raise the limit for one task under Security › Rules for agents.
+- **Parts of a task stopped**: the message says how many and whether the task reached its budget. The receipt shows which parts and what each cost. Reply "continue", or raise the limit for one task under Security › What agents may do.
 - **"Task #12 is waiting its turn"** after giving a task: the agent is busy. It starts when it is free, highest priority first.
 
 ## Related guides
