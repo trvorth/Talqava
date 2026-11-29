@@ -87,7 +87,7 @@ export function tasksHead() {
  * With `owner`, the task is for that person and nobody is suggested. Priority, project and the rest are under
  * "More choices", which opens the full form with what was typed.
  */
-export function askBox({ owner = "", placeholder = "Give your team something to do", onCreated = null }: { owner?: string; placeholder?: string; onCreated?: ((item: any) => void) | null } = {}) {
+export function askBox({ owner = "", placeholder = "Give your team something to do", onCreated = null, brief = null }: { owner?: string; placeholder?: string; onCreated?: ((item: any) => void) | null; brief?: ((said: string) => { title: string; description: string }) | null } = {}) {
   const org = activeOrg();
   const crew = new Map<any, any>((state.crew?.bots ?? []).map((b: any) => [b.id, b]));
   const tasks = ui.tasks ?? [];
@@ -130,7 +130,7 @@ export function askBox({ owner = "", placeholder = "Give your team something to 
     attempt(async () => {
       giving.disabled = true;
       try {
-        const reply = await createTask({ description: said, owner: to.id, due: due.value || undefined, project: state.project || undefined });
+        const reply = await createTask({ ...(brief ? brief(said) : { description: said }), owner: to.id, due: due.value || undefined, project: state.project || undefined });
         if (!reply?.item) return;
         text.value = "";
         due.value = "";
@@ -240,7 +240,7 @@ function drawTaskList() {
     );
   };
   const doneRow = (t: any) => h("div", { class: "simplerow" }, h("button", { class: "plain simplerowmain done", onclick: () => open(t), title: t.title }, h("span", { class: "simpletick", "aria-hidden": "true" }, "✓"), h("span", { class: "simplewords" }, h("span", {}, t.title), h("span", { class: "note small" }, `${t.ownerName}, accepted ${ago(t.updatedAt)}`)), costOf(t)));
-  const group = (label, list, row, cls = "") => h("section", { class: "simplegroup" }, h("h2", { class: `simplelabel ${cls}` }, label, " ", h("span", { class: "simplecount" }, String(list.length))), h("div", { class: "simplecard" }, list.length ? list.map(row) : h("p", { class: "note small simpleempty" }, "Nothing.")));
+  const group = (label, list, row, cls = "") => h("section", { class: "simplegroup" }, h("h2", { class: `simplelabel ${cls}` }, label, " ", h("span", { class: "simplecount" }, String(list.length)), cls === "needs" ? h("button", { class: "plain link small labellink", title: "The Inbox holds these too, with approvals and anything else waiting for you", onclick: () => go("inbox") }, "Also in your Inbox") : null), h("div", { class: "simplecard" }, list.length ? list.map(row) : h("p", { class: "note small simpleempty" }, "Nothing.")));
   const few = ui.taskDoneAll ? done : done.slice(0, 3);
   fill(
     col,

@@ -86,7 +86,7 @@ The strip at the left has five places, each with its name under its icon: **Home
 
 **Tasks**: All the work, in two tabs (three once you use projects).
 - **Tasks**: the work you handed to your team, as one list in three groups: **Needs you**, **Being worked on** and **Done this week**. **Board** shows the same tasks in columns, with search. See [Tasks](tasks.md).
-- **Repeating**: work your agents do by themselves on a schedule, such as a morning news digest every weekday. See [Automations](schedules.md).
+- **Repeating**: work your agents do by themselves on a schedule, such as a morning news digest every weekday. See [Repeating jobs](schedules.md).
 - **By project** appears once a project has tasks in it, or when you switch on **Projects** under Settings › Labs: one card for each piece of work, with its goal, how far along it is, what it has cost and whether it needs you. See [Projects](projects.md).
 
 **Team**: Who does the work, and what they know. Its tabs:

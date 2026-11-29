@@ -379,7 +379,7 @@ function render() {
 
 /** Areas of the app that have several parts: the menu shows the area once, and its parts are tabs across the top. */
 const AREAS = {
-  // Automations has its own place on the rail, so it is not a tab of Tasks.
+  // Repeating jobs has its own place on the rail, so it is not a tab of Tasks.
   // Tasks is all the work: what was handed out, what repeats by itself, and the same work grouped by project.
   tasks: { name: "Tasks", views: [["tasks", "Tasks"], ["jobs", "Repeating"], ["projects", "By project"]], also: { project: "projects" } },
   // Team is who does the work and what they know. What they know is one tab, Knowledge, with two parts: what is
@@ -1175,7 +1175,7 @@ export function inboxItems() {
   for (const bot of state.crew?.bots ?? []) if (bot.month?.state === "stopped") needs.push({ kind: "monthly", bot });
   if (state.crew?.budgets?.total.state === "stopped") needs.push({ kind: "total" });
   for (const p of state.serviceProblems ?? []) needs.push({ kind: "service", p });
-  // An automation whose last run did not work, or was left out: said once for that run, so nothing fails in silence.
+  // A repeating job whose last run did not work, or was left out: said once for that run, so nothing fails in silence.
   for (const j of state.autoJobs ?? []) if (j.enabled && j.last && (j.last.outcome === "failed" || j.last.outcome === "skipped")) needs.push({ kind: "auto", j });
   const working = [...quests.filter((q) => isLive(q) && !q.approvals?.length).map((q) => ({ q })), ...(state.convs ?? []).filter((c) => c.running && !c.needsApproval).map((c) => ({ c }))];
   const today = new Date().toDateString();

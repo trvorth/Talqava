@@ -340,14 +340,14 @@ function renderOrg() {
     const mine = new Set<any>(canHand.map((x) => x.bot));
     const canRequest = members.filter((x) => x.bot !== m.bot && !mine.has(x.bot) && x.department !== m.department && groups.find((gg) => gg.name === x.department)?.lead === x.bot);
     // Repeating work this position does. It stays with the position when a different agent fills it.
-    const routinesBox = h("div", { class: "panelrules" }, h("div", { class: "label" }, "Automations"));
+    const routinesBox = h("div", { class: "panelrules" }, h("div", { class: "label" }, "Repeating jobs"));
     api("GET", "jobs")
       .then((all) => {
         const mine = all.filter((j) => j.owner === m.bot);
         if (!routinesBox.isConnected) return;
         routinesBox.append(
           ...(mine.length ? mine.map((j) => h("p", {}, h("b", {}, j.name), `, ${j.plain}${j.enabled ? "" : ", paused"}`)) : [h("p", { class: "note small" }, "No repeating work yet.")]),
-          h("div", { class: "row" }, h("button", { class: "plain small", onclick: () => ((ui.routineFor = m.bot), go("jobs")) }, "+ Automation"), mine.length ? h("button", { class: "plain small", onclick: () => go("jobs") }, "See all automations") : null),
+          h("div", { class: "row" }, h("button", { class: "plain small", onclick: () => ((ui.routineFor = m.bot), go("jobs")) }, "+ Repeating job"), mine.length ? h("button", { class: "plain small", onclick: () => go("jobs") }, "See all repeating jobs") : null),
         );
       })
       .catch(() => {});
@@ -606,15 +606,12 @@ function renderOrg() {
     h(
       "div",
       { class: "orghead" },
-      h("div", { class: "grow" }, h("p", { class: "note small personcrumb" }, h("button", { class: "plain link", onclick: () => go("people") }, "Your team"), " › Who reports to whom"), h("div", { class: "row" }, h("h1", {}, org.name), state.orgs.orgs.length > 1 ? h("select", { class: "orgpick", "aria-label": "Organization", onchange: (e) => attempt(async () => (await api("PATCH", `orgs/${e.target.value}`, { active: true }), await loadOrgs(), (o.sel = null), (o.undo = []), renderOrg()), col) }, state.orgs.orgs.map((x) => h("option", { value: x.id, selected: x.id === org.id }, x.name))) : null), h("p", { class: "lead" }, org.mission || "Add your mission under Settings: every agent is told it.")),
+      h("div", { class: "grow" }, h("p", { class: "note small personcrumb" }, h("button", { class: "plain link", onclick: () => go("people") }, "Your team"), ` › ${org.name || "Your organization"}`), h("div", { class: "row" }, h("h1", {}, "Who reports to whom"), state.orgs.orgs.length > 1 ? h("select", { class: "orgpick", "aria-label": "Organization", onchange: (e) => attempt(async () => (await api("PATCH", `orgs/${e.target.value}`, { active: true }), await loadOrgs(), (o.sel = null), (o.undo = []), renderOrg()), col) }, state.orgs.orgs.map((x) => h("option", { value: x.id, selected: x.id === org.id }, x.name))) : null), h("p", { class: "lead" }, h("b", {}, `${members.length} position${members.length === 1 ? "" : "s"} in ${groups.length} group${groups.length === 1 ? "" : "s"}.`), limits.length ? ` ${money(limits.reduce((a, b) => a + b, 0))} a month at most${unlimited ? `, with ${unlimited} without a limit` : ""}.` : " No monthly limits set.", " Drag a position to change who it reports to."), org.mission ? h("p", { class: "note small" }, `Mission: ${org.mission}`) : null),
       h("button", { class: "small", onclick: () => orgSettings() }, "Settings"),
     ),
     h(
       "div",
       { class: "orgstrip" },
-      h("span", {}, h("b", {}, String(members.length)), ` position${members.length === 1 ? "" : "s"}`),
-      h("span", {}, h("b", {}, String(groups.length)), ` group${groups.length === 1 ? "" : "s"}`),
-      h("span", { title: "The monthly budgets set for each agent, added up" }, limits.length ? [h("b", {}, money(limits.reduce((a, b) => a + b, 0))), " a month at most"] : "No monthly limits set", unlimited && limits.length ? h("span", { class: "note small" }, ` (+${unlimited} without a limit)`) : null),
       h("span", { class: "grow" }),
       views.length < 2 ? null : h("div", { class: "viewswitch", role: "group", "aria-label": "View" }, views.map(([id, label]) => h("button", { class: o.view === id ? "on" : "", "aria-pressed": String(o.view === id), onclick: () => ((o.view = id), renderOrg()) }, label))),
       members.length ? h("button", { class: "small", title: "Positions that would help your mission, to accept or skip", onclick: () => (org.mission ? suggestNow() : orgSettings()) }, "Suggest positions") : null,

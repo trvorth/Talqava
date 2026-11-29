@@ -63,6 +63,6 @@ Skills is one of the two parts of **What they know**, under **Team**. The switch
 - [Workspace](workspace.md)
 - [Library](library.md)
 - [Memory](memory.md)
-- [Automations](schedules.md)
+- [Repeating jobs](schedules.md)
 - [Settings](settings.md)
 - [Getting started](getting-started.md)
