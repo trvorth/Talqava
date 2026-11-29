@@ -245,12 +245,12 @@ dialog::backdrop { background: var(--scrim); -webkit-backdrop-filter: blur(6px);
 .body.enter > *:nth-child(3) { animation-delay: 80ms; }
 @keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 /* Lists arrive in a short cascade. */
-.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow) { animation: page-in var(--t3) var(--ease) both; }
-.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(2) { animation-delay: 30ms; }
-.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(3) { animation-delay: 60ms; }
-.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(4) { animation-delay: 90ms; }
-.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(5) { animation-delay: 120ms; }
-.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat, .auditrow):nth-child(n + 6) { animation-delay: 150ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat) { animation: page-in var(--t3) var(--ease) both; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat):nth-child(2) { animation-delay: 30ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat):nth-child(3) { animation-delay: 60ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat):nth-child(4) { animation-delay: 90ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat):nth-child(5) { animation-delay: 120ms; }
+.body.enter :is(.mcard, .qcard, .groupframe, .suggestcard, .stat):nth-child(n + 6) { animation-delay: 150ms; }
 
 /* ---------- the brand video: welcome and empty screens ---------- */
 .hero { position: relative; overflow: hidden; isolation: isolate; border-radius: var(--r-xl); }

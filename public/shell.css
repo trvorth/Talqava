@@ -586,3 +586,52 @@ button.connmain:hover b { text-decoration: underline; text-underline-offset: 3px
 .conncard label.rulechoice { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; }
 .conncard label.rulechoice input { width: auto; min-height: 0; margin: 4px 0 0; }
 .connrow .chip.bad { color: var(--bad, #b42318); border-color: currentColor; }
+
+/* The Activity log: a diary. A line per thing, under the day it happened. */
+.activityhead { align-items: flex-start; gap: 10px; }
+.activityhead h1 { margin: 0 0 4px; }
+.activityfind { width: 100%; max-width: none; box-sizing: border-box; }
+.activitychips { align-items: center; margin: 0; }
+.activitychips .chip.bad { color: var(--bad, #b42318); border-color: currentColor; }
+.activitysince { width: auto; }
+.activityrow { border-bottom: 1px solid var(--line); }
+.activityrow:last-child { border-bottom: 0; }
+.activityrow > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 11px 14px; }
+.activityrow > summary::-webkit-details-marker, .activityone > summary::-webkit-details-marker { display: none; }
+.activityrow > summary:hover { background: var(--surface-hover); }
+.activityrow.bad .activitywords b { color: var(--bad, #b42318); }
+.activitytime { flex: none; width: 66px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.activityface { flex: none; display: inline-flex; }
+.activityface.you { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--soft); align-items: center; justify-content: center; font-size: 10px; font-weight: 600; }
+.activitywords { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.activitywords b { font-weight: 600; overflow-wrap: anywhere; }
+.activitywords .note { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activitycost { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.activityfull { padding: 4px 14px 14px 92px; display: flex; flex-direction: column; gap: 10px; }
+.activitymany { padding: 0 14px 12px 92px; display: grid; gap: 2px; }
+.activityone > summary { list-style: none; cursor: pointer; display: flex; gap: 12px; padding: 5px 0; font-size: 13.5px; }
+.activityone .activityfull { padding: 4px 0 10px 78px; }
+.activityraw { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font: 12px/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.activityseal { margin-top: 4px; }
+@media (max-width: 720px) { .activityfull, .activitymany { padding-left: 14px; } }
+
+/* Security for one owner: a sentence, then protections with their control on the same line. */
+.sechead { align-items: center; }
+.sechead h1 { margin: 0; }
+.secstop { color: var(--bad, #b42318); border-color: currentColor; background: none; }
+.secstatus { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; }
+.secstatus > div { display: flex; flex-direction: column; }
+.secstatus .note { margin: 0; }
+.secline { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.secline:last-child { border-bottom: 0; }
+.seclinewords { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.seclinewords b { font-weight: 600; }
+.seclinewords .note { margin: 0; }
+.seclimitrow { align-items: center; gap: 6px; flex: none; }
+input.seclimit { width: 74px; }
+.secbody { display: flex; flex-direction: column; gap: 14px; }
+.secbody > .simplelabel { margin: 4px 0 -6px; }
+.secteam .simplecard { margin-bottom: 12px; }
+.security.integrations > .simplechips { margin: 0; }
+.activityface.you { flex: 0 0 28px; padding: 0; }
+.activitypage > .simplelabel { margin: 10px 0 -14px; }

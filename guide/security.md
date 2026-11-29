@@ -5,8 +5,11 @@ Security is where you decide who can open Talqava, how they prove who they are, 
 ## What you'll see
 
 - The account button at the bottom left, then **Security**.
-- **One page**, when you are the only person using Talqava: where you stand, what agents cannot get around, the note about signing in, the agents' rules, and backups. Once you add people, or switch on **Company features** under Settings › Labs, the page has tabs: **Overview**, **People and sign-in**, **Information**, **Agents**, **Watching** and **Backups**, and the sections named in this guide are under them.
-- **Where you stand**, under **Overview**: how many protections are on, anything that needs you now, each protection in plain words with what to do next, and **Download a security report**. The report states your settings for your records or an auditor; it is not a certificate.
+- **When you are the only person using Talqava**, the page opens with one sentence on where you stand, and **Stop all agents** at the top right, which pauses every agent at once. Below are three tabs.
+  - **Your protections**: what is **On**, and what is **Worth switching on**, each with its control on the same line: **Always ask me first**, a spending limit with **Set limit**, **Set up backups**, **Turn on** for hiding personal details, and **Choose websites**. Two folds follow: **If more people will use Talqava** (sign-in for each person, a second step, who may see what, and the form to add people) and **Alerts, reviews and what was sent out**. **Save a security report** lists every setting in force, for your records or an auditor; it is not a certificate.
+  - **Rules for agents**: what your agents may and may not do, and what they can never get around.
+  - **Backups**: whether your disk is encrypted, encrypted backups, and restoring.
+- **Once you add people**, or switch on **Company features** under Settings › Labs, the page has more tabs (**Overview**, **People and sign-in**, and the others below), and **Overview** lists every protection with how many are on.
 - **Before you turn it on:** a note that one person uses Talqava without signing in, and a form to make your own account.
 - **After you turn it on:**
   - **Your sign-in**: your name, role, whether your second step is on, and a form to change your password.
