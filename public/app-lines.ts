@@ -75,6 +75,19 @@ export function contactsNews(people: PersonLine[], companies: number, ago: Ago, 
   return [sum.lead, noted ? `Last note: ${noted.name}, ${ago(String(noted.lastTouch))}.` : "", sum.rest].filter(Boolean);
 }
 
+// ---------- The public catalogue on Add someone ----------
+
+/** Who made a catalogue agent, for the line under its name. */
+export const madeBy = (listing: { madeByTalqava?: boolean; by?: string }): string => (listing.madeByTalqava ? "Made by Talqava" : `Shared by ${listing.by || "someone"}`);
+
+/** One sentence on what the catalogue's list holds, and whether it is fresh. */
+export function catalogueLine(list: { listings: unknown[]; kept?: boolean }): string {
+  const n = list.listings.length;
+  if (!n) return "The catalogue has no agents yet.";
+  const count = `${n} agent${n === 1 ? "" : "s"}, free`;
+  return list.kept ? `${count}. GitHub could not be reached, so this is the list from last time.` : `${count}. Each one was tested before it was listed.`;
+}
+
 /** The Terms of Use in four lines, for the screen that asks the owner to agree. The full terms are what counts. */
 export const termsPoints = () => [
   "Talqava is free and comes as it is, with no warranty and no promise of support.",

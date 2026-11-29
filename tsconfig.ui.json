@@ -30,6 +30,9 @@
       "/apps.js": [
         "./public/apps.ts"
       ],
+      "/catalogue.js": [
+        "./public/catalogue.ts"
+      ],
       "/app.js": [
         "./public/app.ts"
       ],
