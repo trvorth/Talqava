@@ -4,18 +4,18 @@ The Activity log is a complete record of what happens in Talqava: every change y
 
 ## What you'll see
 
-Lines that only say the app was opened are recorded but left out of the list, so what was actually done is not buried under them. A line under the figures says how many are left out, with **Show them**.
+The Activity log reads as a diary: one line for each thing you or an agent did, in plain words, under the day it happened.
 
-- **Activity log** at the top, with an **Export CSV** button on the right.
-- A row of filters:
-  - A search box: **Search: a command, a file, a task…**
-  - **Who**: **Everyone**, **You**, **All agents**, or one agent by name.
-  - **Kind**: **Everything**, **Tasks**, **Agent actions**, **Approvals**, **Spending**, **Problems**, **Library**, **Settings**, **Connections**, **Organization**, **Chats** or **Inbox**.
-  - **When**: **All time**, **Last 24 hours**, **Last 7 days** (the starting choice) or **Last 30 days**.
-- Four totals for what the filters show: the number of **operations**, how many were **by agents**, how many **did not work**, and how much was **spent**.
-- The list itself, newest first. Each line shows the time, who did it (you, an agent, or Talqava itself), the kind, what was done and, if it cost money, the cost. Lines that did not work are marked with **✕** and highlighted.
+- **Activity log** at the top, with a **⋯** menu on the right: **Save the record as a file**, **Show the technical records**, and **Show when the app was opened**.
+- A box to **find something**, such as "invoice" or a name. Press Return to search.
+- Five ways to narrow the list: **Everything**, **Your agents**, **You**, **Did not work** (with how many, in red, when any did not) and **Cost money**. Beside them, how far back to look: **Last 24 hours**, **Last 7 days** (the starting choice), **Last 30 days** or **All time**.
+- The list, newest first, under **Today**, **Yesterday**, the weekday, then the date. Each line shows the time to the minute, who did it, what they did as a sentence ("You added Ava Lin to Contacts", "The Bookkeeper drafted a reply"), and its cost if it cost money. A line that did not work is red and says **Did not work**.
+- **The same thing done several times in a row is one line**: "You added Ava Lin to Contacts, and 2 more like it". Open it to see each one.
+- At the foot: **This record has not been altered. Checked just now.**, with **What does that mean?**
 
-Click a line to open it. You see the full detail (for example the exact command or the file touched), whether it **worked** or **did not work**, the cost, and a button to **Open the task** or **Open the chat** it belongs to.
+Click a line to open it. You see when it happened, who did it, the task it was part of, whether it worked and what it cost, with **Open the task** or **Open the session**. **The exact record**, folded underneath, is the entry as it was written, for an auditor.
+
+**Two kinds of record are kept and left out of the list.** The app's own technical records of each request (the same thing is nearly always recorded in plain words beside it), and the lines that only say the app was opened. Both stay in the record and in the saved file, and the **⋯** menu shows them.
 
 ## Key ideas
 
@@ -26,28 +26,28 @@ Click a line to open it. You see the full detail (for example the exact command 
 - **It only grows.** Lines are added, never edited. Very large logs are kept in an older file and a new one is started.
 - **Costs are estimates.** Spending is worked out from each AI service's list prices. Your AI provider's bill is the real figure.
 
-**The record is sealed.** Each entry is sealed to the one before it. At the top of the page, **Record intact** means Talqava has just checked every sealed entry and none was changed, removed or added by hand. If the record was edited outside Talqava, a red message says so and near which entry. Entries written before this feature existed are counted as "not covered". The seal's key is kept on this computer, so it shows quiet edits; it cannot stop someone with full use of this computer and the skill to forge the seal as well.
+**The record is sealed.** Each entry is sealed to the one before it. At the foot of the page, **This record has not been altered** means Talqava has just checked every sealed entry and none was changed, removed or added by hand. If the record was edited outside Talqava, a red message at the top says so and near which entry. Entries written before this feature existed are counted as "not covered". The seal's key is kept on this computer, so it shows quiet edits; it cannot stop someone with full use of this computer and the skill to forge the seal as well.
 
 ## How to…
 
 ### See what one agent did this week
 
 1. Press the account button at the bottom left, then **Activity log**.
-2. Under **Who**, choose the agent.
-3. Leave **When** on **Last 7 days**.
+2. Press **Your agents**, and type the agent's job in the find box if you want only one.
+3. Leave the time on **Last 7 days**.
 4. Click any line to see the detail.
 
 ### Find what went wrong
 
-1. Set **Kind** to **Problems**.
-2. Or look at the **did not work** total, and scan the list for lines marked **✕**.
+1. Press **Did not work**. The number beside it says how many.
+2. Each such line is red.
 3. Open a line and press **Open the task** to see the whole task.
 
 ### Check what you have spent
 
-1. Set **Kind** to **Spending**.
-2. Choose a period under **When**, for example **Last 30 days**.
-3. Read the **spent** total at the top.
+1. Press **Cost money**.
+2. Choose how far back, for example **Last 30 days**.
+3. Each line shows what it cost. For totals by model and by agent, open **Usage**.
 
 ### Find a command, file or task
 
@@ -56,9 +56,9 @@ Click a line to open it. You see the full detail (for example the exact command 
 
 ### Keep a copy or share it with your accountant
 
-1. Set the filters to what you want.
-2. Press **Export CSV**. A spreadsheet file is saved by your browser.
-3. The file holds up to 5,000 lines that match your filters, with the time, who, kind, what, detail, task, cost and whether it worked.
+1. Choose how far back, and find something if you want only part of it.
+2. Press **⋯**, then **Save the record as a file**. A spreadsheet file is saved.
+3. The file holds up to 5,000 lines, technical records included, with the time, who, kind, what, detail, task, cost and whether it worked.
 
 ## Tips
 

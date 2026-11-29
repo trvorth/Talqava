@@ -16,6 +16,9 @@ interface Protection {
   next?: string;
 }
 
+/** What a protection is called while it is not on yet: what switching it on would do, not a claim that it is on. */
+const TO_DO: Record<string, string> = { masking: "Hide personal details from AI services", changes: "Agents always ask before they change things", web: "Hold agents to websites you approve", caps: "A limit on spending", stored: "Backups", audit: "The record of who did what" };
+
 /** Protections that only mean something once several people use Talqava. */
 const FOR_A_TEAM = new Set(["people", "second-step", "sensitivity"]);
 const TABS: [string, string][] = [["overview", "Your protections"], ["agents", "Rules for agents"], ["backups", "Backups"]];
@@ -50,15 +53,15 @@ export function ownerSecurity(col: HTMLElement, addPeople: Node | null) {
     const limit = h("input", { type: "number", min: "0.5", step: "0.5", value: "5", class: "seclimit", "aria-label": "Most one task may spend, in dollars" });
     /** What puts a protection right, on the same line. */
     const control = (x: Protection): Node | null => {
-      if (x.id === "changes") return h("button", { class: "primary small", onclick: () => save({ guardrails: { changes: "ask" } }, "From now on every change asks you first.") }, "Always ask me first");
-      if (x.id === "caps") return h("span", { class: "row seclimitrow" }, h("span", { class: "note small" }, "$"), limit, h("button", { class: "primary small", onclick: () => (Number(limit.value) > 0 ? save({ guardrails: { maxTaskSpend: Number(limit.value) } }, `No task may spend more than $${Number(limit.value)}.`) : limit.focus()) }, "Set limit"));
-      if (x.id === "stored") return h("button", { class: "primary small", onclick: () => ((ui.securityTab = "backups"), show()) }, "Set up backups");
-      if (x.id === "masking") return h("button", { class: "primary small", onclick: () => save({ privacy: "mask" }, "Personal details are now hidden from AI services.") }, "Turn on");
+      if (x.id === "changes") return h("button", { class: "small", onclick: () => save({ guardrails: { changes: "ask" } }, "From now on every change asks you first.") }, "Always ask me first");
+      if (x.id === "caps") return h("span", { class: "row seclimitrow" }, h("span", { class: "note small" }, "$"), limit, h("button", { class: "small", onclick: () => (Number(limit.value) > 0 ? save({ guardrails: { maxTaskSpend: Number(limit.value) } }, `No task may spend more than $${Number(limit.value)}.`) : limit.focus()) }, "Set limit"));
+      if (x.id === "stored") return h("button", { class: "small", onclick: () => ((ui.securityTab = "backups"), show()) }, "Set up backups");
+      if (x.id === "masking") return h("button", { class: "small", onclick: () => save({ privacy: "mask" }, "Personal details are now hidden from AI services.") }, "Turn on");
       if (x.id === "web") return h("button", { class: "small", onclick: () => ((ui.securityTab = "agents"), show()) }, "Choose websites");
       if (x.id === "audit") return h("button", { class: "small", onclick: () => go("audit") }, "Open the Activity log");
       return null;
     };
-    const row = (x: Protection, withControl: boolean) => h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, x.name), h("span", { class: "note" }, x.words)), withControl ? control(x) : h("span", { class: "chip on" }, x.state === "on" ? "On" : "Partly"));
+    const row = (x: Protection, withControl: boolean) => h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, withControl ? (TO_DO[x.id] ?? x.name) : x.name), h("span", { class: "note" }, x.words)), withControl ? control(x) : h("span", { class: "chip on" }, x.state === "on" ? "On" : "Partly"));
     const on = mine.filter((x) => x.state === "on");
     const todo = mine.filter((x) => x.state !== "on");
     const report = () =>

@@ -15,9 +15,9 @@ const lines = (file: string) => read(file).split("\n").length;
 
 /** The most lines each file may have. Only ever lowered. */
 const LIMITS: Record<string, number> = {
-  "public/app.ts": 1_950,
+  "public/app.ts": 1_850,
   // The Files screens came out of app.ts whole; they are next to be split by kind of file.
-  "public/workspace.ts": 3_010,
+  "public/workspace.ts": 3_000,
   "src/local/server.ts": 1_650,
 };
 
@@ -60,7 +60,7 @@ test("no style is kept for a class that no code uses", () => {
 test("the screens' untyped values only get fewer", { timeout: 120_000 }, async () => {
   // The screens are checked strictly except for one rule: a value with no stated type. Turning that rule on reports
   // each such value; the count may only go down. Lower the number whenever it does.
-  const MOST = 1_908;
+  const MOST = 1_888;
   const { spawnSync } = await import("node:child_process");
   const out = spawnSync("npx", ["tsc", "-p", "tsconfig.ui.json", "--noImplicitAny"], { cwd: root, encoding: "utf8" }).stdout;
   const count = (out.match(/error TS/g) ?? []).length;

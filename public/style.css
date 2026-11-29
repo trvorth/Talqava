@@ -1070,36 +1070,7 @@ details.trysearch[open] summary { margin-bottom: 10px; }
 .mlabel.empty { border: 0; padding: 0; }
 
 /* The audit log. */
-.auditpage { max-width: 1240px; }
-.auditfilters { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
-.auditfilters input { flex: 1; min-width: 240px; }
-.auditfilters select { width: auto; }
-.auditstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-.auditstats > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); }
-.auditstats b { font-size: 20px; font-variant-numeric: tabular-nums; }
-.auditstats span { font-size: 12px; color: var(--muted); }
-.auditlist { border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); overflow: hidden; }
-.auditrow + .auditrow { border-top: 1px solid var(--line); }
-.auditrow summary { display: grid; grid-template-columns: 150px 210px 110px minmax(0, 1fr) 64px; gap: 10px; align-items: center; padding: 8px 14px; cursor: pointer; list-style: none; font-size: 13px; }
-.auditrow summary::-webkit-details-marker { display: none; }
-.auditrow summary:hover { background: var(--raised); }
-.auditrow.bad summary { box-shadow: inset 3px 0 0 var(--bad); }
-.atime { font: 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.awho { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.awho span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.akind { justify-self: start; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--soft); white-space: nowrap; }
-.akind.problem { color: var(--bad-ink); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
-.akind.spend { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
-.akind.tool { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
-.awhat { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.awhat b { font-weight: 500; }
-.adetail { color: var(--muted); font-family: var(--mono); font-size: 12px; }
-.acost { text-align: right; font: 12px var(--mono); color: var(--soft); font-variant-numeric: tabular-nums; }
-.auditrow.bad .acost { color: var(--bad-ink); }
-.auditmore { padding: 4px 14px 14px 174px; display: flex; flex-direction: column; gap: 8px; }
-.auditmore pre { margin: 0; padding: 10px 12px; border-radius: var(--r-m); background: var(--bg); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: var(--soft); }
 .sysavatar.small { width: 20px; height: 20px; border-radius: 5px; font-size: 10px; }
-@media (max-width: 1100px) { .auditrow summary { grid-template-columns: 120px 150px minmax(0, 1fr) 56px; } .akind { display: none; } .auditmore { padding-left: 14px; } .auditstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* The Organization page: the owner's chart, built and edited by hand. */
 .orgx { max-width: 1400px; display: flex; flex-direction: column; gap: 12px; }
