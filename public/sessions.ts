@@ -9,6 +9,7 @@ import { newTaskDialog } from "/tasks.js";
 import { loadMail, mailMessages, markOf } from "/mailbox.js";
 import { micButton } from "/speech.js";
 import { ago, money } from "/words.js";
+import { greeting, homeSummary, kindOfWaiting, suggestions } from "/home-lines.js";
 
 export function conversationPane({ tools = false }: any = {}) {
   ui.log = h("div", { class: "col" });
@@ -90,10 +91,24 @@ export async function openNeed({ quest = null, chat = null }: { quest?: string |
   if (found) ui.mailOpen = found.id;
   go("inbox");
 }
-/** The line that says how much is waiting, with the way to it. Nothing when nothing waits. */
-function needsLine() {
-  const n = waitingOnOwner().length;
-  return n ? h("div", { class: "needsline", role: "status" }, h("span", { class: "grow" }, h("b", {}, `${n} thing${n === 1 ? "" : "s"} need${n === 1 ? "s" : ""} you.`), " Approvals, questions and finished work to accept are all in your Inbox."), h("button", { class: "small", onclick: () => go("inbox") }, "Open the Inbox")) : null;
+/** A waiting thing's kind, whatever sort of message carries it. */
+const kindOf = (m: any) => kindOfWaiting(m.kind === "need" ? m.need.kind : m.label === "failed" && !["pagechange", "rowchange", "proposal", "reminder"].includes(m.kind) ? "failed" : m.kind);
+const PREFIX = /^(Approval needed|Plan to approve|Needs your answer before starting|To review|Ready for your review|Did not pass its check|Could not finish|Stopped at its budget|Suggested change|Table change|Proposal|Reminder): /;
+
+/**
+ * What needs the owner, on Home: the two that have waited longest, each with the button that opens it in the Inbox.
+ * The Inbox holds the rest. Nothing when nothing waits.
+ */
+function needsCard() {
+  const waiting = waitingOnOwner().slice().sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  if (!waiting.length) return null;
+  const open = (m: any) => ((ui.mailOpen = m.id), go("inbox"));
+  const row = (m: any) => {
+    const kind = kindOf(m);
+    const who = m.bot ? roleOf(m.bot.id)?.title || m.bot.title || m.bot.name : "Talqava";
+    return h("div", { class: "simplerow needs" }, h("button", { class: "plain simplerowmain", onclick: () => open(m), title: m.subject }, m.bot ? keycap(m.bot, 36, kind.tone === "fix" ? "stuck" : "waiting", m.bot.type) : h("span", { class: "simpletile", "aria-hidden": "true" }, icon("inbox")), h("span", { class: "simplewords" }, h("b", {}, m.subject.replace(PREFIX, "")), h("span", { class: "note small" }, `${who} · ${kind.words.toLowerCase()} · ${ago(m.at)}`))), h("button", { class: kind.tone === "yes" ? "small primary" : "small", onclick: () => open(m) }, kind.button));
+  };
+  return h("div", { class: "simplecard homeneeds", role: "status" }, waiting.slice(0, 2).map(row), waiting.length > 2 ? h("button", { class: "plain link small simplemore", onclick: () => go("inbox") }, `And ${waiting.length - 2} more in your Inbox`) : null);
 }
 
 /** How a session stands, as words in its colour. */
@@ -108,24 +123,43 @@ export async function sessionsView() {
   ui.log = null;
   const col = h("div", { class: "col page simplepage" });
   fill(ui.body, h("main", { class: "center" }, col));
-  const again = () => state.view === "sessions" && draw();
+  const again = () => state.view === "sessions" && (drawTop(), draw());
   // The box: what is typed here starts a new session, as on the New page.
-  const ask = h("input", { id: "sessions-ask", type: "text", placeholder: "Ask your assistant. Type @ and a name to hand it to someone on your team.", "aria-label": "Start something new", autocomplete: "off" });
+  const ask = h("input", { id: "sessions-ask", type: "text", placeholder: "Ask your assistant anything. Type @ and a name to hand it to someone on your team.", "aria-label": "Start something new", autocomplete: "off" });
   const send = () => {
     const text = ask.value.trim();
     if (!text) return ask.focus();
     ui.pendingAsk = text;
     go("chat");
   };
-  const box = h("form", { class: "card simpleask", onsubmit: (e) => (e.preventDefault(), send()) }, ask, h("div", { class: "row wrap simpleasktools" }, h("span", { class: "note small grow" }, "It asks you before it sends, changes or deletes anything."), state.config && !needsKey(state.config) ? modelPicker() : null, h("button", { class: "primary" }, "Send")));
+  const box = h("form", { class: "card simpleask", onsubmit: (e) => (e.preventDefault(), send()) }, ask, h("div", { class: "row wrap simpleasktools" }, h("span", { class: "note small grow" }, "It asks you before it sends, changes or deletes anything."), state.config && !needsKey(state.config) ? modelPicker() : null, h("button", { class: "primary" }, "Ask")));
   const list = h("div", { class: "simplelist" });
-  // Before the app can do anything: an AI model to think with, and a team to do the work.
+  const lead = h("p", { class: "lead" });
+  const needSlot = h("div", { class: "homeneedslot" });
+  // A few things to try: pressing one puts it in the box, ready to send or change.
+  const tries = h("div", { class: "row wrap hometries", role: "group", "aria-label": "Things to try" });
+  const drawTop = () => {
+    const sessions = state.sessions ?? [];
+    const sum = homeSummary(waitingOnOwner().length, sessions.filter((x) => x.state === "working").length, ui.homeSpent ?? 0, money);
+    fill(lead, h("b", {}, sum.lead), ` ${sum.rest}`);
+    fill(needSlot, needsCard());
+    const connected = (id: RegExp) => (ui.homeLinks ?? []).some((i: any) => i.state === "connected" && id.test(i.id));
+    fill(tries, suggestions({ team: activeOrg().members?.length > 0, mail: connected(/gmail|outlook/), calendar: connected(/calendar|outlook/), tasks: sessions.some((x) => x.kind === "task") }).map((text) => h("button", { class: "chip hometry", onclick: () => ((ask.value = text), ask.focus()) }, text)));
+  };
+  // The first day: the three things between a new owner and a first result. Gone once all three are done.
   const setupCard = () => {
-    const steps = [
-      ["Connect an AI model", "Your agents think with it. Pick a service and paste its key, or use a free model on this computer.", !needsKey(state.config), "Connect", () => ((ui.integration = "ai-models"), go("integrations"))],
-      ["Set up your team", "Say what kind of business you run; Talqava suggests who you need.", !state.orgs || activeOrg().members?.length > 0, "Set up", () => ((ui.setup = { step: "mission" }), go("setup"))],
-    ].filter((x) => !x[2]);
-    return steps.length ? h("div", { class: "card form askset simpleset" }, h("b", {}, steps.length === 2 ? "Two things first" : "One thing first"), steps.map(([title, about, , label, run], i) => h("div", { class: "istep" }, h("span", { class: "istepmark", "aria-hidden": "true" }, String(i + 1)), h("div", { class: "grow" }, h("b", {}, title), h("div", { class: "note small" }, about)), h("button", { class: i === 0 ? "primary" : "", onclick: run }, label)))) : null;
+    const steps: [string, string, boolean, string, () => void][] = [
+      ["Connect an AI model", "Your team thinks with it. Pick a service and paste its key, or use a free model on this computer.", !needsKey(state.config), "Connect", () => ((ui.integration = "ai-models"), go("integrations"))],
+      ["Add your first agent", "Pick a job, such as a bookkeeper or an assistant. Adding one is free.", !state.orgs || activeOrg().members?.length > 0, "Pick a job", () => go("market")],
+      ["Give it something to do", "One sentence is enough. It asks before it sends or changes anything.", (state.sessions ?? []).some((x) => x.kind === "task"), "Give a task", () => go("tasks")],
+    ];
+    if (steps.every((x) => x[2])) return null;
+    const next = steps.findIndex((x) => !x[2]);
+    return h(
+      "div",
+      { class: "simplecard homesteps" },
+      steps.map(([title, about, done, label, run], i) => h("div", { class: `secline homestep ${done ? "done" : i === next ? "now" : ""}` }, h("span", { class: "homestepmark", "aria-hidden": "true" }, done ? "✓" : String(i + 1)), h("div", { class: "seclinewords" }, h("b", {}, title), h("span", { class: "note" }, done ? "Done." : about)), !done && i === next ? h("button", { class: "small primary", onclick: run }, label) : null)),
+    );
   };
   const setupSlot = h("div", { class: "simplesetslot" });
   const change = (x, patch, done?) =>
@@ -184,7 +218,6 @@ export async function sessionsView() {
     const chip = (id, label) => ((n) => (n || id === "all" || f === id ? h("button", { class: `simplechip ${f === id ? "on" : ""}`, "aria-pressed": String(f === id), onclick: () => ((ui.sessFilter = id), draw()) }, `${label} ${n}`) : null))(live.filter(is[id]).length);
     fill(
       list,
-      needsLine(),
       live.length ? h("div", { class: "row wrap simplechips", role: "group", "aria-label": "Show" }, chip("all", "All"), chip("needs", "Needs you"), chip("working", "Working"), chip("done", "Done")) : null,
       group("Today", now),
       group("Earlier", earlier),
@@ -196,10 +229,13 @@ export async function sessionsView() {
   const spaces = state.spaces?.length ? h("select", { class: "simplespace", "aria-label": "Project", title: "Show one project's sessions" }, h("option", { value: "", selected: !state.space }, "General"), state.spaces.map((sp) => h("option", { value: sp.id, selected: sp.id === state.space }, sp.name))) : null;
   spaces?.addEventListener("change", () => (setSpace(spaces.value), draw()));
   const first = state.me?.person ? state.me.person.name.split(" ")[0] : "";
-  fill(col, h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, first ? `What do you need done, ${first}?` : "What do you need done?"), h("p", { class: "lead" }, "Your assistant answers here, and what you asked is below. Work for your team goes under Tasks.")), spaces), setupSlot, box, list);
+  fill(col, h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, greeting(new Date().getHours(), first)), lead), spaces), needSlot, setupSlot, box, tries, list);
+  drawTop();
   fill(setupSlot, setupCard());
   draw();
-  await Promise.all([refreshList(), state.crew ? null : loadCrew().catch(() => {}), state.orgs ? null : loadOrgs().catch(() => {}), state.mail ? null : loadMail().catch(() => {})]);
+  // What today has cost, and which services are connected (for the sentence at the top and the things to try).
+  const extras = Promise.all([api("GET", "usage?days=7").then((r) => (ui.homeSpent = r.byDay?.at(-1)?.cost ?? 0)), ui.homeLinks ? null : api("GET", "integrations").then((list) => (ui.homeLinks = Array.isArray(list) ? list : (list?.integrations ?? [])))]).catch(() => {});
+  await Promise.all([refreshList(), extras, state.crew ? null : loadCrew().catch(() => {}), state.orgs ? null : loadOrgs().catch(() => {}), state.mail ? null : loadMail().catch(() => {})]);
   if (state.view === "sessions") fill(setupSlot, setupCard());
   again();
 }

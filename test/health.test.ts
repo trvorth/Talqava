@@ -60,7 +60,7 @@ test("no style is kept for a class that no code uses", () => {
 test("the screens' untyped values only get fewer", { timeout: 120_000 }, async () => {
   // The screens are checked strictly except for one rule: a value with no stated type. Turning that rule on reports
   // each such value; the count may only go down. Lower the number whenever it does.
-  const MOST = 1_843;
+  const MOST = 1_841;
   const { spawnSync } = await import("node:child_process");
   const out = spawnSync("npx", ["tsc", "-p", "tsconfig.ui.json", "--noImplicitAny"], { cwd: root, encoding: "utf8" }).stdout;
   const count = (out.match(/error TS/g) ?? []).length;

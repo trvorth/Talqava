@@ -11,6 +11,7 @@ import { diffText, openPage } from "/workspace.js";
 import { briefingEdit } from "/schedules.js";
 import { renderMarkdown } from "/markdown.js";
 import { NAMES, money, shortWhen, when } from "/words.js";
+import { dayGroup, inboxSummary, kindOfWaiting } from "/home-lines.js";
 
 // Every task the person assigned is a message thread from the agent doing it; approvals, failures and budget
 // stops arrive as messages too. The person reads, saves (stars), archives and deletes them like email. Only
@@ -174,15 +175,13 @@ function briefingFor(m) {
 /** The Inbox's three lists. A message is in exactly one: it waits on the owner, it is news, or it is put away. */
 const waitsOnYou = (m) => m.label === "needs" || m.label === "failed";
 const INBOX_TABS: [string, string, (m: any, mark: any) => boolean][] = [
-  ["waiting", "Waiting on you", (m, k) => waitsOnYou(m) && !k.archived && !k.deletedAt],
+  ["waiting", "Waiting for you", (m, k) => waitsOnYou(m) && !k.archived && !k.deletedAt],
   ["updates", "Updates", (m, k) => !waitsOnYou(m) && !k.archived && !k.deletedAt],
-  ["done", "Archive", (m, k) => k.archived && !k.deletedAt],
+  ["done", "Dealt with", (m, k) => k.archived && !k.deletedAt],
 ];
-/** What kind of decision a waiting message is, in a few words. */
-function waitingKind(m) {
-  const need = { approval: "Needs your yes", plan: "Plan to approve", asking: "A question before starting", taskreview: "Finished work to review", review: "Changes to review", check: "Did not pass its check", failed: "Could not finish", budget: "Stopped at its budget", chat: "A chat is waiting", monthly: "Monthly budget reached", total: "Monthly budget reached", service: "A service is not working" };
-  const own = { pagechange: "Suggested change", rowchange: "Table change", proposal: "Proposed position", reminder: "Reminder" };
-  return m.kind === "need" ? (need[m.need.kind] ?? "Needs you") : (own[m.kind] ?? (m.label === "failed" ? "Needs a look" : "Needs you"));
+/** What kind of thing a waiting message is: a decision said one of a few ways, or something to fix. */
+function waitingKind(m: any) {
+  return kindOfWaiting(m.kind === "need" ? m.need.kind : m.label === "failed" && !["pagechange", "rowchange", "proposal", "reminder"].includes(m.kind) ? "failed" : m.kind);
 }
 
 export function inboxView() {
@@ -198,7 +197,9 @@ export function inboxView() {
   ui.mailTabs = h("div", { class: "inboxtabs", role: "tablist", "aria-label": "Inbox" });
   ui.mailList = h("div", { class: "inboxlist" });
   ui.mailRead = h("article", { class: "inboxread mailread" });
-  ui.inbox = h("div", { class: "inbox2" }, h("div", { class: "inboxhead" }, h("h1", {}, "Inbox"), h("div", { class: "inboxbar" }, ui.mailTabs, find)), h("div", { class: "inboxpanes" }, ui.mailList, ui.mailRead));
+  ui.mailSum = h("p", { class: "lead" });
+  ui.mailTools = h("span", { class: "inboxtools" });
+  ui.inbox = h("div", { class: "inbox2" }, h("div", { class: "inboxhead" }, h("h1", {}, "Inbox"), ui.mailSum, h("div", { class: "inboxbar" }, ui.mailTabs, ui.mailTools, find)), h("div", { class: "inboxpanes" }, ui.mailList, ui.mailRead));
   fill(ui.body, h("main", { class: "center" }, ui.inbox));
   // Opened from elsewhere on one message: show the list it is in.
   ui.mailJump = Boolean(ui.mailOpen);
@@ -236,6 +237,12 @@ export function renderInbox() {
       ),
     ),
   );
+
+  // One sentence on how much waits and since when; on Updates, one button reads them all.
+  const sum = inboxSummary(waiting, inTab("waiting").map((m: any) => String(m.at)).sort()[0] ?? null);
+  fill(ui.mailSum, h("b", {}, sum.lead), sum.rest ? ` ${sum.rest}` : "");
+  const unreadIds = inTab("updates").filter(isUnread).map((m: any) => m.id);
+  fill(ui.mailTools, tab === "updates" && !words.length && unreadIds.length ? h("button", { class: "plain link small", onclick: () => mailMark(unreadIds, { read: true }) }, "Mark all as read") : null);
 
   // Typing an answer is never interrupted by a refresh.
   const typing = ui.inbox.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName ?? "") && !document.activeElement?.classList.contains("inboxfind");
@@ -277,14 +284,14 @@ export function renderInbox() {
       }
       fill(
         node,
-        h("div", { class: "inboxcardtop" }, m.bot ? keycap(m.bot, 28, "", m.bot.type) : h("span", { class: "sysavatar", "aria-hidden": "true" }, "T"), h("div", { class: "grow" }, h("span", { class: `inboxkind ${m.label}` }, waitingKind(m)), h("b", {}, title), h("span", { class: "note small" }, meta)), h("span", { class: "note small inboxwhen" }, shortWhen(m.at))),
+        h("div", { class: "inboxcardtop" }, m.bot ? keycap(m.bot, 28, "", m.bot.type) : h("span", { class: "sysavatar", "aria-hidden": "true" }, "T"), h("div", { class: "grow" }, h("span", { class: `inboxkind ${waitingKind(m).tone}` }, waitingKind(m).words), h("b", {}, title), h("span", { class: "note small" }, meta)), h("span", { class: "note small inboxwhen" }, shortWhen(m.at))),
         h("div", { class: "inboxcardbody" }, body, reply),
         h(
           "div",
           { class: "inboxcardfoot" },
           h("span", { class: "grow" }),
           // A problem with nothing left to decide can be archived.
-          m.label === "failed" || m.kind === "task" ? h("button", { class: "plain link small", title: "Move it to Archive. The task and its work are kept.", onclick: put }, "Archive") : null,
+          m.label === "failed" || m.kind === "task" ? h("button", { class: "plain link small", title: "Move it to Dealt with. The task and its work are kept.", onclick: put }, "Mark as dealt with") : null,
           h("button", { class: "plain link small", title: approvalOf ? "Answers Don't allow, then removes this card. The task is kept." : m.q ? "Removes this card from the Inbox. The task is kept, and still shows under Tasks." : "Removes this card from the Inbox.", onclick: remove }, "Delete"),
         ),
       );
@@ -297,7 +304,7 @@ export function renderInbox() {
       shown.length
         ? shown.map(card)
         : [
-            h("div", { class: "inboxcalm" }, h("span", { class: "inboxcalmmark", "aria-hidden": "true" }, "✓"), h("b", {}, "Nothing is waiting on you."), h("span", { class: "note" }, working.length ? `Your team is working on ${working.length === 1 ? "1 thing" : `${working.length} things`}. A number appears on Inbox when one needs your yes.` : "When an agent needs your yes, it shows here.")),
+            h("div", { class: "inboxcalm" }, h("span", { class: "inboxcalmmark", "aria-hidden": "true" }, "✓"), h("b", {}, "Nothing is waiting for you."), h("span", { class: "note" }, working.length ? `Your team is working on ${working.length === 1 ? "1 thing" : `${working.length} things`}. A number appears on Inbox when one needs your yes.` : "When an agent needs your yes, it shows here.")),
             working.length ? h("div", { class: "inboxrows calmrows" }, working.map((m) => h("button", { class: "plain inboxrow", onclick: () => ((ui.mailTab = "updates"), (ui.mailOpen = m.id), renderInbox()) }, m.bot ? keycap(m.bot, 22, "working", m.bot.type) : null, h("span", { class: "grow" }, h("b", {}, m.subject), h("span", { class: "note small" }, `${who(m)}, working`))))) : null,
           ],
     );
@@ -318,13 +325,20 @@ export function renderInbox() {
       "button",
       { class: `plain inboxrow ${isUnread(m) ? "unread" : ""} ${open?.id === m.id ? "open" : ""}`, style: m.bot ? botStyle(m.bot) : "", onclick: () => openMail(m) },
       m.bot ? keycap(m.bot, 22, m.label === "working" ? "working" : "", m.bot.type) : h("span", { class: "sysavatar", "aria-hidden": "true" }, "T"),
-      h("span", { class: "grow" }, h("b", {}, m.subject), h("span", { class: "note small" }, [who(m), waitsOnYou(m) ? "waiting on you" : m.label === "working" ? "working" : "", shortWhen(m.at)].filter(Boolean).join(", "))),
+      h("span", { class: "grow" }, h("b", {}, m.subject), h("span", { class: "note small" }, [who(m), waitsOnYou(m) ? "waiting for you" : m.label === "working" ? "working" : "", shortWhen(m.at)].filter(Boolean).join(", "))),
+      h("span", { class: "inboxnews" }, waitsOnYou(m) ? waitingKind(m).words : briefingFor(m) ? "Repeating" : m.label === "working" ? "Working" : m.label === "done" ? "Done" : "Update"),
     );
+  /** Rows under the day they belong to. A search shows one list, since it runs across every day. */
+  const byDay = (list: any[]) => {
+    if (words.length) return h("div", { class: "inboxrows" }, list.map(row));
+    const days = ["Today", "Yesterday", "Earlier this week", "Older"].map((day) => [day, list.filter((m: any) => dayGroup(m.at) === day)] as [string, any[]]).filter(([, xs]) => xs.length);
+    return days.map(([day, xs]) => [h("div", { class: "label inboxday" }, day), h("div", { class: "inboxrows" }, xs.map(row))]);
+  };
   const listKey = JSON.stringify([ui.mailNote, tab, words, open?.id, shown.map((m) => [m.id, m.subject, m.at, m.label, isUnread(m), agentName(m.bot)])]);
   if (listKey !== ui.mailListKey) {
     ui.mailListKey = listKey;
-    const empty = words.length ? "Nothing matches that search." : tab === "updates" ? "No updates yet. When your team finishes or reports on work, it shows here." : "Nothing is archived yet. Press Archive on an update to move it here.";
-    fill(ui.mailList, ui.mailNote ? h("div", { class: "banner error" }, ui.mailNote) : null, words.length ? h("p", { class: "note small" }, `${shown.length} result${shown.length === 1 ? "" : "s"} across the Inbox`) : null, shown.length ? h("div", { class: "inboxrows" }, shown.map(row)) : h("div", { class: "inboxcalm" }, h("span", { class: "note" }, empty)));
+    const empty = words.length ? "Nothing matches that search." : tab === "updates" ? "No updates yet. When your team finishes or reports on work, it shows here." : "Nothing here yet. What you have answered, or marked as dealt with, is kept here.";
+    fill(ui.mailList, ui.mailNote ? h("div", { class: "banner error" }, ui.mailNote) : null, words.length ? h("p", { class: "note small" }, `${shown.length} result${shown.length === 1 ? "" : "s"} across the Inbox`) : null, shown.length ? byDay(shown) : h("div", { class: "inboxcalm" }, h("span", { class: "note" }, empty)));
   }
   ui.mailNote = null;
   ui.inbox.classList.toggle("reading", Boolean(open && ui.mailOpen));
@@ -361,7 +375,7 @@ export function renderInbox() {
       }, "Delete"),
       put
         ? h("button", { class: "small", title: "Move it back to Updates", onclick: () => mailMark([open.id], { archived: false }) }, "Move back")
-        : h("button", { class: "small primary", title: "Move it to Archive. The task and its work are kept.", onclick: () => ((ui.mailOpen = null), mailMark([open.id], { archived: true, read: true })) }, "Archive"),
+        : h("button", { class: "small primary", title: "Move it to Dealt with. The task and its work are kept.", onclick: () => ((ui.mailOpen = null), mailMark([open.id], { archived: true, read: true })) }, "Mark as dealt with"),
     ),
     parts.slice(1),
   );
@@ -400,7 +414,7 @@ function readMail(m) {
     mark.deletedAt
       ? h("button", { class: "small", onclick: () => mailMark([m.id], { deleted: false }) }, "Restore")
       : [
-          h("button", { class: "small", onclick: () => ((ui.mailOpen = mark.archived ? m.id : null), mailMark([m.id], { archived: !mark.archived })) }, mark.archived ? "Move to Inbox" : "Archive"),
+          h("button", { class: "small", onclick: () => ((ui.mailOpen = mark.archived ? m.id : null), mailMark([m.id], { archived: !mark.archived })) }, mark.archived ? "Move to Inbox" : "Mark as dealt with"),
           h("button", { class: "small", onclick: () => ((ui.mailOpen = null), mailMark([m.id], { deleted: true })) }, "Delete"),
           h("button", { class: "small", onclick: () => ((ui.mailOpen = null), mailMark([m.id], { read: false })) }, "Mark unread"),
           h("button", { class: `small ${mark.starred ? "on" : ""}`, "aria-pressed": String(Boolean(mark.starred)), onclick: () => mailMark([m.id], { starred: !mark.starred }) }, mark.starred ? "★ Saved" : "☆ Save"),
