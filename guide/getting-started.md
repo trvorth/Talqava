@@ -54,10 +54,9 @@ Start with two or three positions. You can always add more. See [Organization](o
 
 ### 4. Give your first task
 
-1. On **New**, type **@**, the agent's name and what you want, and press Enter. Or open **Tasks** and press **+ New task**, which has more options. (You can also give a task from **Agents**, or to one agent with **Give a task**.)
-2. Under **Task**, write what you want in one line, for example "Find ten wholesale bakeries near us".
-3. Under **Details**, say what a good result looks like.
-4. Choose who to **Assign to** and the **Priority**, then press **Create task**.
+1. Open **Tasks** and type what you want in the box at the top, for example "Find ten wholesale bakeries near us", with what a good result looks like.
+2. Read who Talqava suggests for it, and choose someone else if you prefer.
+3. Press **Give the task**. **More choices** has the priority and the project. (You can also give a task to one agent from its page under **Team**.)
 
 With **Check first** on (the standard setting), the agent first checks it has what it needs. If something is missing, it asks you plain questions in your Inbox instead of guessing.
 
@@ -91,7 +90,7 @@ The strip at the left has five places, each with its name under its icon: **Home
 - **By project** appears once a project has tasks in it, or when you switch on **Projects** under Settings › Labs: one card for each piece of work, with its goal, how far along it is, what it has cost and whether it needs you. See [Projects](projects.md).
 
 **Team**: Who does the work, and what they know. Its tabs:
-- **People**: one card for each agent: its job, what it is doing now, what it got done this week, and a **Give a task** button (or **Answer**, when it is waiting for you). **Add someone** opens a short list of twelve jobs to add, with a search for the rest. See [Add someone](marketplace.md).
+- **People**: one sentence on where the team stands, then one card for each agent, grouped by who leads whom. A card names the task that agent is on, what it got done this week and what it cost this month, with the one button that fits: **Give a task**, **Read it** or **Answer**. A card with an amber edge is waiting for you. Clicking a card opens that agent's page: a box for giving it work, what it is doing now, what is next and what it did lately, and beside those its month, what it may do and how it works. **Change its job, abilities and look** opens the full form. **Add someone** opens a short list of twelve jobs to add, with a search for the rest. See [Add someone](marketplace.md).
 - **Who reports to whom** is one press away from People: your team's groups, where you add positions, set who reports to whom and set budgets. The chart, list, access and memory views of it are set aside under Settings › Labs (**Organization chart views**). The older **Work in progress** page (every running task, the week's figures by department, ready-made tasks) is set aside the same way; Tasks shows the work.
 - **What they know**: what your agents know, in two parts you switch between at the top. **Memory** is what they should always remember (see [Memory](memory.md)); **Skills** are procedures they wrote down for themselves (see [Skills](skills.md)).
 

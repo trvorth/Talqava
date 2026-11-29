@@ -4,9 +4,10 @@
 // nothing here runs until the page has started.
 import { activeOrg, api, attempt, botStyle, fill, go, h, inboxItems, isLive, keycap, lab, loadCrew, loadOrgs, loadQuests, modelChip, mood, ownTasks, paletteHint, remember, renderTop, roleOf, standing, startTask, state, ui, updateCard } from "/app.js";
 import { stepWords } from "/messages.js";
-import { newTaskDialog } from "/tasks.js";
+import { openTask } from "/tasks.js";
+import { teamSummary } from "/task-lines.js";
 import { openNeed } from "/sessions.js";
-import { NAMES, basename, money, plainStep, shortWhen } from "/words.js";
+import { NAMES, ago, basename, money, plainStep, shortWhen } from "/words.js";
 
 export function homeView() {
   ui.body.className = "body three";
@@ -33,8 +34,9 @@ function orgBots() {
 }
 
 /**
- * Team › People: one card for each agent on the team, saying its job, what it is doing now and what it got done
- * this week, with the one button that fits: give it a task, or answer it when it is waiting on the owner.
+ * Team › People: one sentence on where the team stands, then a card for each person, grouped by who leads whom. A
+ * card names the task that person is on, what they got done this week and what they cost this month, with the one
+ * button that fits: read what they finished, answer them, or give them a task.
  */
 export async function peopleView() {
   ui.body.className = "body";
@@ -43,43 +45,63 @@ export async function peopleView() {
   fill(ui.body, h("main", { class: "center" }, col));
   const draw = () => {
     const bots = orgBots();
+    const org = activeOrg();
     const week = Date.now() - 7 * 86400_000;
-    const quests = state.quests ?? [];
-    const live = new Map<any, any>(quests.filter(isLive).map((q) => [q.bot.id, q]));
-    const card = (bot) => {
+    const tasks: any[] = ui.tasks ?? [];
+    const paused = new Set<any>((ui.pausedAgents ?? []).map((a: any) => a.bot));
+    /** What a person is on now: something waiting for the owner first, then what they are working on. */
+    const standOf = (bot: any) => {
+      const mine = tasks.filter((t: any) => t.owner === bot.id);
+      const needs = mine.find((t: any) => t.status === "review") ?? mine.find((t: any) => t.status === "waiting" || t.status === "blocked");
+      const working = mine.find((t: any) => t.status === "working");
+      const last = mine.filter((t: any) => t.status === "done").sort((a: any, b: any) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      return { needs, working, last, done: mine.filter((t: any) => t.status === "done" && Date.parse(t.updatedAt) > week).length };
+    };
+    const card = (bot: any) => {
       const role = roleOf(bot.id);
-      const q = live.get(bot.id);
-      const waiting = q?.status === "waiting";
+      const { needs, working, last, done } = standOf(bot);
       const stopped = bot.month?.state === "stopped";
-      const done = quests.filter((x) => x.bot.id === bot.id && !isLive(x) && Date.parse(x.updatedAt ?? x.createdAt) > week);
-      const spent = quests.filter((x) => x.bot.id === bot.id && Date.parse(x.updatedAt ?? x.createdAt) > week).reduce((sum, x) => sum + (x.cost || 0), 0);
-      const now = waiting
-        ? [h("span", { class: "simplestate wait" }, "Waiting for you:"), ` ${q.title}`]
-        : q
-          ? [h("span", { class: "simplestate ok" }, "Working"), ` on ${q.title}`]
-          : stopped
-            ? [h("span", { class: "simplestate bad" }, "At its monthly limit."), " It starts no new work until you raise it."]
-            : [h("b", {}, "Free."), " Give it something to do."];
+      const leads = org.members.some((m: any) => m.manager === bot.id);
+      const now = paused.has(bot.id)
+        ? [h("b", {}, "Paused."), " Its tasks wait until you resume it."]
+        : needs
+          ? [h("span", { class: "simplestate wait" }, "Waiting for you"), needs.status === "review" ? ` to read “${needs.title}”` : needs.status === "blocked" ? `: stuck on “${needs.title}”` : ` to answer on “${needs.title}”`]
+          : working
+            ? [h("span", { class: "simplestate ok" }, "Working on"), ` ${working.title}`]
+            : stopped
+              ? [h("span", { class: "simplestate bad" }, "At its monthly limit."), " It starts no new work until you raise it."]
+              : [h("b", {}, "Free."), last ? ` Last did “${last.title}”, ${ago(last.updatedAt)}.` : " Give it something to do."];
+      const button = needs
+        ? h("button", { class: "small", onclick: () => (needs.status === "waiting" && needs.quest ? openNeed({ quest: needs.quest }) : openTask(needs.id)) }, needs.status === "review" ? "Read it" : needs.status === "waiting" ? "Answer" : "Have a look")
+        : h("button", { class: "small", onclick: () => go("bot", bot.id) }, "Give a task");
+      const spent = bot.month?.spent ?? 0;
       return h(
         "article",
-        { class: "card personcard" },
-        h("button", { class: "plain personhead", onclick: () => go("bot", bot.id), title: "Open this agent's page: its instructions, abilities and limits" }, keycap(bot, 44, waiting ? "waiting" : q ? "working" : "", bot.type), h("span", { class: "personname" }, h("b", {}, role?.title || bot.title || bot.name), h("span", { class: "persondept" }, departmentOf(bot.id)))),
+        { class: `card personcard ${needs ? "needs" : ""}` },
+        h("button", { class: "plain personhead", onclick: () => go("bot", bot.id), title: "Open this person's page: its work, what it may do and its limits" }, keycap(bot, 44, needs ? "waiting" : working ? "working" : "", bot.type), h("span", { class: "personname" }, h("b", {}, role?.title || bot.title || bot.name), h("span", { class: "persondept" }, leads ? `Leads ${departmentOf(bot.id)}` : departmentOf(bot.id)))),
         h("p", { class: "note small personnow" }, now),
-        h("div", { class: "row personend" }, h("span", { class: "projfigures grow" }, `${done.length} done this week${spent >= 0.005 ? `, ${money(spent)}` : ""}`), waiting ? h("button", { class: "small", onclick: () => openNeed({ quest: q.id }) }, "Answer") : h("button", { class: "small", onclick: () => newTaskDialog({ owner: bot.id }) }, "Give a task")),
+        h("div", { class: "row personend" }, h("span", { class: "projfigures grow" }, `${done} done this week${spent >= 0.005 ? ` · ${money(spent)} this month` : ""}`), button),
       );
     };
-    const all = quests.filter((x) => Date.parse(x.updatedAt ?? x.createdAt) > week);
+    const stands = bots.map(standOf);
+    const sum = teamSummary(bots.length, stands.filter((x: any) => !x.needs && x.working).length, stands.filter((x: any) => x.needs).length, stands.filter((x: any) => !x.needs && !x.working).length);
+    const groups = byDepartment(bots);
+    const leadOf = (name: any) => org.members.find((m: any) => m.department === name && org.members.some((x: any) => x.manager === m.bot && x.department === name))?.title;
     fill(
       col,
-      h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, "Your team"), h("p", { class: "lead" }, bots.length ? `${bots.length === 1 ? "One agent" : `${bots.length} agents`}, each with one job. Pick one to give it work or see what it is doing.` : "Your team is the agents who do the work, each with one job.")), h("button", { class: "primary", onclick: () => go("market") }, "Add someone")),
+      h("div", { class: "row wrap simplehead" }, h("div", { class: "grow" }, h("h1", {}, "Your team"), h("p", { class: "lead" }, bots.length ? [h("b", {}, sum.lead), ` ${sum.rest}`] : "Your team is the agents who do the work, each with one job.")), h("button", { class: "primary", onclick: () => go("market") }, "Add someone")),
       bots.length
-        ? h("div", { class: "persongrid" }, bots.map(card))
+        ? groups.map(([name, members], i) => [
+            groups.length > 1 ? h("h2", { class: "simplelabel persongroup" }, name, leadOf(name) ? h("span", { class: "simplecount" }, ` led by ${leadOf(name)}`) : null) : null,
+            h("div", { class: "persongrid" }, members.map(card), i === groups.length - 1 ? h("button", { class: "plain personadd", onclick: () => go("market") }, h("b", {}, "Add someone"), h("span", { class: "note small" }, "Pick a job, such as a researcher or a proposal writer.")) : null),
+          ])
         : h("div", { class: "card quiet firsttask" }, h("b", {}, "Nobody on your team yet."), h("p", { class: "note" }, "Say what your business does and Talqava suggests who you need, or add people one at a time."), h("div", { class: "row wrap" }, h("button", { class: "primary", onclick: () => ((ui.setup = { step: "mission" }), go("setup")) }, "Set up your team"))),
-      bots.length ? h("p", { class: "note small" }, all.length ? `This week your team finished ${all.filter((x) => !isLive(x)).length} task${all.filter((x) => !isLive(x)).length === 1 ? "" : "s"} for ${money(all.reduce((sum, x) => sum + (x.cost || 0), 0))}. ` : "", h("button", { class: "plain link", onclick: () => go("team") }, "See who reports to whom"), lab("desk") ? [" · ", h("button", { class: "plain link", onclick: () => go("home") }, "See the work in progress")] : null) : null,
+      bots.length ? h("p", { class: "note small" }, h("button", { class: "plain link", onclick: () => go("team") }, "See who reports to whom"), lab("desk") ? [" · ", h("button", { class: "plain link", onclick: () => go("home") }, "See the work in progress")] : null) : null,
     );
   };
   draw();
-  await Promise.all([loadCrew().catch(() => {}), state.orgs ? null : loadOrgs().catch(() => {})]);
+  const work = api("GET", "work").then((data) => ((ui.tasks = data.items), (ui.pausedAgents = data.pausedAgents ?? []))).catch(() => {});
+  await Promise.all([work, loadCrew().catch(() => {}), state.orgs ? null : loadOrgs().catch(() => {})]);
   if (state.view === "people") draw();
 }
 
