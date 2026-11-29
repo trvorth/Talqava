@@ -10,8 +10,8 @@ test("one sentence says where the tasks and the team stand", () => {
   assert.deepEqual(tasksSummary(2, 3, 5), { lead: "2 need you.", rest: "3 are being worked on, and 5 were done this week." });
   assert.deepEqual(tasksSummary(1, 1, 1), { lead: "1 needs you.", rest: "1 is being worked on, and 1 was done this week." });
   assert.deepEqual(tasksSummary(0, 0, 0), { lead: "Nothing needs you.", rest: "Nothing is being worked on." });
-  assert.deepEqual(teamSummary(5, 2, 1, 2), { lead: "5 people.", rest: "2 are working, 1 is waiting for you and 2 are free." });
-  assert.deepEqual(teamSummary(1, 0, 0, 1), { lead: "1 person.", rest: "1 is free." });
+  assert.deepEqual(teamSummary(5, 2, 1, 2), { lead: "5 agents.", rest: "2 are working, 1 is waiting for you and 2 are free." });
+  assert.deepEqual(teamSummary(1, 0, 0, 1), { lead: "1 agent.", rest: "1 is free." });
 });
 
 const people: Person[] = [

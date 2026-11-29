@@ -1,4 +1,4 @@
-// Repeating work: automations, their run history and cost, and ready-made briefings.
+// Repeating work: repeating jobs, their run history and cost, and ready-made briefings.
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
@@ -103,7 +103,7 @@ function whoPicker(current = "") {
 function scheduleForm(col, job: any = null, done) {
   const name = h("input", { placeholder: "e.g. Morning news digest", value: job?.name ?? "", maxlength: 80 });
   const when = whenPicker(job?.schedule ?? "0 9 * * 1-5");
-  // Opened from a position's panel, a new automation starts out belonging to that position.
+  // Opened from a position's panel, a new repeating job starts out belonging to that position.
   const who = whoPicker(job?.owner ?? ui.routineFor ?? "");
   ui.routineFor = null;
   const prompt = h("textarea", { rows: 4, placeholder: "What should be done each time? Write it as you would to a new colleague, e.g. “Read the news about our industry and send me the five things that matter, with links.”" }, job?.prompt ?? "");
@@ -121,14 +121,14 @@ function scheduleForm(col, job: any = null, done) {
     h("label", {}, "When", when.node),
     h("label", {}, "Who does it", who),
     h("label", {}, "Instructions", prompt),
-    h("div", { class: "row" }, job ? h("button", { type: "button", class: "plain", onclick: done }, "Cancel") : null, h("button", { class: "primary" }, job ? "Save changes" : "Add automation")),
+    h("div", { class: "row" }, job ? h("button", { type: "button", class: "plain", onclick: done }, "Cancel") : null, h("button", { class: "primary" }, job ? "Save changes" : "Add repeating job")),
   );
 }
 
 /** How a run turned out, as a word and a colour. */
 const OUTCOME_WORDS = { done: ["Done", "ok"], working: ["Working", ""], waiting: ["Needs you", "wait"], failed: ["Did not work", "bad"], skipped: ["Left out", "bad"] };
 
-/** Automations › Start a briefing: ready-made reports for the Inbox, switched on with one press. */
+/** Repeating jobs › Start a briefing: ready-made reports for the Inbox, switched on with one press. */
 function briefingGallery(host, data, col) {
   state.briefings = data;
   const again = () => jobsView();
@@ -181,14 +181,14 @@ function briefingGallery(host, data, col) {
   );
   fill(
     host,
-    h("p", { class: "note" }, `Ready-made automations. Each sends a report to your Inbox. Switch one on with one press; pause it any time.${onCount ? ` ${onCount} ${onCount === 1 ? "is" : "are"} on.` : ""}`),
+    h("p", { class: "note" }, `Ready-made repeating jobs. Each sends a report to your Inbox. Switch one on with one press; pause it any time.${onCount ? ` ${onCount} ${onCount === 1 ? "is" : "are"} on.` : ""}`),
     h("div", { class: "briefgrid briefshelf" }, shelf.map(card)),
     everything,
     data.planned?.length ? h("p", { class: "note small" }, `Planned, once their service is connected: ${data.planned.join("; ")}.`) : null,
   );
 }
 
-/** The times a briefing can arrive, in plain words, as the automation's timing. */
+/** The times a briefing can arrive, in plain words, as the repeating job's timing. */
 const BRIEF_TIMES = [
   ["every 30m", "Every 30 minutes"], ["every 1h", "Every hour"], ["0 6 * * 1-5", "Weekdays at 6:00"], ["0 9 * * *", "Every day at 9:00"], ["0 17 * * 1-5", "Weekdays at 5:00 pm"], ["0 9 * * 0", "Sundays at 9:00"], ["0 9 * * 5", "Fridays at 9:00"],
   ["0 7 * * *", "Every day at 7:00"], ["30 7 * * *", "Every day at 7:30"], ["0 8 * * *", "Every day at 8:00"], ["0 17 * * *", "Every day at 5:00 pm"], ["0 18 * * *", "Every day at 6:00 pm"],
@@ -232,7 +232,7 @@ export async function briefingEdit(b) {
   const choice = await briefingChoices(b, "briefing-edit");
   const topic = !b.ask ? null : b.ask.list ? h("textarea", { id: "briefing-edit-topic", rows: 7, placeholder: b.ask.placeholder, maxlength: 4000, "aria-label": b.ask.label }, b.ask.value || "") : h("input", { id: "briefing-edit-topic", value: b.ask.value || "", placeholder: b.ask.placeholder, maxlength: 300, "aria-label": b.ask.label });
   const now = b.on?.schedule || b.schedule;
-  const times = BRIEF_TIMES.some(([v]) => v === now) ? BRIEF_TIMES : [[now, "As set under your automations"], ...BRIEF_TIMES];
+  const times = BRIEF_TIMES.some(([v]) => v === now) ? BRIEF_TIMES : [[now, "As set under your repeating jobs"], ...BRIEF_TIMES];
   const time = h("select", { id: "briefing-edit-time", "aria-label": "When it arrives" }, times.map(([v, label]) => h("option", { value: v, selected: v === now }, label)));
   const body = h(
     "div",
@@ -295,12 +295,12 @@ async function briefingOn(b) {
   }
 }
 
-/** Automations: every automation and briefing in one table, with a history of runs and the ready-made ones a press away. */
+/** Repeating jobs: every repeating job and briefing in one table, with a history of runs and the ready-made ones a press away. */
 export async function jobsView() {
   // Three tabs: the ones you have (on or paused, each with its switch), what they did, and ready-made ones to add.
   const TABS = [["all", "Yours"], ["runs", "What ran"], ["ready", "Ready-made"]];
   const tab = TABS.some(([id]) => id === ui.autoTab) ? ui.autoTab : "all";
-  const tabs = h("div", { class: "autotabs", role: "tablist", "aria-label": "Automations" });
+  const tabs = h("div", { class: "autotabs", role: "tablist", "aria-label": "Repeating jobs" });
   const body = h("div", { class: "autobody" });
   const add = h("button", { class: "primary", onclick: () => ((ui.autoTab = "new"), jobsView()) }, "Add repeating work");
   const col = page(
@@ -308,7 +308,7 @@ export async function jobsView() {
     "Work that runs by itself, such as a morning news digest or a weekly report.",
     h("div", { class: "autobar" }, tabs, add),
     body,
-    h("p", { class: "note small" }, "Automations run while Talqava is open. In the Mac app, closing the window keeps Talqava running; choosing Quit stops it. A run missed while it was stopped happens once when you open Talqava again."),
+    h("p", { class: "note small" }, "Repeating jobs run while Talqava is open. In the Mac app, closing the window keeps Talqava running; choosing Quit stops it. A run missed while it was stopped happens once when you open Talqava again."),
   );
   const [jobs, data] = await Promise.all([attempt(() => api("GET", "jobs"), col), api("GET", "jobs/briefings").catch(() => null)]);
   if (!jobs || state.view !== "jobs") return;
@@ -327,7 +327,7 @@ export async function jobsView() {
   if (tab === "ready") {
     const gallery = h("section", { class: "briefgallery" });
     fill(body, gallery);
-    return data ? briefingGallery(gallery, data, col) : fill(gallery, h("p", { class: "note" }, "The ready-made automations could not be loaded. Try again."));
+    return data ? briefingGallery(gallery, data, col) : fill(gallery, h("p", { class: "note" }, "The ready-made repeating jobs could not be loaded. Try again."));
   }
   if (tab === "runs") {
     const runs = await attempt(() => api("GET", "jobs/runs"), col);
@@ -341,7 +341,7 @@ export async function jobsView() {
         h(
           "table",
           { class: "autotable" },
-          h("thead", {}, h("tr", {}, ["Automation", "When", "Result", "Cost", ""].map((x) => h("th", {}, x)))),
+          h("thead", {}, h("tr", {}, ["Repeating job", "When", "Result", "Cost", ""].map((x) => h("th", {}, x)))),
           h(
             "tbody",
             {},
@@ -374,7 +374,7 @@ export async function jobsView() {
     const toggle = h("button", { class: `autotoggle ${j.enabled ? "on" : ""}`, role: "switch", "aria-checked": String(j.enabled), "aria-label": `${j.name}: ${j.enabled ? "on" : "paused"}`, title: j.enabled ? "On. Press to pause." : "Paused. Press to switch on.", onclick: () => act(() => api("PATCH", `jobs/${j.id}`, { enabled: !j.enabled }), `${j.name} is ${j.enabled ? "paused" : "on"}.`) });
     const menu = h("details", { class: "automenu" }, h("summary", { "aria-label": `More for ${j.name}`, title: "More" }, "⋯"));
     const pick = (label, run, cls = "") => h("button", { class: `plain ${cls}`, onclick: () => (menu.removeAttribute("open"), run()) }, label);
-    const edit = h("tr", { class: "autoedit", hidden: true }, h("td", { colspan: 7 }));
+    const edit = h("div", { class: "autoedit", hidden: true }, h("div", {}));
     menu.append(
       h(
         "div",
@@ -395,23 +395,32 @@ export async function jobsView() {
         }),
         pick("Edit", () => (b ? briefingEdit(b).then((ok) => ok && again()) : ((edit.hidden = false), fill(edit.firstChild, h("div", { class: "card form" }, h("h4", {}, `Change “${j.name}”`), scheduleForm(col, j, again)))))),
         j.lastTaskId ? pick("Open the last run", () => ((ui.taskOpen = j.lastTaskId), go("tasks"))) : j.lastConversationId ? pick("Open the last run", () => go("chat", j.lastConversationId)) : null,
-        pick(b ? "Switch off for good" : "Delete", () => confirm(b ? `Switch ${j.name} off for good? You can switch it on again later.` : `Delete the automation “${j.name}”?\n\nPast runs are kept.`) && act(() => api("DELETE", b ? `jobs/briefings/${b.id}` : `jobs/${j.id}`), b ? `${j.name} is switched off.` : "Deleted."), "danger"),
+        pick(b ? "Switch off for good" : "Delete", () => confirm(b ? `Switch ${j.name} off for good? You can switch it on again later.` : `Delete the repeating job “${j.name}”?\n\nPast runs are kept.`) && act(() => api("DELETE", b ? `jobs/briefings/${b.id}` : `jobs/${j.id}`), b ? `${j.name} is switched off.` : "Deleted."), "danger"),
       ),
     );
+    const lastBad = j.last && j.last.outcome !== "done" ? h("span", { class: `autoout ${OUTCOME_WORDS[j.last.outcome]?.[1] ?? ""}`, title: j.last.words }, OUTCOME_WORDS[j.last.outcome]?.[0]) : null;
     return [
       h(
-        "tr",
-        { class: j.enabled ? "" : "paused" },
-        h("td", {}, h("div", { class: "autofirst" }, h("span", { class: `autodot ${j.enabled ? "on" : ""}`, "aria-hidden": "true" }), h("div", { class: "autoname" }, h("b", {}, j.name), h("span", { class: "autoby" }, who)))),
-        h("td", {}, b?.when ?? j.plain),
-        h("td", { class: "autonum" }, j.enabled ? when(j.nextRunAt) : "paused"),
-        h("td", { class: "autonum" }, j.lastRunAt ? when(j.lastRunAt) : "not yet", j.last && j.last.outcome !== "done" ? h("span", { class: `autoout ${OUTCOME_WORDS[j.last.outcome]?.[1] ?? ""}`, title: j.last.words }, OUTCOME_WORDS[j.last.outcome]?.[0]) : null),
-        h("td", { class: "autonum", title: costWords(j.costs) }, costWords(j.costs, { short: true }), j.limit ? h("span", { class: `autoby ${(j.spent || 0) >= j.limit ? "autobad" : ""}` }, `${money(j.spent || 0)} of ${money(j.limit)} this month`) : null),
-        h("td", { class: "autoend" }, toggle),
-        h("td", { class: "autoend" }, menu),
+        "div",
+        { class: `simplerow autorow ${j.enabled ? "" : "paused"}` },
+        h(
+          "div",
+          { class: "simplerowmain autorowmain" },
+          h("span", { class: `autodot ${j.enabled ? "on" : ""}`, "aria-hidden": "true" }),
+          h(
+            "span",
+            { class: "simplewords" },
+            h("b", {}, j.name),
+            h("span", { class: "note small" }, `${b?.when ?? j.plain}. ${who}`),
+            h("span", { class: "note small" }, j.enabled ? `Next: ${when(j.nextRunAt)}. ` : "Paused. ", j.lastRunAt ? `Last: ${when(j.lastRunAt)}` : "Has not run yet", lastBad ? [" ", lastBad] : null),
+          ),
+        ),
+        h("span", { class: "simplestate autocost", title: costWords(j.costs) }, costWords(j.costs, { short: true }), j.limit ? h("span", { class: `autoby ${(j.spent || 0) >= j.limit ? "autobad" : ""}` }, `${money(j.spent || 0)} of ${money(j.limit)} this month`) : null),
+        toggle,
+        menu,
       ),
       edit,
     ];
   };
-  fill(body, h("div", { class: "tablewrap" }, h("table", { class: "autotable" }, h("thead", {}, h("tr", {}, ["Name", "When", "Next run", "Last run", "Cost", "", ""].map((x) => h("th", {}, x)))), h("tbody", {}, shown.flatMap(row)))));
+  fill(body, h("div", { class: "simplecard autolist" }, shown.flatMap(row)));
 }

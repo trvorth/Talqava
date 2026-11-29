@@ -113,7 +113,7 @@ export function plainStep(name: string, input: Record<string, any> = {}): string
   if (name === "contacts") return input.action === "add" ? `Added ${input.name || "someone"} to Contacts` : input.action === "update" ? "Changed someone in Contacts" : input.action === "note" ? "Wrote a note about someone in Contacts" : input.action === "quiet" ? "Looked for people not contacted lately" : "Looked in Contacts";
   if (name === "memory") return "Looked at what it remembers";
   if (name === "skill") return input.action === "save" || input.action === "create" ? `Saved a skill ${quote(input.name, 40)}`.trim() : `Read a skill ${quote(input.name, 40)}`.trim();
-  if (name === "schedule") return "Looked at or changed an automation";
+  if (name === "schedule") return "Looked at or changed a repeating job";
   if (name === "code_execution") return "Worked something out";
   if (name === "find_tools") return "Looked for the right tool";
   // A connected service's step is named "<service>__<what it does>".

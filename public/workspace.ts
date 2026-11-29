@@ -5,7 +5,7 @@
 import { ownerSecurity } from "/security.js";
 import { activeOrg, api, attempt, boot, fill, flags, go, h, keycap, lab, libDialog, loadCrew, loadOrgs, needsKey, page, showLogin, startTask, state, toast, ui } from "/app.js";
 
-import { TASK_STATUS_WORDS, newTaskDialog, openTask } from "/tasks.js";
+import { TASK_STATUS_WORDS, askBox, newTaskDialog, openTask } from "/tasks.js";
 import { loadPageSuggestions } from "/mailbox.js";
 import { speechReady, toPlainSound, writeOut } from "/speech.js";
 import { packPreview } from "/marketplace.js";
@@ -1322,16 +1322,8 @@ export async function officeView() {
       ui.ws.focusTitle = true;
       openPage(page.id);
     }, col);
-  const what = h("input", { placeholder: "e.g. A cash forecast for the next three months, from our sales sheet", "aria-label": "What should the agent make" });
-  const who = h("select", { "aria-label": "Agent" }, org.members.map((m) => h("option", { value: m.bot }, m.title)));
-  const ask = () =>
-    attempt(async () => {
-      const text = what.value.trim();
-      if (!text) throw new Error("Say what the agent should make.");
-      const quest = await startTask({ bot: who.value, text: `Make this: ${text}\n\nFirst look in the workspace for pages that apply (prices, procedures, rules) and follow them. If it is writing, save it as an Office document with the workspace tool (action "file", kind "document"). If it is numbers that calculate, make a sheet with the sheet tool (action "create", then "set"). Say in your report where it is.`, title: `Make: ${text}`.slice(0, 80) });
-      if (quest?.id) go("quest", quest.id);
-      else if (quest?.queued) openTask(quest.queued.id);
-    }, col);
+  // The same box as on Tasks; a task given here is told to save what it makes as a file, and where to say it is.
+  const made = (text: string) => ({ title: `Make: ${text}`.slice(0, 80), description: `Make this: ${text}\n\nFirst look in the workspace for pages that apply (prices, procedures, rules) and follow them. If it is writing, save it as an Office document with the workspace tool (action "file", kind "document"). If it is numbers that calculate, make a sheet with the sheet tool (action "create", then "set"). Say in your report where it is.` });
   const waiting = data.files.filter((f) => f.suggestions);
   const q = h("input", { type: "search", placeholder: "Search what is written here, including the words inside", "aria-label": "Search Office" });
   const results = h("div");
@@ -1390,7 +1382,7 @@ export async function officeView() {
     h("div", {}, h("h1", {}, "Files"), h("p", { class: "lead" }, "What you and your team write and work from. It all stays on this computer.")),
     // With nothing made yet, the page is only the ways to start: no search over nothing, no empty list.
     everything.length ? q : null,
-    h("section", { class: "isec" }, h("h2", {}, "Start something"), h("div", { class: "mgrid wide" }, Object.entries(KIND).filter(([kind]) => kind === "doc" || (lab("office") && (kind === "sheet" || kind === "deck"))).map(([kind, [name, about]]) => h("button", { class: "plain card officestart", onclick: () => start(kind) }, h("b", {}, kind === "doc" ? "+ Write something" : `+ ${name}`), h("div", { class: "note small" }, kind === "doc" ? "A letter, a note, a plan, a policy" : about))), h("button", { class: "plain card officestart", onclick: () => go("library") }, h("b", {}, "+ Files from your computer"), h("div", { class: "note small" }, "PDFs, Word and Excel files, pictures"))), org.members.length ? h("form", { class: "card form officeask", onsubmit: (e) => (e.preventDefault(), ask()) }, h("b", {}, "Or have someone on your team make it"), h("div", { class: "row wrap" }, what, who, h("button", {}, "Give the task"))) : null),
+    h("section", { class: "isec" }, h("h2", {}, "Start something"), h("div", { class: "mgrid wide" }, Object.entries(KIND).filter(([kind]) => kind === "doc" || (lab("office") && (kind === "sheet" || kind === "deck"))).map(([kind, [name, about]]) => h("button", { class: "plain card officestart", onclick: () => start(kind) }, h("b", {}, kind === "doc" ? "+ Write something" : `+ ${name}`), h("div", { class: "note small" }, kind === "doc" ? "A letter, a note, a plan, a policy" : about))), h("button", { class: "plain card officestart", onclick: () => go("library") }, h("b", {}, "+ Files from your computer"), h("div", { class: "note small" }, "PDFs, Word and Excel files, pictures"))), org.members.length ? h("div", { class: "officeask" }, h("b", {}, "Or have someone on your team make it"), askBox({ placeholder: "e.g. A cash forecast for the next three months, from our sales sheet", brief: made })) : null),
     waiting.length ? h("section", { class: "isec" }, h("h2", {}, `Waiting for you (${waiting.length})`), waiting.map((f) => h("button", { class: "plain card officewait", onclick: () => openPage(f.id) }, h("b", {}, f.title), h("span", { class: "note small" }, `, ${KIND[f.kind]?.[0] ?? ""}, ${f.suggestions} change${f.suggestions === 1 ? "" : "s"} from an agent to review`)))) : null,
     everything.length ? h("section", { class: "isec" }, h("h2", {}, "All files"), results) : null,
     !everything.length ? null : h("details", { class: "isec filesmore filesfold" }, h("summary", {}, "Folders, and the page for each kind of file"), h("p", { class: "note small" }, "Documents, notes and workspace pages each still have a page of their own, with folders and their own tools; the library is where files from your computer are added and organized."), h("div", { class: "row wrap" }, [["docs", "Documents"], ["notes", "Notes"], ["workspace", "Workspace pages"], ["library", "Library: add and organize files"], ...(lab("office") ? [["sheets", "Sheets"], ["slides", "Slides"]] : [])].map(([v, label]) => h("button", { onclick: () => go(v) }, label)))),

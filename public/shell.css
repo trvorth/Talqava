@@ -102,9 +102,7 @@
 .autotable td { padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; color: var(--soft); }
 .autotable tbody tr:last-child td { border-bottom: 0; }
 .autotable tr.paused td { color: var(--muted); }
-.autofirst { display: flex; align-items: flex-start; gap: 10px; }
-.autoname { min-width: 0; display: grid; gap: 2px; }
-.autoname b, .autotable td b { color: var(--text); font-weight: 600; }
+.autotable td b { color: var(--text); font-weight: 600; }
 .autoby { display: block; font-size: 13px; color: var(--muted); }
 .autodot { width: 7px; height: 7px; border-radius: 50%; background: var(--line2); flex: none; margin-top: 7px; }
 .autodot.on { background: var(--accent); }
@@ -125,7 +123,7 @@
 .automenulist button { text-align: left; padding: 7px 10px; border-radius: 7px; color: var(--text); font-size: 13.5px; }
 .automenulist button:hover { background: var(--surface-hover); }
 .automenulist button.danger { color: var(--bad, #ff6b6b); border: 0; }
-.autoedit td { padding: 0 14px 14px; }
+.autoedit > div { padding: 0 14px 14px; }
 .autoempty { display: grid; gap: 8px; justify-items: start; }
 @media (prefers-reduced-motion: reduce) { .autotoggle::after { transition: none; } }
 
@@ -744,3 +742,17 @@ button.small, .center select, .center input[type="number"], .center input[type="
 
 /* An opened task sits beside the list, not over it, when the window is wide enough for both. */
 @media (min-width: 1100px) { .body:has(> .taskpanel:not([hidden])) > main.center { padding-right: 496px; } }
+
+/* Repeating work: rows like Tasks, each with its switch and its menu. */
+.autorow { padding-right: 12px; gap: 12px; }
+.autorow.paused .simplewords b { color: var(--muted); }
+.autorowmain { cursor: default; align-items: flex-start; }
+.autorowmain .simplewords .note { white-space: normal; }
+.autocost { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.autolist .autoedit { border-bottom: 1px solid var(--line); }
+/* The chart's buttons, now that its counts are said in the opening sentence. */
+.orgstrip { justify-content: flex-end; }
+.simplelabel .labellink { margin-left: 10px; font-weight: 500; }
+
+.officeask { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.orgstrip { border: 0; background: none; padding: 0; box-shadow: none; }

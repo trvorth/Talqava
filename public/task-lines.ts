@@ -17,7 +17,7 @@ export function tasksSummary(needs: number, going: number, done: number): { lead
 export function teamSummary(people: number, working: number, waiting: number, free: number): { lead: string; rest: string } {
   const parts = [working ? `${working} ${working === 1 ? "is" : "are"} working` : "", waiting ? `${waiting} ${waiting === 1 ? "is" : "are"} waiting for you` : "", free ? `${free} ${free === 1 ? "is" : "are"} free` : ""].filter(Boolean);
   const rest = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
-  return { lead: `${count(people, "person", "people")}.`, rest: rest ? `${rest.replace(/^./, (c) => c.toUpperCase())}.` : "" };
+  return { lead: `${count(people, "agent", "agents")}.`, rest: rest ? `${rest.replace(/^./, (c) => c.toUpperCase())}.` : "" };
 }
 
 /** Someone who could be given a task: their job in a few words, what their instructions say, and how much is ahead of them. */

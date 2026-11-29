@@ -167,9 +167,9 @@ async function kitPreview(k) {
       k.kind === "company" ? h("li", {}, p.positions.length ? `Adds ${p.positions.length} position${p.positions.length === 1 ? "" : "s"} to your chart: ${few(p.positions)}. Nothing you have is removed or moved.` : "Adds no positions: your chart already has them all.") : null,
       p.packs.length ? h("li", {}, `Adds page packs to your Workspace: ${p.packs.map((x) => `${x.name} (${x.already ? "you already have it" : `${x.pages} pages`})`).join(", ")}.`) : null,
       p.page ? h("li", {}, `Adds the page “${p.page}” to your Workspace: the procedure your agents follow.`) : null,
-      p.routines.length ? h("li", {}, `Adds ${p.routines.length} automation${p.routines.length === 1 ? "" : "s"}, paused: ${p.routines.map((r) => `${r.name} (${r.owner ? `the ${r.owner}` : `the lead of ${r.group}`})`).join(", ")}. An automation costs money each time it runs, so you switch each one on under Automations.`) : null,
+      p.routines.length ? h("li", {}, `Adds ${p.routines.length} repeating job${p.routines.length === 1 ? "" : "s"}, paused: ${p.routines.map((r) => `${r.name} (${r.owner ? `the ${r.owner}` : `the lead of ${r.group}`})`).join(", ")}. A repeating job costs money each time it runs, so you switch each one on under Repeating jobs.`) : null,
       p.run ? h("li", {}, p.run.owner ? `Run it now gives the work to the ${p.run.owner}, who sends you a plan to approve first.` : `Run it now needs a ${p.run.groups[0]} group with a lead on your chart. Add one, or install a company template, before running it.`) : null,
-      h("li", {}, `Nothing is spent by installing. Undo takes it all back: ${k.kind === "company" ? "your chart as it was, " : ""}its pages to Deleted, its automations removed.`),
+      h("li", {}, `Nothing is spent by installing. Undo takes it all back: ${k.kind === "company" ? "your chart as it was, " : ""}its pages to Deleted, its repeating jobs removed.`),
     ),
     status,
     h("div", { class: "row" }, add, h("button", { class: "plain", onclick: close }, "Cancel")),
@@ -363,7 +363,7 @@ async function marketFullView() {
           : kitPreview(k),
       );
       const undo = k.installed
-        ? h("button", { class: "plain small", onclick: () => confirm(`Undo “${k.name}”?\n\n${k.kind === "company" ? "Your chart goes back to how it was before it was installed. " : ""}Its pages go to Deleted (kept 30 days) and its automations are removed.`) && attempt(async () => (await api("POST", `marketplace/kits/${k.id}/undo`), (state.market = null), await Promise.all([loadCrew(), loadOrgs()]), marketView()), ui.body) }, "Undo")
+        ? h("button", { class: "plain small", onclick: () => confirm(`Undo “${k.name}”?\n\n${k.kind === "company" ? "Your chart goes back to how it was before it was installed. " : ""}Its pages go to Deleted (kept 30 days) and its repeating jobs are removed.`) && attempt(async () => (await api("POST", `marketplace/kits/${k.id}/undo`), (state.market = null), await Promise.all([loadCrew(), loadOrgs()]), marketView()), ui.body) }, "Undo")
         : null;
       return h(
         "article",
@@ -376,11 +376,11 @@ async function marketFullView() {
     const kitSection = (kind, title, note) => ((list) => (list.length ? h("section", {}, h("h2", {}, title), h("p", { class: "note", style: "margin: -6px 0 12px" }, note), h("div", { class: "mgrid wide" }, list.map(kitCard))) : null))(kits.filter((k) => k.kind === kind));
     fill(
       results,
-      !lab("templates") ? null : kitSection("company", "Company templates", "A running start for your kind of business: the positions on your chart, the pages your agents follow, and automations, set up together."),
+      !lab("templates") ? null : kitSection("company", "Company templates", "A running start for your kind of business: the positions on your chart, the pages your agents follow, and repeating jobs, set up together."),
       market.officeTemplates?.length && !cat && (!needle || market.officeTemplates.some((t) => `${t.name} ${t.summary}`.toLowerCase().includes(needle)))
         ? h("section", {}, h("h2", {}, "Office templates"), h("p", { class: "note", style: "margin: -6px 0 12px" }, "Ready-made documents and sheets: a proposal, a quote, a budget, a cash forecast."), h("div", { class: "mgrid wide" }, market.officeTemplates.filter((t) => !needle || `${t.name} ${t.summary}`.toLowerCase().includes(needle)).map(officeTemplateCard)))
         : null,
-      !lab("templates") ? null : kitSection("playbook", "Playbooks", "One known process, ready to run: its procedure as a page, an automation for the group that owns it, and Run it now."),
+      !lab("templates") ? null : kitSection("playbook", "Playbooks", "One known process, ready to run: its procedure as a page, a repeating job for the group that owns it, and Run it now."),
       featured.length
         ? h(
             "section",

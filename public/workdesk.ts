@@ -78,7 +78,7 @@ export async function peopleView() {
       return h(
         "article",
         { class: `card personcard ${needs ? "needs" : ""}` },
-        h("button", { class: "plain personhead", onclick: () => go("bot", bot.id), title: "Open this person's page: its work, what it may do and its limits" }, keycap(bot, 44, needs ? "waiting" : working ? "working" : "", bot.type), h("span", { class: "personname" }, h("b", {}, role?.title || bot.title || bot.name), h("span", { class: "persondept" }, leads ? `Leads ${departmentOf(bot.id)}` : departmentOf(bot.id)))),
+        h("button", { class: "plain personhead", onclick: () => go("bot", bot.id), title: "Open this agent's page: its work, what it may do and its limits" }, keycap(bot, 44, needs ? "waiting" : working ? "working" : "", bot.type), h("span", { class: "personname" }, h("b", {}, role?.title || bot.title || bot.name), h("span", { class: "persondept" }, leads ? `Leads ${departmentOf(bot.id)}` : departmentOf(bot.id)))),
         h("p", { class: "note small personnow" }, now),
         h("div", { class: "row personend" }, h("span", { class: "projfigures grow" }, `${done} done this week${spent >= 0.005 ? ` · ${money(spent)} this month` : ""}`), button),
       );

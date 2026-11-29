@@ -266,7 +266,7 @@ function describeRequest(method: string, parts: string[], body: any, url: URL): 
  * Runs a scheduled job. With an agent chosen, it becomes a task in that agent's queue, worked and
  * reviewed like any other. Without one, or if the agent has left the chart, the assistant does it in a chat.
  */
-/** Runs an automation and keeps a line about the run for its history, whether it worked or not. */
+/** Runs a repeating job and keeps a line about the run for its history, whether it worked or not. */
 async function runJob(job: Job, { byHand = false } = {}): Promise<{ conversationId?: string; taskId?: string; skipped?: string }> {
   const keep = (line: { taskId?: string; conversationId?: string; problem?: string; skipped?: boolean }) => saveConfig({ jobRuns: [...(getConfig().jobRuns ?? []), { job: job.id, name: job.name, at: new Date().toISOString(), ...line }].slice(-300) });
   // One run at a time: while the last one is still being worked on, or waits for the owner, a run that comes up on
@@ -274,7 +274,7 @@ async function runJob(job: Job, { byHand = false } = {}): Promise<{ conversation
   // each other. A run the owner starts by hand always goes: they asked for it.
   // Its own limit for the month, when the owner set one: a hard stop, said in the history and the Inbox.
   const spent = !byHand && job.limit ? spentThisMonth(job.id) : 0;
-  const over = !byHand && job.limit && spent >= job.limit ? `Left out: it has reached its limit of ${dollars(job.limit)} for this month (${dollars(spent)} spent). Raise the limit under Automations to carry on.` : null;
+  const over = !byHand && job.limit && spent >= job.limit ? `Left out: it has reached its limit of ${dollars(job.limit)} for this month (${dollars(spent)} spent). Raise the limit under Repeating jobs to carry on.` : null;
   const going = over ?? (byHand ? null : stillGoing(job));
   if (going) {
     keep({ skipped: true, problem: going });
@@ -289,7 +289,7 @@ async function runJob(job: Job, { byHand = false } = {}): Promise<{ conversation
     throw err;
   }
 }
-/** A run that comes up on its timer: left out while the one before is still going, or once the automation's own monthly limit is reached. */
+/** A run that comes up on its timer: left out while the one before is still going, or once the repeating job's own monthly limit is reached. */
 export const runTimedJob = (job: Job) => runJob(job);
 
 /** The task behind a run, wherever it is on the chart now. */
@@ -302,7 +302,7 @@ function taskOfRun(id: string) {
   return null;
 }
 
-/** Why an automation's last run is not over yet, in plain words; nothing when it is. */
+/** Why a repeating job's last run is not over yet, in plain words; nothing when it is. */
 function stillGoing(job: Job): string | null {
   if (job.lastTaskId) {
     const task = taskOfRun(job.lastTaskId);
@@ -342,7 +342,7 @@ function runResult(r: { taskId?: string; conversationId?: string; problem?: stri
 
 const dollars = (n: number) => `$${n.toFixed(2)}`;
 
-/** What an automation's runs have cost since the calendar month began. */
+/** What a repeating job's runs have cost since the calendar month began. */
 function spentThisMonth(job: string, now = new Date()): number {
   const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
   return (getConfig().jobRuns ?? []).filter((r) => r.job === job && r.at >= from && !r.skipped).reduce((sum, r) => sum + runResult(r).cost, 0);
@@ -352,7 +352,7 @@ function spentThisMonth(job: string, now = new Date()): number {
 const TYPICAL_REPORT = { input: 30_000, output: 1_500 };
 
 /**
- * About what an automation costs: for each run, and so for a month on its schedule. From its own finished runs when
+ * About what a repeating job costs: for each run, and so for a month on its schedule. From its own finished runs when
  * there are some; before that, from the list price of the model it would use, for a report of ordinary length.
  * Nothing is known for a model whose price is not listed.
  */
@@ -1506,7 +1506,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     }));
   }
   if (route === "GET usage") return send(res, 200, usageReport(url.searchParams.get("days") ?? 30));
-  // The history of runs, newest first, with the name each automation has now.
+  // The history of runs, newest first, with the name each repeating job has now.
   if (route === "GET jobs" && parts[1] === "runs") {
     const names = new Map((await jobs.list()).map((j) => [j.id, j.name]));
     return send(res, 200, (getConfig().jobRuns ?? []).slice().reverse().map((r) => ({ ...r, name: names.get(r.job) ?? r.name, gone: !names.has(r.job), ...runResult(r) })));
@@ -1532,7 +1532,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
       const n = limit === null || limit === "" ? null : Number(limit);
       if (n !== null && (!Number.isFinite(n) || n <= 0 || n > 100_000)) throw new HttpError(400, "Give the limit as dollars a month, such as 5, or leave it empty for no limit.");
       await attempt(() => jobs.update(parts[1], { limit: n }));
-      audit({ ...requestActor(req), kind: "schedule", action: n === null ? "Took the monthly limit off an automation" : `Set an automation's monthly limit to ${dollars(n)}` });
+      audit({ ...requestActor(req), kind: "schedule", action: n === null ? "Took the monthly limit off a repeating job" : `Set a repeating job's monthly limit to ${dollars(n)}` });
     }
     if (Object.keys(rest).length) await attempt(() => jobs.edit(parts[1], { ...rest, ...(rest.owner !== undefined ? { owner: jobOwner(rest.owner), org: orgs.active().id } : {}) }));
     return send(res, 200, enabled === undefined ? (await jobs.list()).find((j) => j.id === parts[1]) : await attempt(() => jobs.update(parts[1], { enabled: Boolean(enabled) })));
