@@ -10,7 +10,9 @@ import { loadPageSuggestions } from "/mailbox.js";
 import { speechReady, toPlainSound, writeOut } from "/speech.js";
 import { packPreview } from "/marketplace.js";
 import { renderMarkdown } from "/markdown.js";
-import { officeDay, shortWhen, when } from "/words.js";
+import { ago, officeDay, shortWhen, when } from "/words.js";
+import { fileSort, fileWords, filesSummary } from "/app-lines.js";
+import { addMenu } from "/files-add.js";
 
 // A tree of pages on the left; a page on the right, edited in place and saved as you type. Agents read pages,
 // file their results as pages, and suggest changes that wait here (and in the inbox) for the owner.
@@ -1328,7 +1330,6 @@ export async function officeView() {
   const q = h("input", { type: "search", placeholder: "Search what is written here, including the words inside", "aria-label": "Search Office" });
   const results = h("div");
   // Everything in one list: documents and notes, workspace pages, and the files in the library, newest change first.
-  const KIND_WORDS = { doc: "Document", note: "Note", page: "Page", file: "Library file", sheet: "Sheet", deck: "Slides" };
   const office = data.files.filter((f) => lab("office") || (f.kind !== "sheet" && f.kind !== "deck"));
   const aside = data.files.length - office.length;
   const everything = [
@@ -1339,33 +1340,26 @@ export async function officeView() {
   // Two kinds, as the owner sees them: written in Talqava (documents, notes and pages alike), or brought from the
   // computer. Nothing is converted: each file stays what it is and opens in its own editor.
   const groupOf = (kind) => (kind === "file" ? "file" : kind === "sheet" || kind === "deck" ? kind : "written");
-  const GROUP_WORDS = { written: "Written in Talqava", file: "From your computer", sheet: "Sheets", deck: "Slides" };
+  const GROUP_WORDS = { written: "Written here", file: "From your computer", sheet: "Sheets", deck: "Slides" };
   const kinds = ["written", "file", "sheet", "deck"].filter((k) => everything.some((x) => groupOf(x.kind) === k));
   // Who can read a file and how sensitive it is matter once other people sign in; one owner is not shown them.
   const shared = Boolean(state.me?.person);
   const recent = () => {
     const pick = kinds.includes(ui.filesKind) ? ui.filesKind : "all";
     const rows = everything.filter((x) => pick === "all" || groupOf(x.kind) === pick);
-    const most = ui.filesAll ? rows.length : 50;
+    const most = ui.filesAll ? rows.length : 12;
     const again = () => fill(results, recent());
     return [
       h("div", { class: "fileskinds", role: "tablist", "aria-label": "Kind of file" }, [["all", "Everything"], ...kinds.map((k) => [k, GROUP_WORDS[k]])].map(([k, label]) => h("button", { class: `mpill ${pick === k ? "on" : ""}`, role: "tab", "aria-selected": String(pick === k), onclick: () => ((ui.filesKind = k), (ui.filesAll = false), again()) }, label, h("span", { class: "autocount" }, String(k === "all" ? everything.length : everything.filter((x) => groupOf(x.kind) === k).length))))),
       rows.length
-        ? h(
-            "div",
-            { class: "card officetable" },
-            h(
-              "table",
-              {},
-              h("thead", {}, h("tr", {}, ["Name", "Kind", "Last change", ...(shared ? ["Who can read it", "Sensitivity"] : [])].map((t) => h("th", { scope: "col" }, t)))),
-              h("tbody", {}, rows.slice(0, most).map((f) => h("tr", {}, h("td", {}, h("button", { class: "plain link", onclick: f.open }, f.title), f.pinned ? h("span", { class: "tag" }, "pinned") : null), h("td", {}, `${f.kind === "sheet" || f.kind === "deck" ? KIND_WORDS[f.kind] : f.kind === "file" ? "From your computer" : "Written here"}${f.sub ? `, ${f.sub}` : ""}`), h("td", {}, `${f.by ? `${f.by}, ` : ""}${officeDay(f.when)}`), shared ? [h("td", {}, f.who), h("td", {}, LEVEL_NAMES[f.level] ?? "Internal")] : null))),
-            ),
-          )
+        ? h("div", { class: "simplecard" }, rows.slice(0, most).map((f) => h("div", { class: "simplerow" }, h("button", { class: "plain simplerowmain", onclick: f.open, title: f.title }, h("span", { class: `fileicon ${fileSort(f)}`, "aria-hidden": "true" }), h("span", { class: "simplewords" }, h("b", {}, f.title, f.pinned ? h("span", { class: "tag" }, "pinned") : null), h("span", { class: "note small" }, [fileWords(f, ago), f.sub, shared ? f.who : "", shared ? (LEVEL_NAMES[f.level] ?? "Internal") : ""].filter(Boolean).join(" · "))), h("span", { class: "note small simplewhen" }, officeDay(f.when))))))
         : h("p", { class: "note" }, "Nothing of this kind yet."),
       rows.length > most ? h("button", { class: "plain link", onclick: () => ((ui.filesAll = true), again()) }, `Show all ${rows.length}`) : null,
       aside ? h("p", { class: "note small" }, `${aside} sheet${aside === 1 ? " or presentation is" : "s and presentations are"} set aside and not listed. Switch on Sheets and Slides under Settings › Labs to see ${aside === 1 ? "it" : "them"}.`) : null,
     ];
   };
+  const stand = filesSummary(everything.length, waiting.length);
+  const newMenu = addMenu(col, { write: () => start("doc"), team: org.members.length ? () => ((ui.filesStart = true), officeView()) : null, again: () => officeView() });
   let timer: any = null;
   q.addEventListener("input", () => {
     clearTimeout(timer);
@@ -1379,14 +1373,13 @@ export async function officeView() {
   });
   fill(
     col,
-    h("div", {}, h("h1", {}, "Files"), h("p", { class: "lead" }, "What you and your team write and work from. It all stays on this computer.")),
-    // With nothing made yet, the page is only the ways to start: no search over nothing, no empty list.
-    everything.length ? q : null,
-    h("section", { class: "isec" }, h("h2", {}, "Start something"), h("div", { class: "mgrid wide" }, Object.entries(KIND).filter(([kind]) => kind === "doc" || (lab("office") && (kind === "sheet" || kind === "deck"))).map(([kind, [name, about]]) => h("button", { class: "plain card officestart", onclick: () => start(kind) }, h("b", {}, kind === "doc" ? "+ Write something" : `+ ${name}`), h("div", { class: "note small" }, kind === "doc" ? "A letter, a note, a plan, a policy" : about))), h("button", { class: "plain card officestart", onclick: () => go("library") }, h("b", {}, "+ Files from your computer"), h("div", { class: "note small" }, "PDFs, Word and Excel files, pictures"))), org.members.length ? h("div", { class: "officeask" }, h("b", {}, "Or have someone on your team make it"), askBox({ placeholder: "e.g. A cash forecast for the next three months, from our sales sheet", brief: made })) : null),
-    waiting.length ? h("section", { class: "isec" }, h("h2", {}, `Waiting for you (${waiting.length})`), waiting.map((f) => h("button", { class: "plain card officewait", onclick: () => openPage(f.id) }, h("b", {}, f.title), h("span", { class: "note small" }, `, ${KIND[f.kind]?.[0] ?? ""}, ${f.suggestions} change${f.suggestions === 1 ? "" : "s"} from an agent to review`)))) : null,
-    everything.length ? h("section", { class: "isec" }, h("h2", {}, "All files"), results) : null,
+    h("div", { class: "row fileshead" }, h("div", { class: "grow" }, h("h1", {}, "Files"), h("p", { class: "lead" }, h("b", {}, stand.lead), ` ${stand.rest}`)), everything.length ? newMenu : null),
+    // What the team suggests comes first: nothing in a file changes until the owner says so.
+    waiting.length ? h("section", { class: "isec" }, h("h2", { class: "simplelabel needs" }, "Waiting for you ", h("span", { class: "simplecount" }, String(waiting.length))), h("div", { class: "simplecard" }, waiting.map((f) => h("div", { class: "simplerow needs" }, h("button", { class: "plain simplerowmain", onclick: () => openPage(f.id), title: f.title }, h("span", { class: "fileicon writing", "aria-hidden": "true" }), h("span", { class: "simplewords" }, h("b", {}, f.title), h("span", { class: "note small" }, `Your team suggests ${f.suggestions} change${f.suggestions === 1 ? "" : "s"}`))), h("button", { class: "small primary", onclick: () => openPage(f.id) }, "Look at the changes"))))) : null,
+    !everything.length || ui.filesStart ? h("section", { class: "isec" }, h("h2", {}, "Start something"), h("div", { class: "mgrid wide" }, Object.entries(KIND).filter(([kind]) => kind === "doc" || (lab("office") && (kind === "sheet" || kind === "deck"))).map(([kind, [name, about]]) => h("button", { class: "plain card officestart", onclick: () => start(kind) }, h("b", {}, kind === "doc" ? "+ Write something" : `+ ${name}`), h("div", { class: "note small" }, kind === "doc" ? "A letter, a note, a plan, a policy" : about))), h("button", { class: "plain card officestart", onclick: () => go("library") }, h("b", {}, "+ Files from your computer"), h("div", { class: "note small" }, "PDFs, Word and Excel files, pictures"))), org.members.length ? h("div", { class: "officeask" }, h("b", {}, "Or have someone on your team make it"), askBox({ placeholder: "e.g. A cash forecast for the next three months, from our sales sheet", brief: made })) : null) : null,
+    everything.length ? h("section", { class: "isec fileslist" }, q, results) : null,
     !everything.length ? null : h("details", { class: "isec filesmore filesfold" }, h("summary", {}, "Folders, and the page for each kind of file"), h("p", { class: "note small" }, "Documents, notes and workspace pages each still have a page of their own, with folders and their own tools; the library is where files from your computer are added and organized."), h("div", { class: "row wrap" }, [["docs", "Documents"], ["notes", "Notes"], ["workspace", "Workspace pages"], ["library", "Library: add and organize files"], ...(lab("office") ? [["sheets", "Sheets"], ["slides", "Slides"]] : [])].map(([v, label]) => h("button", { onclick: () => go(v) }, label)))),
-    h("details", { class: "isec filesmore filesfold", open: !everything.length }, h("summary", {}, "Start from a template"), h("p", { class: "note small" }, "Ready-made files with the parts to fill in marked in [SQUARE BRACKETS]."), h("div", { class: "mgrid wide" }, templates.filter((t) => lab("office") || (t.kind !== "sheet" && t.kind !== "deck")).map(officeTemplateCard))),
+    h("details", { class: "isec filesmore filesfold", id: "files-templates", open: !everything.length }, h("summary", {}, "Start from a template"), h("p", { class: "note small" }, "Ready-made files with the parts to fill in marked in [SQUARE BRACKETS]."), h("div", { class: "mgrid wide" }, templates.filter((t) => lab("office") || (t.kind !== "sheet" && t.kind !== "deck")).map(officeTemplateCard))),
     // Ready-made sets of pages (a handbook, a price list) are started from here too: previewed first, and undone in one step.
     (market?.packs ?? []).length
       ? h("details", { class: "isec filesmore filesfold" }, h("summary", {}, "Ready-made sets of pages"), h("p", { class: "note small" }, "A handbook, a price list, a library of procedures: pages your agents follow and you edit to match how you work."), h("div", { class: "mgrid wide" }, market.packs.map((k) => h("article", { class: "mcard tcard" }, h("div", { class: "mhead" }, h("span", { class: "packicon", "aria-hidden": "true" }, k.icon), h("div", {}, h("b", {}, k.name), h("div", { class: "by" }, `${k.pages.length} pages`))), h("p", { class: "mdesc" }, k.summary), h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.added ? "✓ In your files" : "Free, can be undone"), h("button", { class: k.added ? "madd" : "madd primary", onclick: () => (k.added ? openPage(k.added) : packPreview(k)) }, k.added ? "Open" : "Preview and add"))))))

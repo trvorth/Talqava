@@ -5,7 +5,8 @@
 // nothing here runs until a screen is opened. As the building blocks move into a file of their own, the pointer
 // back to app.ts goes away.
 import { activeOrg, api, areaOf, attempt, fill, go, h, icon, lab, libDialog, state, toast, ui } from "/app.js";
-import { newTaskDialog } from "/tasks.js";
+import { askBox, newTaskDialog } from "/tasks.js";
+import { contactsNews, contactsSummary, filesNews } from "/app-lines.js";
 import { ago, importWords } from "/words.js";
 
 /**
@@ -55,6 +56,7 @@ export async function contactsView() {
   }
   if (state.view !== "contacts") return;
   const again = () => contactsView();
+  const stand = contactsSummary(data.people, data.companies.length);
   const act = (fn, done = "") => attempt(async () => (await fn(), done && toast(done), await again()), col);
   const fields = (p: any = {}) => {
     const box = (label, key, extra = {}) => h("label", {}, label, h("input", { value: p[key] ?? "", "data-key": key, ...extra }));
@@ -162,7 +164,8 @@ export async function contactsView() {
   }
   fill(
     col,
-    h("div", { class: "row contactshead" }, h("h1", { class: "grow" }, "Contacts"), more, h("button", { class: "primary", onclick: add }, "New contact")),
+    h("div", { class: "row contactshead" }, h("div", { class: "grow" }, h("h1", {}, "Contacts"), h("p", { class: "lead" }, h("b", {}, stand.lead), ` ${stand.rest}`)), more, h("button", { class: "primary", onclick: add }, "New contact")),
+    data.people.length && activeOrg().members?.length ? askBox({ placeholder: "Ask about your contacts, or have your team do something with them", brief: (said) => ({ title: said.slice(0, 80), description: `${said}\n\n[This is about the owner's contacts in Talqava. Look people and companies up with the contacts tool before answering.]` }) }) : null,
     !data.people.length
       ? h("div", { class: "card quiet firsttask" }, h("b", {}, "Nobody here yet."), h("p", { class: "note" }, "Add the people your business deals with: customers, leads, suppliers. Your team can then look them up, and write a note after each contact once you say yes."), h("div", { class: "row" }, h("button", { class: "primary small", onclick: add }, "New contact"), h("button", { class: "small", onclick: bringIn }, "Bring in a list from a file")))
       : [search, h("div", { class: "row wrap simplechips", role: "group", "aria-label": "Show" }, tabBtn("people", "People", people.length), tabBtn("companies", "Companies", companies.length)), list],
@@ -171,43 +174,54 @@ export async function contactsView() {
   drawPanel();
 }
 
-/** Apps: the tools your business runs on. A tile for each app you have, and a line on what is coming. */
+/** What is being built next, shown plainly as coming so the page says where Talqava is going. No dates are promised. */
+const COMING = [
+  { name: "Meeting notes", glyph: "notes", about: "Notes from your meetings, with what was agreed, linked to the people in Contacts." },
+  { name: "Mail", glyph: "inbox", about: "Your email, with replies your team drafts for you to send." },
+];
+
+/**
+ * Apps: the tools your business runs on. A card for each app says what it holds and what happened in it lately;
+ * apps that can be added and apps that are being built follow.
+ */
 export async function appsView() {
   ui.body.className = "body";
   ui.log = null;
   const col = h("div", { class: "simplepage appspage" });
   fill(ui.body, h("main", { class: "center" }, col));
-  // What is new in each app, in one line. An app that cannot say is shown without one.
-  const news: Record<string, string> = {};
+  // What happened in each app lately, in up to three lines. An app that cannot say is shown without them.
+  const news: Record<string, string[]> = {};
   try {
     const data = await api("GET", "workspace/office");
-    const week = Date.now() - 7 * 86400_000;
-    const all = (data.files ?? []).filter((f) => lab("office") || (f.kind !== "sheet" && f.kind !== "deck"));
-    const fresh = all.filter((f) => Date.parse(f.updatedAt) > week).length;
-    news.files = !all.length ? "Nothing here yet" : fresh ? `${fresh} changed this week` : `${all.length} file${all.length === 1 ? "" : "s"}`;
+    const all = (data.files ?? []).filter((f: any) => lab("office") || (f.kind !== "sheet" && f.kind !== "deck"));
+    news.files = filesNews(all.map((f: any) => ({ title: f.title, kind: f.kind, when: f.updatedAt, by: f.updatedBy })), all.filter((f: any) => f.suggestions).length, ago);
   } catch {}
   if (hasApp("contacts"))
     try {
-      const n = (await api("GET", "contacts")).people.length;
-      news.contacts = n ? `${n} ${n === 1 ? "person" : "people"}` : "Nobody here yet";
+      const data = await api("GET", "contacts");
+      news.contacts = contactsNews(data.people, data.companies.length, ago);
     } catch {}
   if (state.view !== "apps") return;
-  const tile = (a) =>
+  const mine = APPS.filter((a) => hasApp(a.id));
+  const card = (a: any) =>
     h(
-      "button",
-      { class: "plain apptile", onclick: () => go(a.view), "aria-label": `Open ${a.name}` },
-      h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)),
-      h("span", { class: "appwords" }, h("b", {}, a.name), h("span", { class: "note" }, a.about), news[a.id] ? h("span", { class: "note small" }, news[a.id]) : null),
+      "article",
+      { class: "card appcard" },
+      h("div", { class: "row appcardtop" }, h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)), h("b", { class: "grow" }, a.name), h("button", { class: "small", onclick: () => go(a.view), "aria-label": `Open ${a.name}` }, "Open")),
+      h("p", { class: "note" }, a.about),
+      news[a.id]?.length ? h("div", { class: "appnews" }, news[a.id].map((line, i) => h("span", { class: i === 0 ? "first" : "" }, line))) : null,
     );
   fill(
     col,
     h("h1", {}, "Apps"),
-    h("p", { class: "note lead" }, "The tools your business runs on. Your team can work in each one, and anything that sends, changes or deletes still waits for your yes."),
-    h("h2", { class: "simplelabel" }, "Yours"),
-    h("div", { class: "appgrid" }, APPS.filter((a) => hasApp(a.id)).map(tile)),
+    h("p", { class: "lead" }, h("b", {}, `${mine.length} app${mine.length === 1 ? "" : "s"}.`), " Your team can work in each one, and anything that sends, changes or deletes still waits for your yes."),
+    h("div", { class: "appgrid" }, mine.map(card)),
     APPS.some((a) => !hasApp(a.id))
-      ? [h("h2", { class: "simplelabel" }, "Add an app"), h("div", { class: "appgrid" }, APPS.filter((a) => !hasApp(a.id)).map((a) => h("div", { class: "apptile addable" }, h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)), h("span", { class: "appwords" }, h("b", {}, a.name), h("span", { class: "note" }, a.about)), h("button", { class: "small", onclick: () => addApp(a) }, "Add"))))]
+      ? [h("h2", { class: "simplelabel" }, "Add an app"), h("div", { class: "appgrid" }, APPS.filter((a) => !hasApp(a.id)).map((a) => h("article", { class: "card appcard" }, h("div", { class: "row appcardtop" }, h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)), h("b", { class: "grow" }, a.name), h("button", { class: "small primary", onclick: () => addApp(a) }, "Add")), h("p", { class: "note" }, a.about))))]
       : null,
-    h("p", { class: "note small appnext" }, "More apps are being built: Meeting notes and Mail are next."),
+    h("h2", { class: "simplelabel" }, "Coming next"),
+    h("div", { class: "appgrid" }, COMING.map((a) => h("article", { class: "card appcard soon" }, h("div", { class: "row appcardtop" }, h("span", { class: "appicon dim", "aria-hidden": "true" }, icon(a.glyph)), h("b", { class: "grow" }, a.name), h("span", { class: "simplestate" }, "Being built")), h("p", { class: "note" }, a.about)))),
+    h("p", { class: "note small appnext" }, "Apps share what they know: a person in Contacts is the same person in a file or a task."),
   );
+
 }

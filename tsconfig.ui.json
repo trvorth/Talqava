@@ -104,6 +104,12 @@
       ],
       "/home-lines.js": [
         "./public/home-lines.ts"
+      ],
+      "/app-lines.js": [
+        "./public/app-lines.ts"
+      ],
+      "/files-add.js": [
+        "./public/files-add.ts"
       ]
     },
     "noUnusedLocals": true,

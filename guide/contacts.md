@@ -10,7 +10,9 @@ Contacts is an app for the people your business deals with: customers, leads and
 
 ## What is on this page
 
+- Under the heading, one sentence says how many people and companies you have and how many were added this week.
 - **New contact**, the green button, adds a person.
+- **The box under the heading** asks your team about your contacts, or has them do something with them, for example "Who have we not written a note about in a month?". It is the same box as on Tasks: Talqava suggests who should do it, and the work comes back under Tasks.
 - A box to find a person or a company.
 - **People** and **Companies** switch the list.
 - Click a person to open them at the right: notes at the top, their details under **Details**.
