@@ -9,6 +9,8 @@
 - **A search box** to find any other job, such as lawyer or fundraising. Agents for building software are listed only when Git repositories is switched on under Settings › Labs, or a repository is connected.
 - **Show all**, at the bottom, lists every agent. **Make an agent of your own** opens a blank one.
 
+- **From the catalogue**, under the list: agents other owners have shared. Press **Show the catalogue** to see them. This fetches the list from GitHub, where the public catalogue is kept; nothing is fetched until you press it.
+
 **Add** puts the agent on your team straight away: it appears under **Team › People** and can be given a task. You are shown what it may do first, and asked to confirm.
 
 **Ready-made teams, company templates, playbooks and the list by category** are set aside to keep this simple. Switch on **The full marketplace** under Settings › Labs and this page becomes the full marketplace described in the rest of this guide. **Ready-made sets of pages** (handbooks, a price list) are on the **Files** page, under the templates.
@@ -31,6 +33,19 @@ Click any agent card to open its own page. There you will see:
 - **Teams save time.** Adding a team adds the lead and everyone below it, with their reporting lines already drawn. Agents you already have keep their place.
 
 ## How to…
+
+### Add an agent from the catalogue
+
+1. Open **Team**, press **Add someone**, and scroll to **From the catalogue**.
+2. Press **Show the catalogue**. Each card shows the job, who made it (**Made by Talqava**, or **Shared by** someone's name) and one sentence on what it does.
+3. Press **Add** on one. Before anything is added you see what it will and will never do, what it may use, its limit per task, and its instructions in full.
+4. Press **Add to your team**. It joins the group for its kind of work and shows under **Team › People**. It is your own copy from then on: change it as you like.
+
+Every agent in the catalogue was tested before it was listed: it must ask before it changes anything, have a spending limit, and may not run commands or use your stored keys or connections. Talqava Office does not rely on that alone. When you press **Add**, it fetches the agent's file, makes sure it is the same file the catalogue tested, and runs its own checks on it; an agent that fails is not added, and you are told why. These checks catch mistakes and known ways of hiding instructions. They do not promise that an agent does its job well, so read its instructions first.
+
+An agent you already added is left as it is if you add it again. If GitHub cannot be reached, you see the list from last time, and adding waits until it can.
+
+To share an agent of your own, see the [catalogue on GitHub](https://github.com/Talqava/catalogue).
 
 ### Start from a company template
 

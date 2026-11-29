@@ -1,7 +1,7 @@
 // Apps and Files in words: how many files there are, what happened in an app lately, and what a file is.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contactsNews, contactsSummary, fileSort, fileWords, filesNews, filesSummary } from "../../public/app-lines.ts";
+import { catalogueLine, contactsNews, contactsSummary, fileSort, fileWords, filesNews, filesSummary, madeBy } from "../../public/app-lines.ts";
 import type { FileLine, PersonLine } from "../../public/app-lines.ts";
 
 const now = new Date("2026-11-29T12:00:00Z");
@@ -39,4 +39,14 @@ test("the Apps page says what happened in each app lately", () => {
   assert.deepEqual(contactsSummary(people, 2, now), { lead: "3 people at 2 companies.", rest: "1 was added this week." });
   assert.deepEqual(contactsNews(people, 2, ago, now), ["3 people at 2 companies.", "Last note: Dana Reyes, today.", "1 was added this week."]);
   assert.deepEqual(contactsNews([], 0, ago, now), ["Nobody here yet."]);
+});
+
+test("the catalogue says how many agents it has, who made each, and when the list is an old copy", () => {
+  assert.equal(catalogueLine({ listings: [] }), "The catalogue has no agents yet.");
+  assert.equal(catalogueLine({ listings: [1] }), "1 agent, free. Each one was tested before it was listed.");
+  assert.equal(catalogueLine({ listings: [1, 2, 3] }), "3 agents, free. Each one was tested before it was listed.");
+  assert.equal(catalogueLine({ listings: [1, 2], kept: true }), "2 agents, free. GitHub could not be reached, so this is the list from last time.");
+  assert.equal(madeBy({ madeByTalqava: true, by: "Talqava" }), "Made by Talqava");
+  assert.equal(madeBy({ madeByTalqava: false, by: "Dana Reyes" }), "Shared by Dana Reyes");
+  assert.equal(madeBy({}), "Shared by someone");
 });

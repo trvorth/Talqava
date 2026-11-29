@@ -4,7 +4,9 @@ What changed in Talqava, newest first. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- **Agents from the public catalogue.** Add someone has a new section, **From the catalogue**: agents other owners have shared at [github.com/Talqava/catalogue](https://github.com/Talqava/catalogue), each tested there before it is listed. Nothing is fetched until you press **Show the catalogue**. Before an agent is added you see its instructions in full, and Talqava Office checks its file again on your computer: it must be the file the catalogue tested, ask before changing anything, have a spending limit, and use no commands, stored keys, browser or connections.
 
 ## 0.1.0 (preview), 29 November 2026
 
