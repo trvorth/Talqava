@@ -4,11 +4,12 @@ Connections connect Talqava to the tools your business already uses, so your age
 
 ## What you'll see
 
-The page is a short status of what Talqava is signed in to, in three parts.
+The page is a short status of what Talqava is signed in to. Under the heading, one sentence says how many connections you have and whether any needs you. **Add a connection**, the green button, takes you to the part of the page for adding one.
 
-- **Your AI model** comes first, since nothing works without one. It says which model your team uses and what it has cost in the last 30 days, with **Change**. With none connected it says so, with **Connect**.
-- **Connected** lists each thing you have connected: its name, which account it is, who used it last and when ("Used 10 minutes ago by the Bookkeeper", or "Not used yet"), and **Working** or **Not working**. A connection that has stopped working is listed first, in red, with **Fix it**.
-- **Add a connection** has a box to find a service, and four suggestions to begin with: mail, calendar and files, since most small businesses use them. As you connect one, the next most likely takes its place.
+- **A connection that stopped working** shows first, as a red banner saying what happened, with **Sign in again** or **Fix it**. Nothing is lost while it is stopped.
+- **Your AI model** comes next, since nothing works without one. It says which model your team uses and what it has cost so far this month, with **Change**. With none connected it says so, with **Connect**.
+- **What Talqava is signed in to** lists each thing you have connected: its name, who used it this week ("Used this week by Bookkeeper and Sales Lead", "Last used 12 days ago", or "Not used yet"), what your team may do with it ("may only read", "asks before each change" or "changes without asking"), and **Working** or **Not working**.
+- **Add a connection** has a box to find a service by name, and asks **What should your team be able to do?** Each answer (read and draft email, see your calendar, read your files, post to your team chat, update your website, reach you on your phone) shows the services that can do it; press the one you use. An answer already covered by a connection is no longer offered.
 - **Show all services** lists everything you can connect, by kind. **Ask for one we do not have** notes a service you would like; a service Talqava does not connect to yet is not listed, but shows up when you search for it, with **Ask for it**.
 - **← Connections** on a service's own page takes you back.
 

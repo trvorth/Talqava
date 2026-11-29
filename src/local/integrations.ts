@@ -29,6 +29,8 @@ export interface IntegrationInfo {
   lastUsed?: { at: string; by: string };
   /** Everyone who has used it, newest first. */
   users?: { name: string; at: string }[];
+  /** What the team may do with it: only read, ask before each change, or change without asking. */
+  rule?: string;
 }
 
 /** The categories integrations are filed under, in the order they are shown. */
@@ -183,6 +185,7 @@ export async function listIntegrations(): Promise<{ categories: string[]; integr
       problem: s.connections.find((c) => c.problem)?.problem,
       lastUsed: users[0] ? { at: users[0].at, by: users[0].name } : undefined,
       users: users.length ? users : undefined,
+      rule: s.connections[0]?.rule,
       id: `service:${s.id}`,
       name: s.name,
       category: s.category,

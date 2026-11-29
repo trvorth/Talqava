@@ -6,6 +6,8 @@ import { activeOrg, api, attempt, fill, go, h, lab, libDialog, loadCrew, remembe
 import { aiModelsSection } from "/settings.js";
 import { createTask, openTask } from "/tasks.js";
 import { ago, initials, money, shortWhen } from "/words.js";
+import { connSummary, useLine, wants } from "/conn-lines.js";
+import type { Want } from "/conn-lines.js";
 
 /** One line of the Connections list, as the server gives it. */
 interface Listed {
@@ -18,6 +20,8 @@ interface Listed {
   signedInAs?: string;
   problem?: string;
   lastUsed?: { at: string; by: string };
+  users?: { name: string; at: string }[];
+  rule?: string;
 }
 
 // The outside tools agents work with, filed by category. Git is the first:
@@ -513,7 +517,7 @@ export async function integrationsView() {
     [list, git] = await Promise.all([api("GET", "integrations"), ["git", "mcp", "openrouter"].includes(ui.integration) ? api("GET", `integrations/${ui.integration}`) : null]);
     // What has stopped working, for the line at the top of the list.
     state.serviceProblems = await api("GET", "gateway/problems").catch(() => state.serviceProblems ?? []);
-    spent = ui.integration ? 0 : await api("GET", "usage?days=30").then((u) => u.total?.cost ?? 0, () => 0);
+    spent = ui.integration ? 0 : await api("GET", "usage?days=month").then((u) => u.total?.cost ?? 0, () => 0);
   } catch (err) {
     return fill(col, h("div", { class: "banner error" }, (err as Error).message));
   }
@@ -548,8 +552,7 @@ export async function integrationsView() {
   const broken = (i: Listed): string | undefined => i.problem || problems.find((x: { integration?: string; id: string; problem: string }) => x.integration === i.id || `service:${x.id}` === i.id)?.problem;
   const row = (i: Listed) => {
     const bad = broken(i);
-    const use = i.lastUsed ? `Used ${ago(i.lastUsed.at)} by ${i.lastUsed.by === "Your assistant" ? "your assistant" : `the ${i.lastUsed.by}`}.` : i.signedInAs ? "Not used yet." : "";
-    const words = bad ? bad : [i.signedInAs ? `${i.signedInAs}.` : i.status, use].filter(Boolean).join(" ");
+    const words = bad ? bad : i.signedInAs ? useLine(i.users, i.rule, ago) : i.status;
     return h(
       "div",
       { class: `connrow ${bad ? "bad" : ""}` },
@@ -560,7 +563,7 @@ export async function integrationsView() {
   };
   const aiRow = () => {
     const on = ai?.state === "connected";
-    const cost = spent >= 0.005 ? ` ${money(spent)} used in the last 30 days.` : "";
+    const cost = spent >= 0.005 ? ` ${money(spent)} so far this month.` : "";
     return h(
       "div",
       { class: "connrow" },
@@ -569,16 +572,17 @@ export async function integrationsView() {
       on ? h("button", { class: "plain small", onclick: () => open(ai) }, "Change") : h("button", { class: "primary small", onclick: () => open(ai) }, "Connect"),
     );
   };
-  // What to suggest: mail, calendar and files first, since most small businesses use them. A connected one makes room for the next.
-  const SUGGEST = ["service:gmail", "service:googlecalendar", "service:outlook", "service:googledrive", "service:onedrive", "service:slack", "wordpress", "telegram"];
-  const suggested = SUGGEST.map((id) => offered.find((i) => i.id === id)).filter((i): i is Listed => Boolean(i)).slice(0, 4);
-  const tile = (i: Listed) => h("div", { class: "conntile" }, h("div", { class: "row" }, markOf(i), h("b", {}, i.name)), h("span", { class: "note small" }, short(i)), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
+  // What to connect is offered by what the owner wants their team to be able to do; each choice shows the services that can.
+  const choices = wants(offered.map((i) => i.id), connected.map((i) => i.id));
+  const wantCard = (w: Want) => h("div", { class: "connwant" }, h("b", {}, w.title), h("span", { class: "note small" }, w.about), h("div", { class: "row wrap connwith" }, w.ids.map((id) => ((i) => (i ? h("button", { class: "small connpick", onclick: () => open(i), title: `Connect ${i.name}` }, markOf(i), i.name) : null))(offered.find((x) => x.id === id)))));
   const wanted = async (name = "") => {
     const box = h("input", { value: name, maxlength: 80, placeholder: "e.g. QuickBooks", "aria-label": "Which service" });
     const got = await libDialog("Ask for a service", h("div", { class: "composeform" }, h("label", {}, "Which service would you like Talqava to connect to?", box), h("p", { class: "note small" }, "It is noted on this computer, in your Activity log. Tell us on the project's GitHub page too, so it can be counted with other people's requests.")), [["Ask for it", () => box.value.trim(), true]]);
     if (got) await attempt(async () => (await api("POST", "integrations/wanted", { name: got }), toast(`Noted: you would like ${got}.`)), col);
   };
-  const search = h("input", { type: "search", class: "isearch", placeholder: "Find a service, such as Outlook or Slack", "aria-label": "Find a service", value: ui.integrationSearch ?? "" });
+  const down = connected.filter((i) => broken(i));
+  const stand = connSummary(connected.length, down.length, ai?.state === "connected");
+  const search = h("input", { type: "search", class: "isearch", placeholder: "Or find a service by name, such as Outlook or Slack", "aria-label": "Find a service", value: ui.integrationSearch ?? "" });
   const found = h("div", { class: "connfound" });
   const everything = h("div", { class: "connall" });
   const listRow = (i: Listed) => h("div", { class: "connrow" }, h("button", { class: "plain connmain", onclick: () => open(i) }, markOf(i), h("span", { class: "connwords" }, h("b", {}, i.name), h("span", { class: "note" }, short(i)))), h("button", { class: "small", onclick: () => open(i) }, "Connect"));
@@ -586,7 +590,7 @@ export async function integrationsView() {
     const q = (ui.integrationSearch ?? "").trim().toLowerCase();
     const fits = (i: Listed) => q.split(/\s+/).every((w: string) => `${i.name} ${i.summary} ${i.category}`.toLowerCase().includes(w));
     if (!q) {
-      fill(found, suggested.length ? h("div", { class: "conngrid" }, suggested.map(tile)) : h("p", { class: "note" }, "Everything Talqava suggests first is connected. The full list is below."));
+      fill(found, choices.length ? [h("p", { class: "note connask" }, "What should your team be able to do?"), h("div", { class: "connwants" }, choices.map(wantCard))] : h("p", { class: "note" }, "Everything Talqava suggests first is connected. The full list is below."));
     } else {
       const hits = offered.filter(fits);
       const later = coming.filter(fits);
@@ -608,10 +612,11 @@ export async function integrationsView() {
   search.addEventListener("input", () => ((ui.integrationSearch = search.value), apply()));
   fill(
     col,
-    h("div", {}, h("h1", {}, "Connections"), h("p", { class: "lead" }, "What Talqava is signed in to. Your team uses these, and never sees your passwords.")),
+    h("div", { class: "row connhead" }, h("div", { class: "grow" }, h("h1", {}, "Connections"), h("p", { class: "lead" }, h("b", {}, stand.lead), ` ${stand.rest}`)), h("button", { class: "primary", onclick: () => (search.scrollIntoView({ block: "center", behavior: "smooth" }), search.focus({ preventScroll: true })) }, "Add a connection")),
+    down.map((i) => h("div", { class: "connstopped", role: "alert" }, markOf(i), h("div", { class: "connwords" }, h("b", {}, `${i.name} stopped working`), h("span", { class: "note" }, `${broken(i)} Nothing is lost: put it right and it carries on.`)), h("button", { class: "primary small", onclick: () => open(i) }, /sign|expired|signed out|log in/i.test(broken(i) ?? "") ? "Sign in again" : "Fix it"))),
     h("h2", { class: "simplelabel" }, "Your AI model"),
     h("div", { class: "simplecard" }, aiRow()),
-    h("h2", { class: `simplelabel ${connected.some(broken) ? "needs" : ""}` }, connected.length ? `Connected (${connected.length})` : "Connected"),
+    h("h2", { class: `simplelabel ${down.length ? "needs" : ""}` }, "What Talqava is signed in to"),
     connected.length ? h("div", { class: "simplecard" }, [...connected].sort((x, y) => Number(Boolean(broken(y))) - Number(Boolean(broken(x)))).map(row)) : h("p", { class: "note simplecalm" }, "Nothing yet. Pick one below: mail and calendar are where most people start."),
     h("h2", { class: "simplelabel" }, "Add a connection"),
     search,

@@ -113,6 +113,9 @@
       ],
       "/file-side.js": [
         "./public/file-side.ts"
+      ],
+      "/conn-lines.js": [
+        "./public/conn-lines.ts"
       ]
     },
     "noUnusedLocals": true,
