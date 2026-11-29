@@ -10,32 +10,9 @@ const size = (n: number) => (n <= 0 ? "nothing" : n >= 1e6 ? `${(n / 1e6).toFixe
 /** Settings › General: sign in, who is signed in, and writing to support. */
 export function accountSection(): HTMLElement {
   const box = h("div", { class: "accountbox" }, h("p", { class: "note" }, "Loading…"));
-  let timer = 0;
-  const stop = () => (clearTimeout(timer), (timer = 0));
   const line = (title: string, about: string, control: Node | null) => h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, title), about ? h("span", { class: "note" }, about) : null), control);
 
-  /** While the link is waiting: ask every few seconds, and stop when this part of the page is gone. */
-  const wait = () => {
-    stop();
-    timer = window.setTimeout(async () => {
-      if (!box.isConnected) return stop();
-      try {
-        const s = await api("POST", "account/sign-in/check");
-        if (s.signedIn) {
-          toast(`Signed in as ${s.email}.`);
-          return draw();
-        }
-        if (!s.waiting) return draw();
-        wait();
-      } catch (err) {
-        toast((err as Error).message);
-        draw();
-      }
-    }, 3000);
-  };
-
   const draw = async () => {
-    stop();
     let s: any;
     try {
       s = await api("GET", "account");
@@ -45,6 +22,14 @@ export function accountSection(): HTMLElement {
     if (s.off) return fill(box, h("div", { class: "simplecard" }, line("Talqava account", "Turned off on this computer. Everything in Talqava works without one.", null)));
 
     if (s.waiting) {
+      const code = h("input", { inputmode: "numeric", autocomplete: "one-time-code", maxlength: 7, placeholder: "123456", "aria-label": "The 6-digit code from the email", class: "accountemail" }) as HTMLInputElement;
+      const go = () =>
+        attempt(async () => {
+          const r = await api("POST", "account/sign-in/check", { code: code.value });
+          if (r.signedIn) toast(`Signed in as ${r.email}.`);
+          draw();
+        }, box);
+      code.addEventListener("keydown", (e: KeyboardEvent) => e.key === "Enter" && go());
       fill(
         box,
         h(
@@ -53,12 +38,20 @@ export function accountSection(): HTMLElement {
           h(
             "div",
             { class: "secline" },
-            h("div", { class: "seclinewords" }, h("b", {}, `Check your email: ${s.waiting.email}`), h("span", { class: "note" }, "Open the link in it, on this computer or your phone, and press “Yes, sign me in”. The page shows this code; check it is the same:"), h("span", { class: "accountcode", "aria-label": `Code ${s.waiting.code.split("").join(" ")}` }, s.waiting.code), h("span", { class: "note small" }, "Waiting for the link… The link works for 15 minutes.")),
+            h(
+              "div",
+              { class: "seclinewords" },
+              h("b", {}, `Check your email: ${s.waiting.email}`),
+              h("span", { class: "note" }, "We sent a 6-digit code. Type it here. The code works for a short time and only once."),
+              s.waiting.phrase ? h("span", { class: "note" }, "The email also shows these words. Check they are the same before you type the code:") : null,
+              s.waiting.phrase ? h("span", { class: "accountcode" }, s.waiting.phrase) : null,
+            ),
             h("button", { class: "small", onclick: () => attempt(async () => (await api("POST", "account/sign-in/cancel"), draw()), box) }, "Cancel"),
           ),
+          h("div", { class: "row" }, code, h("button", { class: "small primary", onclick: go }, "Sign in")),
         ),
       );
-      return wait();
+      return code.focus();
     }
 
     if (!s.signedIn) {
@@ -70,13 +63,13 @@ export function accountSection(): HTMLElement {
         h(
           "div",
           { class: "simplecard" },
-          line("You do not need an account", `Everything in Talqava works without one, and nothing is sent to us. An account at ${s.site} adds an off-site copy of your encrypted backups, which we cannot open, and a private way to write to support.`, null),
-          h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, "Sign in or make an account"), h("span", { class: "note" }, "We email you a link. There is no password to remember.")), h("span", { class: "row" }, email, h("button", { class: "small primary", onclick: go }, "Email me a link"))),
+          line("You do not need an account", `Everything in Talqava works without one, and nothing is sent to us. An account adds an off-site copy of your encrypted backups, which we cannot open, and a private way to write to support.`, null),
+          h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, "Sign in or make an account"), h("span", { class: "note" }, "We email you a code. There is no password to remember.")), h("span", { class: "row" }, email, h("button", { class: "small primary", onclick: go }, "Email me a code"))),
         ),
       );
     }
 
-    // Signed in. What talqava.com has is fetched as well; the page works from what is kept here if it cannot be reached.
+    // Signed in. What the service has is fetched as well; the page works from what is kept here if it cannot be reached.
     let d: any = null;
     let problem = "";
     try {
@@ -123,7 +116,7 @@ export function offsiteSection(): HTMLElement {
     const s = await api("GET", "account").catch(() => null);
     if (!s || s.off) return fill(box);
     if (!s.signedIn)
-      return fill(box, h("h2", {}, "Off-site copy"), h("div", { class: "card form" }, h("p", { class: "note" }, `Optional: with a free Talqava account, your backups can also be kept at ${s.site}, still encrypted with your passphrase, so we cannot open them. Sign in under Settings › General. Without an account, keep your backup folder somewhere that is copied off this computer.`)));
+      return fill(box, h("h2", {}, "Off-site copy"), h("div", { class: "card form" }, h("p", { class: "note" }, `Optional: with a free Talqava account, your backups can also be kept by ${s.site}, still encrypted with your passphrase, so we cannot open them. Sign in under Settings › General. Without an account, keep your backup folder somewhere that is copied off this computer.`)));
     let o: any;
     try {
       o = await api("GET", "account/backups");
@@ -143,7 +136,7 @@ export function offsiteSection(): HTMLElement {
       h(
         "div",
         { class: "card form" },
-        h("div", { class: "row" }, h("b", { class: "grow" }, `Kept at ${s.site}`), h("span", { class: `chip ${o.offsite ? "on" : ""}` }, o.offsite ? "Every night" : "By hand")),
+        h("div", { class: "row" }, h("b", { class: "grow" }, `Kept by ${s.site}`), h("span", { class: `chip ${o.offsite ? "on" : ""}` }, o.offsite ? "Every night" : "By hand")),
         h("p", { class: "note" }, `Your backups, exactly as they are on this computer: encrypted with your passphrase, which never leaves this computer. ${s.site} keeps the newest ${o.space.keep} that fit in ${size(o.space.cap)}. You are using ${size(o.space.used)}.`),
         h("div", { class: "row wrap" }, send, h("label", { class: "power" }, h("input", { type: "checkbox", checked: o.offsite, onchange: (e: Event) => act(() => api("PUT", "account/offsite", { on: (e.target as HTMLInputElement).checked }), (r) => (r.offsite ? "Each nightly backup will also be sent off-site." : "Nightly backups stay on this computer only.")) }), "Send each nightly backup too")),
         o.backups.length

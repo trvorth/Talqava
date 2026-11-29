@@ -14,47 +14,85 @@ let A: typeof import("../../src/local/account.ts");
 let B: typeof import("../../src/local/backup.ts");
 let store: typeof import("../../src/local/store.ts");
 
-/** A pretend talqava.com: what it was asked, and what it keeps. */
+/** A pretend Appwrite project: what it was asked, and what it keeps. It behaves like the setup in appwrite/. */
 function fakeSite() {
-  const asked: { method: string; url: string; headers: Record<string, string>; body?: Uint8Array | string }[] = [];
-  const kept: { id: number; name: string; bytes: number; sha256: string; madeAt: string; receivedAt: string; data: Buffer }[] = [];
-  let approved = false;
-  let nextId = 1;
-  const token = "tqa_" + "a".repeat(64);
-  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  const space = () => ({ used: kept.reduce((n, b) => n + b.bytes, 0), cap: 50_000_000, keep: 3 });
-  const list = () => kept.map(({ data, ...b }) => b).reverse();
+  const asked: { method: string; url: string; headers: Record<string, string>; body?: unknown }[] = [];
+  const kept: { $id: string; name: string; sizeOriginal: number; signature: string; $createdAt: string; data: Buffer }[] = [];
+  const partial = new Map<string, Buffer[]>();
+  let prefs: Record<string, unknown> = {};
+  let name = "";
+  const secret = "s3ss10n" + "a".repeat(40);
+  const code = "123456";
+  let signedIn = true;
+  let deleted = false;
+  const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+  const err = (status: number, type: string) => json(status, { message: type, code: status, type });
   const get = (async (url: string, init: RequestInit = {}) => {
     const headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
-    asked.push({ method: init.method ?? "GET", url, headers, body: init.body as never });
-    const route = new URL(url).pathname.replace("/wp-json/talqava/v1", "");
-    const body = typeof init.body === "string" ? JSON.parse(init.body) : null;
-    if (route === "/account/sign-in") return json(201, { session: "s".repeat(64), code: "ABC-234", expiresIn: 900 });
-    if (route === "/account/sign-in/wait") return approved ? json(200, { token, account: { email: "owner@example.com", name: "" } }) : json(200, { waiting: true });
-    if (headers["x-talqava-token"] !== token) return json(401, { code: "talqava_signed_out", message: "Sign in again: this sign-in has ended." });
-    if (route === "/account" && init.method === "GET") return json(200, { email: "owner@example.com", name: "Owner", since: "2026-11-29T00:00:00Z", backups: space(), devices: [{ device: "Test Mac", since: "2026-11-29T00:00:00Z", lastUsed: "2026-11-29T00:00:00Z", this: true }] });
-    if (route === "/account/sign-out") return json(200, { ok: true });
-    if (route === "/account" && init.method === "DELETE") return body.confirm === "owner@example.com" ? (kept.splice(0), json(200, { ok: true })) : json(400, { error: "Type the account's email address to delete it." });
-    if (route === "/account/backups" && init.method === "GET") return json(200, { backups: list(), account: { backups: space() } });
-    if (route === "/account/backups" && init.method === "POST") {
-      const data = Buffer.from(init.body as Uint8Array);
-      if (!data.subarray(0, 17).equals(Buffer.from("TALQAVA-BACKUP-1\n"))) return json(415, { error: "That is not a Talqava backup file." });
-      const sha256 = crypto.createHash("sha256").update(data).digest("hex");
-      if (kept.some((b) => b.sha256 === sha256)) return json(200, { backups: list(), account: { backups: space() }, already: true });
-      kept.push({ id: nextId++, name: headers["x-talqava-backup-name"], bytes: data.length, sha256, madeAt: headers["x-talqava-made-at"], receivedAt: new Date().toISOString(), data });
-      return json(201, { backups: list(), account: { backups: space() } });
+    const method = init.method ?? "GET";
+    const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
+    asked.push({ method, url, headers, body });
+    if (headers["x-appwrite-project"] !== "talqava") return err(404, "project_not_found");
+    const route = new URL(url).pathname.replace(/^\/v1/, "");
+    if (route === "/functions/terms/executions") return json(201, { status: "completed", responseStatusCode: 201, responseBody: "{}" });
+    if (route === "/account/tokens/email") return json(201, { $id: "tok", userId: "user1", secret: "", expire: new Date(Date.now() + 900_000).toISOString(), phrase: "Brave Owl" });
+    if (route === "/account/sessions/token") {
+      if (body.userId !== "user1" || body.secret !== code) return err(401, "user_invalid_token");
+      signedIn = true;
+      deleted = false;
+      return json(201, { $id: "sess1", userId: "user1", secret: "" }, { "set-cookie": `a_session_talqava=${secret}; expires=Wed, 01 Jan 2031 00:00:00 GMT; path=/; secure; httponly` });
     }
-    const one = /^\/account\/backups\/(\d+)$/.exec(route);
+    if (!signedIn || deleted || !String(headers.cookie ?? "").includes(`a_session_talqava=${secret}`)) return err(401, "general_unauthorized_scope");
+    if (route === "/account" && method === "GET") return json(200, { $id: "user1", email: "owner@example.com", name, registration: "2026-11-29T00:00:00Z" });
+    if (route === "/account/name") return ((name = body.name), json(200, {}));
+    if (route === "/account/prefs" && method === "GET") return json(200, prefs);
+    if (route === "/account/prefs") return ((prefs = body.prefs), json(200, prefs));
+    if (route === "/account/sessions") return json(200, { sessions: [{ $id: "sess1", $createdAt: "2026-11-29T00:00:00Z", $updatedAt: "2026-11-30T00:00:00Z", current: true, clientName: "Node", osName: "macOS" }] });
+    if (route === "/account/sessions/current") return ((signedIn = false), new Response(null, { status: 204 }));
+    if (route === "/functions/delete-account/executions") {
+      const asked = JSON.parse(body.body);
+      if (asked.confirm !== "owner@example.com") return json(201, { status: "completed", responseStatusCode: 400, responseBody: JSON.stringify({ error: "Type the account's email address to delete it." }) });
+      kept.splice(0);
+      deleted = true;
+      return json(201, { status: "completed", responseStatusCode: 200, responseBody: "{}" });
+    }
+    if (route === "/functions/support/executions") return json(201, { status: "completed", responseStatusCode: 201, responseBody: "{}" });
+    if (route === "/storage/buckets/backups/files" && method === "GET") return json(200, { total: kept.length, files: kept.map(({ data, ...f }) => ({ ...f, chunksTotal: 1, chunksUploaded: 1 })) });
+    if (route === "/storage/buckets/backups/files" && method === "POST") {
+      const form = init.body as FormData;
+      const piece = Buffer.from(await (form.get("file") as Blob).arrayBuffer());
+      const id = String(form.get("fileId"));
+      const range = headers["content-range"];
+      let data = piece;
+      if (range) {
+        const [, start, end, total] = /bytes (\d+)-(\d+)\/(\d+)/.exec(range)!.map(Number);
+        if (start > 0 && headers["x-appwrite-id"] !== id) return err(400, "storage_invalid_content_range");
+        const pieces = [...(partial.get(id) ?? []), piece];
+        partial.set(id, pieces);
+        if (end + 1 < total) return json(201, { $id: id, chunksTotal: Math.ceil(total / (5 * 1024 * 1024)), chunksUploaded: pieces.length });
+        data = Buffer.concat(pieces);
+      }
+      if (!data.subarray(0, 17).equals(Buffer.from("TALQAVA-BACKUP-1\n"))) return err(400, "storage_file_type_unsupported");
+      assert.deepEqual(form.getAll("permissions[]"), ['read("user:user1")', 'delete("user:user1")'], "only the owner may read or remove it");
+      kept.push({ $id: id, name: (form.get("file") as File).name, sizeOriginal: data.length, signature: crypto.createHash("md5").update(data).digest("hex"), $createdAt: new Date().toISOString(), data });
+      return json(201, { $id: id });
+    }
+    const one = /^\/storage\/buckets\/backups\/files\/([^/]+)(\/download)?$/.exec(route);
     if (one) {
-      const b = kept.find((x) => x.id === Number(one[1]));
-      if (!b) return json(404, { error: "That backup is not kept any more." });
-      if (init.method === "DELETE") return (kept.splice(kept.indexOf(b), 1), json(200, { backups: list(), account: { backups: space() } }));
+      const b = kept.find((x) => x.$id === one[1]);
+      if (!b) return err(404, "storage_file_not_found");
+      if (method === "DELETE") return (kept.splice(kept.indexOf(b), 1), new Response(null, { status: 204 }));
       return new Response(new Uint8Array(b.data), { status: 200, headers: { "content-type": "application/octet-stream" } });
     }
-    if (route === "/account/support") return json(201, { ok: true });
-    return json(404, { error: "Not found" });
+    return err(404, "general_route_not_found");
   }) as typeof fetch;
-  return { get, asked, kept, approve: () => (approved = true), token };
+  return { get, asked, kept, code, secret, prefs: () => prefs, revoke: () => (signedIn = false) };
+}
+
+/** Signs in on the pretend service, the way the owner does: email, then the code. */
+async function signIn(site: ReturnType<typeof fakeSite>) {
+  await A.startSignIn("owner@example.com", site.get);
+  await A.checkSignIn(site.code, site.get);
 }
 
 before(async () => {
@@ -71,68 +109,97 @@ test("without an account nothing is sent, and calls that need one say so", async
   const site = fakeSite();
   const s = A.accountState();
   assert.equal(s.signedIn, false);
-  assert.equal(s.site, "talqava.com");
+  assert.equal(s.site, "Talqava's accounts service");
   await assert.rejects(A.offsiteBackups(site.get), /Sign in to your Talqava account first/);
   await assert.rejects(A.sendBackup(undefined, site.get), /Sign in to your Talqava account first/);
   await A.nightlyOffsite(site.get);
   assert.equal(site.asked.length, 0, "nothing left this computer");
 });
 
-test("signing in waits for the email link, then keeps a token here and only here", async () => {
+test("signing in takes the emailed code, then keeps the session here and only here", async () => {
   const site = fakeSite();
   await assert.rejects(A.startSignIn("not an email", site.get), /Give an email address/);
   const started = await A.startSignIn(" Owner@Example.com ", site.get);
-  assert.deepEqual(started.waiting, { email: "owner@example.com", code: "ABC-234" });
-  assert.equal(site.asked[0].url, "https://talqava.com/wp-json/talqava/v1/account/sign-in");
-  const sent = JSON.parse(String(site.asked[0].body));
-  assert.deepEqual(Object.keys(sent).sort(), ["device", "email"], "only the email and this computer's name are sent");
-  assert.equal((await A.checkSignIn(site.get)).signedIn, false, "still waiting until the link's button is pressed");
-  site.approve();
-  const done = await A.checkSignIn(site.get);
+  assert.deepEqual(started.waiting, { email: "owner@example.com", phrase: "Brave Owl" });
+  assert.equal(site.asked[0].url, "https://nyc.cloud.appwrite.io/v1/account/tokens/email");
+  assert.deepEqual(site.asked[0].body, { userId: "unique()", email: "owner@example.com", phrase: true }, "only the email is sent");
+  await assert.rejects(A.checkSignIn("12", site.get), /6-digit code/);
+  await assert.rejects(A.checkSignIn("654321", site.get), /That code is not right/);
+  assert.equal(A.accountState().signedIn, false);
+  assert.ok(A.accountState().waiting, "a wrong code can be typed again");
+  const done = await A.checkSignIn("123 456", site.get);
   assert.equal(done.signedIn, true);
   assert.equal(done.email, "owner@example.com");
   assert.equal(done.waiting, null);
-  assert.equal(store.getConfig().account?.token, site.token);
-  assert.equal(JSON.stringify(store.publicConfig()).includes(site.token), false, "the page never sees the token");
+  assert.equal(store.getConfig().account?.token, site.secret);
+  assert.equal(store.getConfig().account?.userId, "user1");
+  assert.equal(JSON.stringify(store.publicConfig()).includes(site.secret), false, "the page never sees the session");
+  assert.deepEqual(site.prefs(), { devices: { sess1: A.deviceName() } }, "this computer's name is kept for the device list");
+  await A.renameAccount("Owner", site.get);
   const details = await A.accountDetails(site.get);
   assert.equal(details.name, "Owner");
   assert.equal(details.devices[0].this, true);
+  assert.equal(details.devices[0].device, A.deviceName());
+  assert.deepEqual(details.space, { used: 0, cap: 50_000_000, keep: 3 });
 });
 
 test("a backup goes off-site exactly as it is on disk, encrypted, and comes back the same", async () => {
   const site = fakeSite();
-  site.approve();
-  await A.startSignIn("owner@example.com", site.get);
-  await A.checkSignIn(site.get);
+  await signIn(site);
   B.setBackup({ passphrase: "correct horse battery staple" });
   const made = B.makeBackup(new Date("2026-11-28T02:00:00Z"));
   const sent = await A.sendBackup(undefined, site.get);
   assert.equal(sent.name, path.basename(made.file));
   assert.equal(site.kept.length, 1);
   assert.ok(site.kept[0].data.equals(fs.readFileSync(made.file)), "the same bytes as the file here");
-  assert.equal(site.kept[0].data.includes("Acme owes 400"), false, "talqava.com gets only the encrypted file");
+  assert.equal(site.kept[0].data.includes("Acme owes 400"), false, "the service gets only the encrypted file");
+  assert.equal(sent.backups[0].madeAt, "2026-11-28T02:00:00.000Z");
   assert.equal((await A.sendBackup(undefined, site.get)).already, true, "sending the same one again changes nothing");
+  assert.equal(site.kept.length, 1);
 
   // Brought back: the same file in the backup folder is left as it is; once gone, it is written again and opens.
-  assert.equal((await A.fetchBackup(site.kept[0].id, site.get)).already, true);
+  assert.equal((await A.fetchBackup(site.kept[0].$id, site.get)).already, true);
   fs.rmSync(made.file);
-  const back = await A.fetchBackup(site.kept[0].id, site.get);
+  const back = await A.fetchBackup(site.kept[0].$id, site.get);
   assert.equal(back.name, path.basename(made.file));
   assert.equal(B.openBackup(made.file, "correct horse battery staple").get("organizations/one/notes.txt")!().toString(), "Acme owes 400.");
   assert.equal(B.testRestore("correct horse battery staple").files > 0, true);
 
   // Damaged on the way: nothing is saved.
-  site.kept[0].sha256 = "0".repeat(64);
+  site.kept[0].signature = "0".repeat(32);
   fs.rmSync(made.file);
-  await assert.rejects(A.fetchBackup(site.kept[0].id, site.get), /damaged on the way/);
+  await assert.rejects(A.fetchBackup(site.kept[0].$id, site.get), /damaged on the way/);
   assert.equal(fs.existsSync(made.file), false);
+  await assert.rejects(A.fetchBackup("../../etc", site.get), /not one of your off-site backups/);
+});
+
+test("a large backup goes in 5 MB pieces, and only the newest 3 are kept", async () => {
+  const site = fakeSite();
+  await signIn(site);
+  const dir = B.backupFolder();
+  const big = Buffer.concat([Buffer.from("TALQAVA-BACKUP-1\n"), crypto.randomBytes(12 * 1024 * 1024)]);
+  fs.writeFileSync(path.join(dir, "talqava-2026-11-20-02-00.tqbackup"), big);
+  await A.sendBackup("talqava-2026-11-20-02-00.tqbackup", site.get);
+  const pieces = site.asked.filter((a) => a.method === "POST" && a.url.endsWith("/storage/buckets/backups/files"));
+  assert.equal(pieces.length, 3);
+  assert.equal(pieces[0].headers["content-range"], `bytes 0-${5 * 1024 * 1024 - 1}/${big.length}`);
+  assert.equal(pieces[1].headers["x-appwrite-id"], (pieces[0].body as FormData).get("fileId"));
+  assert.ok(site.kept.at(-1)!.data.equals(big), "put back together exactly");
+  for (const day of ["21", "22", "23"]) {
+    fs.writeFileSync(path.join(dir, `talqava-2026-11-${day}-02-00.tqbackup`), Buffer.concat([Buffer.from("TALQAVA-BACKUP-1\n"), Buffer.from(day)]));
+    await A.sendBackup(`talqava-2026-11-${day}-02-00.tqbackup`, site.get);
+  }
+  const left = await A.offsiteBackups(site.get);
+  assert.equal(left.backups.length, 3);
+  assert.equal(left.backups.some((b) => b.name === "talqava-2026-11-20-02-00.tqbackup"), false, "the oldest went");
+  for (const day of ["20", "21", "22", "23"]) fs.rmSync(path.join(dir, `talqava-2026-11-${day}-02-00.tqbackup`), { force: true });
+  for (const b of left.backups) await A.removeOffsiteBackup(b.id, site.get);
+  assert.equal(site.kept.length, 0);
 });
 
 test("nightly backups go off-site only when turned on, and once each", async () => {
   const site = fakeSite();
-  site.approve();
-  await A.startSignIn("owner@example.com", site.get);
-  await A.checkSignIn(site.get);
+  await signIn(site);
   B.makeBackup(new Date("2026-11-29T02:00:00Z"));
   await A.nightlyOffsite(site.get);
   assert.equal(site.kept.length, 0, "off by default");
@@ -140,28 +207,35 @@ test("nightly backups go off-site only when turned on, and once each", async () 
   await A.nightlyOffsite(site.get);
   await A.nightlyOffsite(site.get);
   assert.equal(site.kept.length, 1);
-  assert.equal(site.asked.filter((a) => a.method === "POST" && a.url.endsWith("/account/backups")).length, 1);
+  assert.equal(site.asked.filter((a) => a.method === "POST" && a.url.endsWith("/storage/buckets/backups/files")).length, 1);
 });
 
-test("signing out or deleting the account forgets the token; a revoked token is forgotten too", async () => {
+test("support messages go through the service's support function, signed in", async () => {
   const site = fakeSite();
-  site.approve();
-  await A.startSignIn("owner@example.com", site.get);
-  await A.checkSignIn(site.get);
+  await signIn(site);
+  await assert.rejects(A.writeToSupport({ message: " " }, site.get), /Write a message first/);
+  assert.equal((await A.writeToSupport({ subject: "Hello", message: "It works." }, site.get)).email, "owner@example.com");
+  const sent = site.asked.at(-1)!;
+  assert.match(sent.url, /\/functions\/support\/executions$/);
+  assert.deepEqual(Object.keys(JSON.parse((sent.body as { body: string }).body)).sort(), ["appVersion", "message", "subject"], "the account it came from is known to the service; the app does not say");
+});
+
+test("signing out or deleting the account forgets the session; a revoked session is forgotten too", async () => {
+  const site = fakeSite();
+  await signIn(site);
   await assert.rejects(A.deleteAccount("someone@else.com", site.get), /Type your account's email/);
   await A.deleteAccount("OWNER@example.com", site.get);
   assert.equal(store.getConfig().account, undefined);
 
-  await A.startSignIn("owner@example.com", site.get);
-  await A.checkSignIn(site.get);
-  store.saveConfig({ account: { ...store.getConfig().account!, token: "tqa_revoked" } });
+  await signIn(site);
+  site.revoke();
   await assert.rejects(A.offsiteBackups(site.get), /You were signed out/);
   assert.equal(A.accountState().signedIn, false);
 
-  await A.startSignIn("owner@example.com", site.get);
-  await A.checkSignIn(site.get);
+  await signIn(site);
   await A.signOut(site.get);
   assert.equal(A.accountState().signedIn, false);
+  assert.ok(site.asked.some((a) => a.method === "DELETE" && a.url.endsWith("/account/sessions/current")));
 });
 
 test("accounts can be turned off, and then nothing is sent", async () => {
