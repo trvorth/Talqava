@@ -60,30 +60,42 @@ Use Talqava lawfully and in line with our [Acceptable Use Policy](ACCEPTABLE_USE
 
 ## 7. Your data
 
-Your data stays on your computer, as our [Privacy Policy](PRIVACY.md) explains. You own your content and your agents' work. We hold no copy of your data (the only thing we receive is a short record, with nothing about you in it, that these terms were agreed to) and cannot recover it if it is lost, damaged or deleted, whether by you, by an agent or by a fault in Talqava. Keep your own backups of the data folder and of any files you let agents work on.
+Your data stays on your computer, as our [Privacy Policy](PRIVACY.md) explains. You own your content and your agents' work. We hold no copy of your data (the only thing we receive is a short record, with nothing about you in it, that these terms were agreed to) unless you send backups off-site with a Talqava account; then we hold only those backups, encrypted with a passphrase we never see. We cannot recover your data if it is lost, damaged or deleted, whether by you, by an agent or by a fault in Talqava, and we cannot open or recover an off-site backup without your passphrase. Keep your own backups of the data folder and of any files you let agents work on.
 
-## 8. No warranty
+## 8. Talqava accounts
+
+A Talqava account is optional, and free at the moment. You can use all of Talqava without one. If you make one:
+
+- give an email address that is yours and that you can read. Anyone who can read that email can sign in to your account, so keep it safe;
+- one account is for one person or one organization;
+- off-site backup is a convenience, not a guarantee. Keep your own backups too. We may limit the space each account has, and remove the oldest backups to stay within it, as Talqava shows;
+- we may suspend or close an account that breaks these terms or our [Acceptable Use Policy](ACCEPTABLE_USE.md), and we may stop offering accounts or any account service, as section 2 says. Where we reasonably can, we will tell you first, so you can bring your backups back to your computer;
+- you can delete your account at any time in Settings. Everything we keep for it is deleted, as our [Privacy Policy](PRIVACY.md) explains.
+
+Sections 2, 9 and 10 apply to accounts and off-site backups as they do to the rest of Talqava.
+
+## 9. No warranty
 
 Talqava is provided **"as is" and "as available", with all faults and without warranty of any kind**, express, implied or statutory. To the fullest extent the law allows, we disclaim all warranties, including any warranty of merchantability, fitness for a particular purpose, title, accuracy, quiet enjoyment or non-infringement, and any warranty arising from a course of dealing or usage of trade. We do not promise that Talqava will be uninterrupted, error-free, secure or free of harmful components, that it will meet your needs, that its results will be correct, or that your data will be kept safe. Nothing we or anyone else says or writes about Talqava creates a warranty. You use Talqava at your own risk.
 
-## 9. Limitation of liability
+## 10. Limitation of liability
 
 To the fullest extent the law allows, GR Investments LLC, its owners, officers and staff, and Talqava's contributors are not liable for any damages arising from or related to Talqava, the work or actions of its agents, items written by others, or the services you connect to it. This covers direct, indirect, incidental, special, consequential, exemplary and punitive damages, and any loss of profits, revenue, savings, data, goodwill or business, any charges from an AI provider or other service, and any cost of replacement software or services. It applies whatever the legal basis of the claim (contract, negligence or other tort, strict liability or anything else), and even if we were told such damages were possible.
 
 Because Talqava is free, our total liability for all claims is limited to zero dollars, or the lowest amount the law allows. Some places do not allow some of these limits, so they may not all apply to you; where a limit cannot apply in full, it applies as far as the law allows.
 
-## 10. Claims by others because of your use
+## 11. Claims by others because of your use
 
 To the extent the law allows, if someone else makes a claim against us because of how you or your agents used Talqava, the content you gave it, or your breach of these terms, you will cover our losses and reasonable costs from that claim, including legal fees. This section does not apply where the law does not allow it, for example to some consumers.
 
-## 11. Changes and ending
+## 12. Changes and ending
 
-We may update these terms; the date at the top shows when, and every change is public on GitHub. If you keep using Talqava after a change, the new terms apply. You may stop using Talqava at any time by deleting it and its data folder. Sections 2 to 5 and 7 to 12 continue to apply after you stop.
+We may update these terms; the date at the top shows when, and every change is public on GitHub. If you keep using Talqava after a change, the new terms apply. You may stop using Talqava at any time by deleting it and its data folder. Sections 2 to 5 and 7 to 13 continue to apply after you stop.
 
-## 12. Law and general
+## 13. Law and general
 
 These terms are governed by the laws of the State of Delaware and applicable United States federal law, without regard to rules about conflicts of law. If a court finds part of these terms cannot be enforced, the rest still applies. These terms, with the policies they link to, are the whole agreement between you and us about Talqava; a separate signed contract with us, if you have one, comes first where the two differ. If we do not enforce a part of these terms, we have not given it up.
 
-## 13. Contact
+## 14. Contact
 
 Questions about these terms: contact us at [talqava.com/contact](https://talqava.com/contact).

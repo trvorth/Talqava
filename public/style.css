@@ -1909,3 +1909,7 @@ button.todaytile.on { background: color-mix(in srgb, var(--warn) 12%, var(--pane
 .termsfoot p { margin: 0; }
 .termsfoot .termsagree { min-width: 160px; padding: 10px 22px; font-size: 15px; }
 @media (max-width: 640px) { .termsinner { padding: 0 16px; } .termsfoot .row { flex-direction: column; align-items: stretch; } }
+
+/* The optional Talqava account (Settings › General) */
+.accountcode { display: block; margin: 6px 0; font: 600 24px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.12em; color: var(--accent-ink, currentColor); }
+.accountemail { min-width: 220px; }

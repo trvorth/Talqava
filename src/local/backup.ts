@@ -24,7 +24,9 @@ const MAX_FILE = 200_000_000;
 const MAX_TOTAL = 1_500_000_000;
 export const KEEP_BACKUPS = 7;
 
-const folder = () => getConfig().backup?.folder || path.join(DATA, "backups");
+/** The folder backups are kept in on this computer. */
+export const backupFolder = () => getConfig().backup?.folder || path.join(DATA, "backups");
+const folder = backupFolder;
 const keyFrom = (passphrase: string, salt: Buffer) => crypto.scryptSync(passphrase, salt, 32);
 
 function filesOf(dir: string, rel = ""): { rel: string; full: string; size: number }[] {

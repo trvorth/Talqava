@@ -14,6 +14,7 @@ import { integrationsRoutes } from "./routes/integrations.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
 import { contactsRoutes } from "./routes/contacts.ts";
 import { goalsRoutes } from "./routes/goals.ts";
+import { accountRoutes, nightly } from "./routes/account.ts";
 import { workRoutes } from "./routes/work.ts";
 import { libraryRoutes } from "./routes/library.ts";
 import { pictureReader, soundOf } from "./media.ts";
@@ -71,7 +72,7 @@ import { listOfficeTemplates, useOfficeTemplate } from "./office-templates.ts";
 import { pageTool } from "../core/tools/page.ts";
 import { STEP_KINDS, STEP_WORDS, decideStep, describeGuardrails, firstApprover, guardrails, guardrailsFrom, marketAllowed, noteStuck, stepKind } from "./guardrails.ts";
 import { securityOverview, securityReport } from "./securitycenter.ts";
-import { backupStatus, cancelRestore, makeBackup, nightlyBackup, restoreTo, setBackup, stageRestore, testRestore, undoRestore } from "./backup.ts";
+import { backupStatus, cancelRestore, makeBackup, restoreTo, setBackup, stageRestore, testRestore, undoRestore } from "./backup.ts";
 import { finishSso, setSso, sso, ssoPublic, startSso } from "./sso.ts";
 import { directoryGroups, disableScim, enableScim, handleScim, scimAuthorized, scimSettings, setGroupRoles } from "./scim.ts";
 import { changes, type WaitingChange } from "./twoadmins.ts";
@@ -1321,7 +1322,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     }
   }
 
-  if ((parts[0] === "marketplace") && (await marketplaceRoutes(asked))) return;
+  if ((parts[0] === "marketplace" && (await marketplaceRoutes(asked))) || (parts[0] === "account" && (await accountRoutes(asked)))) return;
 
   if (parts[0] === "crew" && req.method === "GET") {
     const project = projectOrNull(url.searchParams.get("project"));
@@ -1603,8 +1604,8 @@ export function start() {
     }
   };
   setTimeout(tidy, 60_000).unref();
-  setTimeout(() => nightlyBackup(), 120_000).unref();
-  setInterval(() => nightlyBackup(), 3600 * 1000).unref();
+  setTimeout(() => nightly(), 120_000).unref();
+  setInterval(() => nightly(), 3600 * 1000).unref();
   setInterval(tidy, 24 * 3600 * 1000).unref();
   const server = http.createServer(handle);
   forgetRemovedServices();

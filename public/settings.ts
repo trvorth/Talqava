@@ -8,6 +8,8 @@ import { usesCard } from "/tasks.js";
 
 import { showLegal } from "/workspace.js";
 
+import { accountSection } from "/account.js";
+
 import { shortWhen, when } from "/words.js";
 
 /**
@@ -371,6 +373,8 @@ export function settingsView() {
         line("The AI model your team uses", `${c.model.slice(c.model.indexOf("/") + 1)}${provider ? `, ${provider}` : ""}.`, h("span", { class: "row" }, checkButton, h("button", { class: "small", onclick: () => ((ui.integration = "ai-models"), go("integrations")) }, "Change in Connections"))),
       ),
       checkBox,
+      h("h2", { class: "simplelabel" }, "Talqava account (optional)"),
+      accountSection(),
       h("h2", { class: "simplelabel" }, "Kept somewhere else"),
       h("div", { class: "simplecard" }, line("Spending limits, approvals and privacy", "One place for each, so there is never a second setting that disagrees.", h("button", { class: "small", onclick: () => ((ui.securityTab = "agents"), go("security")) }, "Open Security"))),
     );
@@ -423,7 +427,7 @@ export function settingsView() {
       ),
     ),
     h("h2", { class: "simplelabel" }, "About and legal"),
-    h("p", { class: "note" }, "Talqava is open-source software under the MIT licence, developed by GR Investments LLC. It runs on your computer and sends your data only to the services you connect, such as your AI model provider. The one thing sent to us is a record, with nothing about you in it, that the Terms of Use were agreed to."),
+    h("p", { class: "note" }, "Talqava is open-source software under the MIT licence, developed by GR Investments LLC. It runs on your computer and sends your data only to the services you connect, such as your AI model provider. Without a Talqava account, the one thing sent to us is a record, with nothing about you in it, that the Terms of Use were agreed to."),
     h("p", { class: "note small" }, TRADEMARKS),
     h("p", { class: "note small" }, "Files your agents work on are kept in ", h("code", {}, c.workspace), ". Everything else Talqava knows is in ", h("code", {}, c.dataDir), "."),
     c.terms?.accepted ? h("p", { class: "note small termsagreed" }, `✓ ${c.terms.agreedBy || "The owner"} agreed to the Terms of Use${c.terms.effective ? ` dated ${c.terms.effective}` : ""} on ${new Date(c.terms.agreedAt).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })}.`) : null,
