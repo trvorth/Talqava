@@ -614,3 +614,24 @@ button.connmain:hover b { text-decoration: underline; text-underline-offset: 3px
 .activityraw { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font: 12px/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .activityseal { margin-top: 4px; }
 @media (max-width: 720px) { .activityfull, .activitymany { padding-left: 14px; } }
+
+/* Security for one owner: a sentence, then protections with their control on the same line. */
+.sechead { align-items: center; }
+.sechead h1 { margin: 0; }
+.secstop { color: var(--bad, #b42318); border-color: currentColor; background: none; }
+.secstatus { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; }
+.secstatus > div { display: flex; flex-direction: column; }
+.secstatus .note { margin: 0; }
+.secline { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.secline:last-child { border-bottom: 0; }
+.seclinewords { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.seclinewords b { font-weight: 600; }
+.seclinewords .note { margin: 0; }
+.seclimitrow { align-items: center; gap: 6px; flex: none; }
+input.seclimit { width: 74px; }
+.secbody { display: flex; flex-direction: column; gap: 14px; }
+.secbody > .simplelabel { margin: 4px 0 -6px; }
+.secteam .simplecard { margin-bottom: 12px; }
+.security.integrations > .simplechips { margin: 0; }
+.activityface.you { flex: 0 0 28px; padding: 0; }
+.activitypage > .simplelabel { margin: 10px 0 -14px; }

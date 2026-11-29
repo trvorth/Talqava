@@ -86,6 +86,9 @@
       ],
       "/activity-lines.js": [
         "./public/activity-lines.ts"
+      ],
+      "/security.js": [
+        "./public/security.ts"
       ]
     },
     "noUnusedLocals": true,

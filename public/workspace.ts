@@ -2,6 +2,7 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
+import { ownerSecurity } from "/security.js";
 import { activeOrg, api, attempt, boot, fill, flags, go, h, keycap, lab, libDialog, loadCrew, loadOrgs, needsKey, page, showLogin, startTask, state, toast, ui } from "/app.js";
 
 import { TASK_STATUS_WORDS, newTaskDialog, openTask } from "/tasks.js";
@@ -1940,12 +1941,9 @@ export async function securityView() {
     const name = h("input", { placeholder: "Your name", autocomplete: "name", "aria-label": "Your name" });
     const email = h("input", { type: "email", placeholder: "Your email", autocomplete: "username", "aria-label": "Your email" });
     const pw = h("input", { type: "password", placeholder: "A password", autocomplete: "new-password", "aria-label": "A password" });
-    return fill(
-      col,
-      head,
-      securityCenter(),
-      guaranteesCard(),
-      h("div", { class: "card form" }, h("b", {}, "Right now: one person, no sign-in"), h("p", { class: "note" }, "Anyone who can use this computer can open Talqava and do everything. That is fine for one owner on their own computer.")),
+    // One owner on their own computer: a page of their own (security.ts). The form that turns on sign-in for
+    // several people is handed to it, to sit one fold away.
+    const addPeople =
       !lab("company") ? h("p", { class: "note" }, "Features for a company with several people (each with their own sign-in and role, single sign-on, and rules for sensitive information) are set aside. Switch them on under Settings › Labs.") : h(
         "form",
         { class: "card form", onsubmit: (e) => (e.preventDefault(), confirm("Turn on people and sign-in?\n\nFrom now on Talqava asks everyone, including you on this computer, to sign in. Keep your password safe: if you forget it, see “If something goes wrong” in the Security guide.") && attempt(async () => (await api("POST", "people/start", { name: name.value, email: email.value, password: pw.value }), boot()), col)) },
@@ -1956,13 +1954,8 @@ export async function securityView() {
         pw,
         h("p", { class: "note small" }, passwordHelp),
         h("div", {}, h("button", { class: "primary" }, "Turn on people and sign-in")),
-      ),
-      lab("company") ? sensitivitySection(true) : null,
-      sentSection(),
-      guardrailsSection(true),
-      securityOpsSection(true),
-      backupSection(true),
-    ), securityTabs(col, !lab("company"));
+      );
+    return ownerSecurity(col, h("div", { class: "secpeople" }, addPeople, lab("company") ? sensitivitySection(true) : null));
   }
 
   const me = data.me;
@@ -2114,7 +2107,7 @@ function securityTabs(col, onePage = false) {
 }
 
 /** Security › Backups and stored data: whether the disk is encrypted, encrypted backups, and testing a restore. */
-function backupSection(canEdit) {
+export function backupSection(canEdit) {
   const box = h("section", { class: "isec" }, h("h2", {}, "Backups and stored data"));
   const draw = async () => {
     let b;
@@ -2185,7 +2178,7 @@ function backupSection(canEdit) {
 /** Security › Single sign-on: people sign in through the company's identity provider. */
 /** Security: changes one administrator asked for that wait for a different one to approve. Shown only when there are any. */
 /** Security › Sensitive information: what left this computer on one day. Names and counts only, never the content. */
-function sentSection() {
+export function sentSection() {
   const body = h("div", { class: "card form" }, h("p", { class: "note" }, "Loading…"));
   const table = (heads, rows) => h("div", { class: "officetable" }, h("table", {}, h("thead", {}, h("tr", {}, heads.map((t) => h("th", { scope: "col" }, t)))), h("tbody", {}, rows)));
   const num = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -2332,7 +2325,7 @@ function ssoSection() {
 }
 
 /** Security › watching: alerts, access reviews, and sending the audit record to a monitoring system. */
-function securityOpsSection(canEdit) {
+export function securityOpsSection(canEdit) {
   const box = h("section", { class: "isec" }, h("h2", {}, "Alerts and reviews"));
   const draw = async () => {
     let d;
@@ -2417,7 +2410,7 @@ function securityOpsSection(canEdit) {
  * by asking the AI model to behave: an instruction lost in a long conversation, or words planted in a web page or
  * an email, cannot switch any of them off.
  */
-function guaranteesCard() {
+export function guaranteesCard() {
   const line = (title, words) => h("li", {}, h("b", {}, title), " ", words);
   return h(
     "section",
@@ -2659,7 +2652,7 @@ function sensitivitySection(canEdit) {
 }
 
 /** Security › Agent guardrails: rules above every agent's own settings. Only owners and administrators change them. */
-function guardrailsSection(canEdit) {
+export function guardrailsSection(canEdit) {
   const box = h("section", { class: "isec" }, h("h2", {}, "Agent guardrails"));
   const draw = async () => {
     let data;
