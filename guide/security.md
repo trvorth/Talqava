@@ -7,7 +7,7 @@ Security is where you decide who can open Talqava, how they prove who they are, 
 - The account button at the bottom left, then **Security**.
 - **When you are the only person using Talqava**, the page opens with one sentence on where you stand, and **Stop all agents** at the top right, which pauses every agent at once. Below are three tabs.
   - **Your protections**: what is **On**, and what is **Worth switching on**, each with its control on the same line: **Always ask me first**, a spending limit with **Set limit**, **Set up backups**, **Turn on** for hiding personal details, and **Choose websites**. Two folds follow: **If more people will use Talqava** (sign-in for each person, a second step, who may see what, and the form to add people) and **Alerts, reviews and what was sent out**. **Save a security report** lists every setting in force, for your records or an auditor; it is not a certificate.
-  - **Rules for agents**: what your agents may and may not do, and what they can never get around.
+  - **Rules for agents**: first **Spending, asking and privacy**: the monthly limit for all agents together, the most one task may spend, whether agents ask before they run a command, change a file or send anything, and whether personal details are hidden from AI services. Each saves as you change it, and this is the only place they are set. Then what your agents may and may not do, and what they can never get around.
   - **Backups**: whether your disk is encrypted, encrypted backups, and restoring.
 - **Once you add people**, or switch on **Company features** under Settings › Labs, the page has more tabs (**Overview**, **People and sign-in**, and the others below), and **Overview** lists every protection with how many are on.
 - **Before you turn it on:** a note that one person uses Talqava without signing in, and a form to make your own account.
@@ -266,6 +266,14 @@ Such a step is approved each time, never "always". The first approval of a two-p
 3. To limit the whole organization, type an amount in **Most all tasks together may spend in a day**. When today's tasks have spent it, nothing more starts until the next day or until you raise it; a task already running is stopped when it reaches what is left. Chats with the assistant are not counted towards it, but they are held back too once it is reached.
 4. To have an agent paused when it keeps getting stuck, type a number in **Pause an agent after its work got stuck this many times in an hour**. Stuck means a task was stopped for repeating the same step or failing at every step. The pause is in the activity log and under **Refused by these rules**; nothing is lost, and you resume the agent from **Tasks**.
 5. To stop agents deleting in connected services altogether, set **Deleting in a connected service** to **Never**. Otherwise a deletion always asks you first.
+
+### Set a spending limit, or change whether agents ask first
+
+1. Open **Security**, then **Rules for agents**.
+2. Under **Spending, asking and privacy**, type an amount for **All agents together, in a month** or **One task, with everything handed on from it**. Empty the box for no limit. At the monthly limit nothing new starts until you raise it or the month turns; a task stops before going over its own limit, and you can tell it to continue.
+3. Use the switches for **Agents ask before they run a command, change a file or send anything** and **Hide personal details from AI services**. Switching asking off needs a confirmation: only do it on a computer with nothing you would mind losing.
+
+**Usage** shows how this month's spending stands against the monthly limit.
 
 ### Stop every agent at once
 

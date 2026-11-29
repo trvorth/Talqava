@@ -108,8 +108,8 @@ The strip at the left has five places, each with its name under its icon: **Home
 - **Connections**: connect AI models, other services, and keys.
 - **Security**: who can open Talqava and what each person may do, which AI services may receive sensitive information, rules every agent must follow, alerts, and backups. See [Security](security.md).
 - **Activity log**: a full record of every operation, by you and by each agent, sealed so that changes to it show.
-- **Usage**: what your AI models cost, day by day, and which model and which agent it went to. Choose the last 7, 30 or 90 days, or 12 months. It counts from the day this page arrived, and the figures are estimates from list prices: your bill from the AI service is what counts.
-- **Settings**: approvals, budgets, cost saving, privacy and how Talqava looks.
+- **Usage**: what your team has spent this month, how that stands against your monthly limit, and where it went: who spent it, on what, the things that cost the most, and day by day. Choose **This month**, **Last month** or **Last 3 months**. With no limit yet, you can set one there. The counts behind the figures are one fold away. The figures are estimates from list prices: your bill from the AI service is what counts.
+- **Settings**: how Talqava looks, what your assistant is called, and how agents work. Spending limits, approvals and privacy are on Security.
 
 **Help**: Opens these guides, at the page that explains the screen you are on.
 

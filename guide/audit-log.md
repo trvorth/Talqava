@@ -77,7 +77,8 @@ Click a line to open it. You see when it happened, who did it, the task it was p
 
 ## Related guides
 
-- [Settings](settings.md) (approvals, budgets and backup models)
+- [Settings](settings.md) (how agents work)
+- [Security](security.md) (approvals and spending limits)
 - [Tasks](tasks.md)
 - [Inbox](inbox.md)
 - [Connections](integrations.md)

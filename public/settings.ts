@@ -2,7 +2,7 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { LABS, NEON, api, applyAccent, attempt, boot, currentAccent, fill, go, h, lab, needsKey, page, renderAreaTabs, renderSide, renderTop, state, swatches, toast, ui } from "/app.js";
+import { LABS, api, applyAccent, attempt, boot, currentAccent, fill, go, h, lab, needsKey, page, renderAreaTabs, renderSide, renderTop, state, swatches, toast, ui } from "/app.js";
 
 import { usesCard } from "/tasks.js";
 
@@ -278,191 +278,133 @@ export function aiModelsSection(col) {
   refresh();
 }
 
+const SETTINGS_TABS: [string, string][] = [["general", "General"], ["agents", "How agents work"], ["more", "More"]];
+/** How carefully agents think, by the names an owner would use. */
+const EFFORT_WORDS: Record<string, [string, string]> = {
+  low: ["Quick", "Cheapest. Good for simple, everyday work."],
+  medium: ["Balanced", "What most work needs."],
+  high: ["Thorough", "Thinks longer and costs more. For work that has to be right."],
+  xhigh: ["Most thorough", "The longest thinking and the highest cost. For hard problems."],
+};
+
+/**
+ * Settings, in three short tabs: how Talqava looks and what the assistant is called; how agents work, as questions
+ * answered by picking a sentence; and the rest. Every choice saves as it is made. Spending limits, approvals and
+ * privacy are on Security, the one place for each, and linked from here.
+ */
 export function settingsView() {
   const c = state.config;
-  const col = page("Settings", "How your agents work, what they may spend, and how Talqava looks. AI models and other services are connected under Connections, in the account menu at the bottom left.");
-  const save = (patch) =>
+  const col = page("Settings", "");
+  col.querySelector("p.lead, p.note")?.remove();
+  if (!SETTINGS_TABS.some(([id]) => id === ui.settingsTab)) ui.settingsTab = "general";
+  const set = (patch: Record<string, unknown>, said = "Saved.") =>
     attempt(async () => {
       state.config = await api("PUT", "settings", patch);
-      document.title = state.config.agentName;
+      document.title = "Talqava Office";
       renderSide();
+      toast(said);
       settingsView();
     }, col);
-  const select = (options, value) => h("select", {}, options.map(([id, label]) => h("option", { value: id, selected: id === value }, label)));
-
-  if (needsKey(c)) {
-    col.append(h("div", { class: "banner" }, "To get started, connect an AI service: ", h("button", { class: "plain link", onclick: () => ((ui.integration = "ai-models"), go("integrations")) }, "Connections → AI models"), ". Anthropic (Claude), OpenAI, Google Gemini and many more, or free models on this computer."));
-  }
-
-  // The accent is a per-person choice, kept in this browser, so it changes at once without saving.
-  const accentLabel = h("span", {}, NEON[currentAccent()][0]);
-  const accentRow = h("div");
-  const drawAccent = () => fill(accentRow, swatches(currentAccent(), (name) => (applyAccent(name), (accentLabel.textContent = NEON[name][0]), drawAccent()), "Accent colour"));
-  drawAccent();
-  const themeRow = h("div", { class: "themepick", role: "radiogroup", "aria-label": "Appearance" });
-  const drawTheme = () =>
-    fill(
-      themeRow,
-      [["light", "Light"], ["dark", "Dark"], ["system", "Match my computer"]].map(([id, label]) => {
-        const on = (window.talqavaTheme?.choice ?? "light") === id;
-        return h("button", { class: on ? "on" : "", role: "radio", "aria-checked": String(on), onclick: () => (window.talqavaTheme?.set(id), drawTheme()) }, h("span", { class: `themeswatch ${id}`, "aria-hidden": "true" }), label);
-      }),
-    );
-  drawTheme();
-  col.append(
-    h("h3", {}, "Look"),
-    h("p", { class: "note" }, "Appearance. Light is the look Talqava starts in; Match my computer switches between light and dark with it."),
-    themeRow,
-    h("p", { class: "note" }, "Accent colour: ", accentLabel, ". Used for buttons and highlights. Each agent is shown as a tile in its department's colour, with a symbol for its role; you can change both when you edit the agent."),
-    accentRow,
-  );
-
-
-  const name = h("input", { value: c.agentName });
-  const ref = () => c.model;
-  const effort = select(c.efforts.map((e) => [e, e]), c.effort);
-  const savings = select([["off", "Off: every agent uses my model"], ["balanced", "Balanced: match the model to the work"], ["cheapest", "Cheapest: cheaper models wherever they can do it"]], c.savings ?? "off");
-  const checkFirst = select([["on", "On: check first, and ask me if something is missing"], ["off", "Off: start without checking"]], c.checkFirst === false ? "off" : "on");
-  const privacy = select([["off", "Off: send conversations as they are"], ["mask", "On: hide email addresses, phone and card numbers"]], c.privacy ?? "off");
-  const checkIn = select([["on", "On: one message a day in my Inbox"], ["off", "Off"]], c.checkIn === false ? "off" : "on");
-  const moveUp = select([["on", "On: try once with a stronger model I set up"], ["off", "Off: stop and leave a hand-over note"]], c.moveUp === false ? "off" : "on");
-  const planFirst = select([["leads", "Tasks I give to a lead: plan first, for my approval"], ["all", "Every task I give: plan first, for my approval"], ["never", "Never: start straight away"]], c.planFirst ?? "leads");
-  const mode = select(
-    [
-      ["ask", "Ask me before it runs a command, changes a file or sends anything"],
-      ["auto", "Run everything without asking"],
-    ],
-    c.approvalMode,
-  );
-  const steps = h("input", { type: "number", min: 1, max: 500, step: 1, value: c.budget?.steps ?? 40 });
-  const spend = h("input", { type: "number", min: 0, max: 100, step: 0.01, value: c.budget?.spend ?? "", placeholder: "No limit" });
-  const monthlyAll = h("input", { type: "number", min: 0, max: 100000, step: 1, value: c.monthlyBudget ?? "", placeholder: "No limit" });
-
-  const checkBox = h("div", {});
-  const showCheck = (result) => {
-    if (!result) return fill(checkBox, h("p", { class: "note" }, "Not checked yet. The check takes under a minute and costs a few cents at most on a paid model."));
-    const mark = (ok, label) => h("span", { class: ok ? "state ok" : "state bad" }, `${ok ? "✓" : "✗"} ${label}  `);
-    fill(checkBox, 
-      h(
-        "div",
-        { class: "card" },
-        h("div", {}, h("strong", {}, result.label), h("span", { class: "note" }, `, checked ${when(result.checkedAt)}`)),
-        h("div", {}, mark(result.instructions, "follows instructions"), mark(result.tools, "uses tools"), mark(result.multiStep, "chains steps")),
-        h("div", { class: "note" }, `Good for: ${result.recommended.join(", ")}`),
-        result.notes.map((note) => h("div", { class: "note" }, note)),
-      ),
-    );
-  };
-  showCheck(c.modelChecks?.[c.model]);
-  const checkButton = h("button", { type: "button" }, "Check this model");
-  checkButton.addEventListener("click", () =>
-    attempt(async () => {
-      checkButton.disabled = true;
-      checkButton.textContent = /^(local|ollama|lmstudio|llamacpp|jan|vllm)\//.test(ref()) ? "Checking… a model on this computer can take a minute to load" : "Checking…";
-      try {
-        showCheck(await api("POST", "model-check", { model: ref() }));
-        state.config = await api("GET", "state");
-      } finally {
-        checkButton.disabled = false;
-        checkButton.textContent = "Check this model";
-      }
-    }, col),
-  );
-
-  col.append(
-    h("h3", {}, "Agent"),
+  const line = (title: string, about: string, control: Node | null) => h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, title), about ? h("span", { class: "note" }, about) : null), control);
+  /** A question answered by picking one sentence. */
+  const choose = (title: string, options: [string, string, string][], current: string, pick: (value: string) => void) =>
     h(
-      "form",
-      {
-        class: "form",
-        onsubmit: (e) => (
-          e.preventDefault(),
-          save({ agentName: name.value, effort: effort.value, savings: savings.value, checkFirst: checkFirst.value === "on", planFirst: planFirst.value, privacy: privacy.value, moveUp: moveUp.value === "on", checkIn: checkIn.value === "on", approvalMode: mode.value, budget: { steps: Number(steps.value), spend: spend.value === "" ? null : Number(spend.value) }, monthlyBudget: monthlyAll.value === "" ? null : Number(monthlyAll.value) })
-        ),
-      },
-      h("label", {}, "Name", name),
-      // The team's model is chosen in one place, under Connections → AI models; here it is shown, and checked.
+      "div",
+      { class: "card pickcard" },
+      h("b", {}, title),
+      options.map(([value, label, about]) => h("label", { class: `pickone ${value === current ? "on" : ""}` }, h("input", { type: "radio", name: `pick-${title}`, checked: value === current, onchange: () => pick(value) }), h("span", {}, h("b", {}, label), h("span", { class: "note small" }, about)))),
+    );
+  const toggle = (on: boolean, label: string, flip: (next: boolean) => void) => h("button", { class: `autotoggle ${on ? "on" : ""}`, role: "switch", "aria-checked": String(on), "aria-label": label, onclick: () => flip(!on) });
+
+  const bar = h("div", { class: "row wrap simplechips", role: "tablist", "aria-label": "Parts of Settings" }, SETTINGS_TABS.map(([id, label]) => h("button", { class: `chip ${ui.settingsTab === id ? "on" : ""}`, role: "tab", "aria-selected": String(ui.settingsTab === id), onclick: () => ((ui.settingsTab = id), settingsView()) }, label)));
+  col.append(bar);
+  if (needsKey(c)) col.append(h("div", { class: "banner" }, "To get started, connect an AI model: ", h("button", { class: "plain link", onclick: () => ((ui.integration = "ai-models"), go("integrations")) }, "open Connections"), "."));
+
+  if (ui.settingsTab === "general") {
+    const themeRow = h("div", { class: "row wrap simplechips", role: "radiogroup", "aria-label": "Light or dark" });
+    const drawTheme = () =>
+      fill(
+        themeRow,
+        [["light", "Light"], ["dark", "Dark"], ["system", "Match my computer"]].map(([id, label]) => {
+          const on = (window.talqavaTheme?.choice ?? "light") === id;
+          return h("button", { class: `chip ${on ? "on" : ""}`, role: "radio", "aria-checked": String(on), onclick: () => (window.talqavaTheme?.set(id), drawTheme()) }, label);
+        }),
+      );
+    drawTheme();
+    // The accent is a per-person choice, kept in this browser, so it changes at once.
+    const accentRow = h("div", { class: "setaccent" });
+    const drawAccent = () => fill(accentRow, swatches(currentAccent(), (name) => (applyAccent(name), drawAccent()), "Accent colour"));
+    drawAccent();
+    const name = h("input", { value: c.agentName, maxlength: 40, class: "setname", "aria-label": "What your assistant is called" });
+    name.addEventListener("change", () => name.value.trim() && name.value.trim() !== c.agentName && set({ agentName: name.value.trim() }, `Your assistant is now called ${name.value.trim()}.`));
+    const provider = c.providers.find((p) => p.id === c.model.slice(0, c.model.indexOf("/")))?.name ?? "";
+    // Checking the model: three short tests of whether it can do an agent's work.
+    const checkBox = h("div", { class: "setcheck" });
+    const showCheck = (result) => {
+      if (!result) return fill(checkBox);
+      const mark = (ok, label) => h("span", { class: ok ? "state ok" : "state bad" }, `${ok ? "✓" : "✗"} ${label}  `);
+      fill(checkBox, h("div", { class: "note small" }, `Checked ${when(result.checkedAt)}: `, mark(result.instructions, "follows instructions"), mark(result.tools, "uses tools"), mark(result.multiStep, "chains steps"), ` Good for: ${result.recommended.join(", ")}.`));
+    };
+    showCheck(c.modelChecks?.[c.model]);
+    const checkButton = h("button", { type: "button", class: "plain small" }, "Check this model");
+    checkButton.addEventListener("click", () =>
+      attempt(async () => {
+        checkButton.disabled = true;
+        checkButton.textContent = "Checking…";
+        try {
+          showCheck(await api("POST", "model-check", { model: c.model }));
+          state.config = await api("GET", "state");
+        } finally {
+          checkButton.disabled = false;
+          checkButton.textContent = "Check this model";
+        }
+      }, col),
+    );
+    col.append(
+      h("h2", { class: "simplelabel" }, "How Talqava looks"),
+      h("div", { class: "simplecard" }, line("Light or dark", "Light is how Talqava starts.", themeRow), line("Accent colour", "The colour of buttons and highlights.", accentRow)),
+      h("h2", { class: "simplelabel" }, "Your assistant"),
       h(
         "div",
-        { class: "row wrap" },
-        h("span", { class: "grow" }, "Your team's model: ", h("b", {}, c.model.slice(c.model.indexOf("/") + 1)), `, ${c.providers.find((p) => p.id === c.model.slice(0, c.model.indexOf("/")))?.name ?? ""}`),
-        h("button", { type: "button", class: "small", onclick: () => ((ui.integration = "ai-models"), go("integrations")) }, "Change it under Connections → AI models"),
+        { class: "simplecard" },
+        line("What it is called", "The name it answers to on Home.", name),
+        line("The AI model your team uses", `${c.model.slice(c.model.indexOf("/") + 1)}${provider ? `, ${provider}` : ""}.`, h("span", { class: "row" }, checkButton, h("button", { class: "small", onclick: () => ((ui.integration = "ai-models"), go("integrations")) }, "Change in Connections"))),
       ),
-      h("div", { class: "row" }, checkButton),
       checkBox,
-      h("label", {}, "Effort, for Claude (higher thinks longer and costs more)", effort),
-      h("h4", {}, "Before a task starts"),
-      h("p", { class: "note small" }, "Two separate steps, in this order. Step 1 asks whether the agent has what it needs; step 2 asks whether you agree with how it will do the work."),
-      h("label", {}, "1. Missing information check", checkFirst),
-      h("p", { class: "note small" }, "The agent first checks it has what your task needs (information, a repository, documents, access). If something is missing, it asks you in your Inbox instead of spending money guessing. The check costs a few cents at most and shows on the receipt."),
-      h("label", {}, "2. Plan for your approval", planFirst),
-      h("p", { class: "note small" }, "The agent looks into the task and sends you a plan: the steps, who does each, and its cost estimate. It changes nothing and hands nothing on until you approve it, or ask for changes. A lead is an agent with people reporting to it."),
-      h("h4", {}, "Models and cost"),
-      h("label", {}, "Cost saving for your team of agents", savings),
-      h("p", { class: "note small" }, "Balanced, with Claude Opus or Fable as your model: managers who plan and check keep your model, team members doing their own part use Claude Sonnet 5.5 (about half the price), and quick questions between agents use Claude Haiku 5.5 (about a fortieth). Cheapest also gives managers Sonnet. With another service, the cheaper models come from your backup models, so Talqava never uses a model you didn't choose. An agent you gave a model of its own keeps it, a stuck task can still move up, and the receipt shows which model did each step. Off uses your model for everything."),
-      h("label", {}, "Leads' daily check-in", checkIn),
-      h("p", { class: "note small" }, "Each day your Inbox gets one message: for every group, what moved since yesterday, what is stuck or waiting on you, and what is next. It is built from your tasks, so it costs nothing."),
-      h("label", {}, "When a task gets stuck", moveUp),
-      h("p", { class: "note small" }, "Stuck means trying the same step again and again, or every step failing. With this on, the task first carries on once with the strongest model you set up (your team's model or a backup) that costs clearly more than the one in use, within the same budget. A model on this computer never moves up to one online. The receipt shows which model did each step."),
-      h("label", {}, "Privacy: hide personal details from AI services", privacy),
-      h("p", { class: "note small" }, "With this on, email addresses, phone numbers, card numbers and US Social Security numbers are replaced with placeholders such as [EMAIL 1] before anything is sent to an AI service, and put back in the answer, so an agent can still email the right person. Your chats keep the real details. It doesn't catch names, street addresses or details inside pictures, and models on this computer send nothing out, so they see everything."),
-      h("label", {}, "Approvals", mode),
-      h("p", { class: "note" }, "With “ask”, an automation that needs approval waits until you open its chat and answer. “Run everything” is only sensible when the agent runs in Docker or on a machine with nothing you'd mind losing."),
-      h("h4", {}, "Budgets"),
-      h("label", {}, "Steps per run (model calls)", steps),
-      h("label", {}, "Budget per task, in US dollars", spend),
-      h("p", { class: "note small" }, "Budget per task: the most one task and everything handed on from it may spend together; each run of an agent stops there too. A run stops before going over either limit, and you can say “continue”. Agents and groups can have their own limits on their pages."),
-      h("label", {}, "Monthly budget for all agents together, in US dollars", monthlyAll),
-      h("p", { class: "note small" }, "When all your agents together reach it in a calendar month, none starts new work until you raise it or the month turns. Leave it empty for no limit. Spend is estimated from list prices; your provider's bill is the real figure."),
-      h("div", {}, h("button", { class: "primary" }, "Save")),
-    ),
-  );
-
-  // Each setting shows its choice; a long explanation folds under "What this does", so the page can be read at a glance.
-  for (const note of [...col.querySelectorAll("p.note")] as any[]) {
-    if (note.textContent.length < 170 || note.closest("details")) continue;
-    const fold = h("details", { class: "why" }, h("summary", {}, "What this does"));
-    note.replaceWith(fold);
-    fold.append(note);
+      h("h2", { class: "simplelabel" }, "Kept somewhere else"),
+      h("div", { class: "simplecard" }, line("Spending limits, approvals and privacy", "One place for each, so there is never a second setting that disagrees.", h("button", { class: "small", onclick: () => ((ui.securityTab = "agents"), go("security")) }, "Open Security"))),
+    );
+    return;
   }
 
-  // Simple to begin with: the AI model, whether agents ask first, and the monthly budget. Every other setting is
-  // one press away under Advanced, in the same form, so Save still saves them all.
-  const form: any = col.querySelector("form.form");
-  if (form) {
-    const advanced = h("details", { class: "advancedset" }, h("summary", {}, ""));
-    let keep = false;
-    let moved = 0;
-    const last = form.lastElementChild;
-    for (const el of [...form.children] as any[]) {
-      if (el === last) break;
-      const text = el.textContent ?? "";
-      if (el.tagName === "LABEL") keep = /^(Approvals|Monthly budget)/.test(text);
-      else if (el.tagName === "H4") keep = false;
-      else if (el.classList.contains("row") && text.startsWith("Your team's model")) keep = true;
-      if (keep) continue;
-      if (el.tagName === "LABEL") moved += 1;
-      advanced.append(el);
-    }
-    advanced.firstChild.textContent = `Advanced: ${moved} more settings`;
-    last.before(advanced);
+  if (ui.settingsTab === "agents") {
+    const efforts: [string, string, string][] = c.efforts.map((e) => [e, EFFORT_WORDS[e]?.[0] ?? e, EFFORT_WORDS[e]?.[1] ?? ""]);
+    col.append(
+      h(
+        "div",
+        { class: "pickgrid" },
+        choose("Before a task starts", [["on", "Check that nothing is missing", "It asks you first instead of guessing. Costs a fraction of a cent."], ["off", "Just start", "Faster, but it may spend on a task it cannot finish."]], c.checkFirst === false ? "off" : "on", (v) => set({ checkFirst: v === "on" })),
+        choose("How carefully agents think", efforts, c.effort, (v) => set({ effort: v })),
+        choose("For bigger tasks", [["leads", "Show me a plan for work I give a lead", "You approve a short plan before a lead's team begins."], ["all", "Show me a plan for every task", "Every task waits for your yes to its plan."], ["never", "Go ahead without a plan", "The agent decides how to do it."]], c.planFirst ?? "leads", (v) => set({ planFirst: v })),
+        choose("When a task gets stuck", [["on", "Try once more with a stronger model", "Then stop and tell you. Costs a little more for that one try."], ["off", "Stop and tell me", "Nothing more is spent."]], c.moveUp === false ? "off" : "on", (v) => set({ moveUp: v === "on" })),
+        choose("Saving money on simple steps", [["off", "Every agent uses my model", "The same quality everywhere."], ["balanced", "Match the model to the work", "Leads keep your model; easier parts use a cheaper one."], ["cheapest", "Cheaper models wherever they can do it", "The lowest cost; some answers may be weaker."]], c.savings ?? "off", (v) => set({ savings: v })),
+      ),
+      h("div", { class: "simplecard" }, line("A daily note from each lead", "One message a day in your Inbox on what their team did. It is built from your tasks, so it costs nothing.", toggle(c.checkIn !== false, "A daily note from each lead", (next) => set({ checkIn: next })))),
+    );
+    return;
   }
 
-  // About Talqava, its licence, privacy policy, terms and other policies.
+  // More: what is rarely touched.
+  const steps = h("input", { type: "number", min: 1, max: 500, step: 1, value: c.budget?.steps ?? 40, class: "seclimit", "aria-label": "Steps in one run" });
+  steps.addEventListener("change", () => Number(steps.value) >= 1 && set({ budget: { ...c.budget, steps: Number(steps.value) } }, `One run stops after ${Number(steps.value)} steps.`));
   const legal = h("div", { class: "legallinks" });
   api("GET", "legal").then((docs) => legal.isConnected && fill(legal, docs.map((d) => h("button", { class: "small", onclick: () => showLegal(d.id) }, d.title)))).catch(() => {});
   col.append(
-    h("h3", {}, "About and legal"),
-    h("p", { class: "note" }, "Talqava is open-source software under the MIT licence, developed by GR Investments LLC. It runs on your computer and sends nothing to us: your data goes only to the services you connect, such as your AI model provider."),
-    h("p", { class: "note small" }, TRADEMARKS),
-    h("p", { class: "note small" }, "Files your agents work on are kept in ", h("code", {}, c.workspace), ". Everything else Talqava knows is in ", h("code", {}, c.dataDir), "."),
-    legal,
-  );
-  // Last on the page: the parts of Talqava that are set aside.
-  col.append(
-    h("h3", {}, "What you use"),
+    h("h2", { class: "simplelabel" }, "A hard stop"),
+    h("div", { class: "simplecard" }, line("Steps in one run", "The most times an agent may turn to the AI model in one run before it stops and asks to continue. 40 suits most work.", steps)),
+    h("h2", { class: "simplelabel" }, "What you use"),
     usesCard(),
-    h("h3", {}, "Labs"),
+    h("h2", { class: "simplelabel" }, "Labs"),
     h("p", { class: "note" }, "Talqava Office is your AI team: asking, tasks, approvals and connections. These parts are outside that, and are set aside until each has an app of its own. Switch one on to show it here meanwhile. Nothing is deleted when one is off: whatever you made with it is kept, and agents can still use it."),
     h(
       "div",
@@ -480,6 +422,11 @@ export function settingsView() {
         ),
       ),
     ),
+    h("h2", { class: "simplelabel" }, "About and legal"),
+    h("p", { class: "note" }, "Talqava is open-source software under the MIT licence, developed by GR Investments LLC. It runs on your computer and sends nothing to us: your data goes only to the services you connect, such as your AI model provider."),
+    h("p", { class: "note small" }, TRADEMARKS),
+    h("p", { class: "note small" }, "Files your agents work on are kept in ", h("code", {}, c.workspace), ". Everything else Talqava knows is in ", h("code", {}, c.dataDir), "."),
+    legal,
   );
 }
 

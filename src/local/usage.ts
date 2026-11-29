@@ -41,16 +41,26 @@ export function recordUsage(step: StepInfo, who: string, now = new Date()): void
   writeJson(FILE(), ledger);
 }
 
-/** The last so-many days, oldest first, with the totals by model and by who, largest cost first. */
+/**
+ * A stretch of days, oldest first, with the totals by model and by who, largest cost first. The stretch is the last
+ * so-many days, or a calendar month: "month" is this month so far, "lastmonth" the whole of the one before. Limits
+ * are monthly, so a month is what an owner compares them with.
+ */
 export function usageReport(days: unknown = 30, now = new Date()) {
-  const span = [7, 30, 90, 365].includes(Number(days)) ? Number(days) : 30;
+  const month = days === "month" || days === "lastmonth" ? (days as "month" | "lastmonth") : null;
+  // For a month: how many days it has, and the day of it reached so far (all of them for a month that is over).
+  const first = month === "lastmonth" ? new Date(now.getFullYear(), now.getMonth() - 1, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthDays = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const span = month === "month" ? now.getDate() : month === "lastmonth" ? monthDays : [7, 30, 90, 365].includes(Number(days)) ? Number(days) : 30;
+  // The last day of the stretch: today, or the last day of last month.
+  const end = month === "lastmonth" ? new Date(first.getFullYear(), first.getMonth(), monthDays) : now;
   const ledger = read();
   const byDay: { day: string; cost: number; calls: number }[] = [];
   const models = new Map<string, UsageLine>();
   const who = new Map<string, UsageLine>();
   const total = empty();
   for (let i = span - 1; i >= 0; i--) {
-    const day = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i));
+    const day = dayKey(new Date(end.getFullYear(), end.getMonth(), end.getDate() - i));
     const got = ledger.days[day];
     const sum = empty();
     for (const [name, line] of Object.entries(got?.models ?? {})) (add(sum, line), add(models.get(name) ?? models.set(name, empty()).get(name)!, line));
@@ -59,5 +69,5 @@ export function usageReport(days: unknown = 30, now = new Date()) {
     byDay.push({ day, cost: sum.cost, calls: sum.calls });
   }
   const ranked = (m: Map<string, UsageLine>) => [...m].map(([name, line]) => ({ name, ...line })).sort((a, b) => b.cost - a.cost || b.calls - a.calls);
-  return { days: span, since: ledger.since || null, total, byDay, models: ranked(models), who: ranked(who), unpriced: ranked(models).some((m) => m.cost === 0 && m.calls > 0) };
+  return { days: span, month: month ? { name: first.toLocaleDateString("en-GB", { month: "long" }), days: monthDays, reached: month === "month" ? now.getDate() : monthDays, over: month === "lastmonth" } : null, since: ledger.since || null, total, byDay, models: ranked(models), who: ranked(who), unpriced: ranked(models).some((m) => m.cost === 0 && m.calls > 0) };
 }
