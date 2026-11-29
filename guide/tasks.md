@@ -4,13 +4,15 @@ The Tasks page shows every piece of work in your organization, from the moment y
 
 ## What you'll see
 
-At the top are the **List** and **Board** switch and one button: **Give a task**. (**Goals** joins the switch when Goals is switched on under Settings › Labs, or once you have a goal; there the button is **+ Goal**.)
+At the top, one sentence says where everything stands, such as "2 need you. 3 are being worked on, and 5 were done this week." Beside it is the **List** and **Board** switch. (**Goals** joins the switch when Goals is switched on under Settings › Labs, or once you have a goal; there the button is **+ Goal**.)
 
 **On the List**, where the page opens
 
+- **The box at the top** is where you give work. Type what you need. Talqava suggests who should do it and says why, tells you whether that person asks before it sends or changes anything, and what its tasks usually cost once it has finished three. Choose someone else from **Talqava picks who**, set the day you want it by, and press **Give the task**. **More choices** opens the full form, with priority and project.
 - **Needs you**: tasks that are finished and waiting for you to accept, that ask you a question, or that are stuck. Each has one button: **Read and accept**, **Answer** or **Have a look**.
-- **Being worked on**: what an agent is doing now (**Working now**) and what is next on each agent's list (**Waiting its turn**).
-- **Done this week**: the newest three, with who did each and what it cost; **Show the other…** lists the rest.
+- **Being worked on**: what an agent is doing now (**Working**), with a bar showing how far it has got, and what is next on each agent's list (**Next** or **Waiting**). The bar compares the steps taken with what that agent's finished tasks usually took, said as "step 6 of about 9". It is an estimate. Until an agent has finished three tasks there is nothing to compare with, and the row says only the step. A task waiting on parts handed to others shows how many parts are back.
+- **Done this week**: the newest three, with who did each, when you accepted it and what it cost; **Show the other…** lists the rest.
+- A day you asked for shows on the row, such as "Due Friday", and turns red once it has passed.
 - Click any task to open it beside the list. **Show as a board**, at the bottom, switches to the columns, where you can also search and filter.
 
 **On the Board**
@@ -55,7 +57,7 @@ Your mission is at the top. Below it are goal cards, grouped under "The whole or
 - **To review**: the agent has finished and written a report.
 - **Done**: you accepted it. Tasks agents hand to each other also go straight to Done when they finish, because their report goes back to the agent who asked for it.
 
-**Review and send back.** Work you give always comes back to you in **To review**. **Accept** marks it done. Writing a comment and pressing **Send back with this comment** wakes the agent. It reads your comment, carries on with the same task and reports again. You can also comment on a task that is already Done. It goes back to work.
+**Review and send back.** Work you give always comes back to you in **To review**. **Accept** marks it done. Writing a note and pressing **Send back with this note** wakes the agent. It reads your note, carries on with the same task and reports again. You can also comment on a task that is already Done. It goes back to work.
 
 **Comments reach the agent at the right moment.** Before a task starts, comments become part of its instructions. While it is working, a comment waits until the agent's current step ends.
 
@@ -73,15 +75,16 @@ Your mission is at the top. Below it are goal cards, grouped under "The whole or
 
 ## How to…
 
-**Create a task**
-1. On the Board, click **+ New task**.
-2. Under **Task**, write a short title. Under **Details**, say what good looks like.
-3. Choose who does it under **Assign to**.
-4. Optionally open **More options** to set the **Priority**, or to choose a project under **Serves** (goals are offered there when Goals is switched on).
-5. Click **Create task**. It joins the agent's queue, and its panel opens.
+**Give a task**
+1. On the List, type what you need in the box at the top. Say what good looks like.
+2. Read who Talqava suggests. To choose someone else, press **Someone else** or use **Talqava picks who**.
+3. Optionally pick the day you want it by.
+4. Press **Give the task**. It joins that agent's queue, and its panel opens.
+
+For a priority or a project, press **More choices** (or **Give a task** on the Board). Under **Task**, write a short title; under **Details**, say what good looks like; choose who under **Assign to**; open **More options** for the **Priority** and a project under **Serves**; then click **Create task**.
 
 **Open a task**
-1. Click any card. A panel opens on the right. Under the title, one line says who has it, when you asked and what it has cost. Below that is the one button the task needs now (**Accept**, **Answer it**, **Try again** or **Resume**), then what you asked, the agent's report, sub-tasks and comments. **Details** at the bottom holds who it is assigned to, its priority and its project. The **⋯** at the top has the rest: **Accept as it is**, **Pause**, **Add a sub-task** and **Cancel task**.
+1. Click any card. A panel opens on the right. Under the title, a line of four steps shows where it stands: **You asked**, the agent working, **Your review** and **Done**. Then comes what the agent did (its report), and the buttons the task needs now: **Accept** and **Send back with a note**, or **Answer it**, **Try again** or **Resume**. **See it step by step** opens the full record of the work. Folded underneath are **What you asked**, **Parts handed on**, **Notes** and **Details**, which holds who it is assigned to, its priority, the day you want it by and its project. The **⋯** at the top has the rest: **Accept as it is**, **Pause**, **Add a sub-task** and **Cancel task**.
 2. Click **✕** to close it.
 
 **Set or change the priority**
@@ -139,14 +142,18 @@ Chats with Talqava itself keep working while agents are paused.
 **Filter the board**
 1. Use **Find a task**, **Everyone** or **All goals and projects** above the columns.
 
-**Comment on a task**
-1. Open the task and write in the box at the bottom.
-2. Click **Comment**.
+**Write a note on a task**
+1. Open the task, open **Notes** and write in the box.
+2. Click **Send the note**.
+
+**Set or change the day you want it by**
+1. Open the task and open **Details**.
+2. Choose a day under **Wanted by**, or clear it. The agent is told the day when the task starts.
 
 **Accept or send back finished work**
-1. Open a task in **To review** and read **Its report**.
+1. Open a task that is ready for you to read, and read what the agent did.
 2. Click **Accept** if you are happy with it.
-3. Otherwise write what should change and click **Send back with this comment**.
+3. Otherwise click **Send back with a note**, write what should change and click **Send back with this note**.
 
 **Answer a task that needs you**
 1. Open the task. If it is waiting for you, click **Answer it**.

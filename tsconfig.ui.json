@@ -95,6 +95,12 @@
       ],
       "/usage-lines.js": [
         "./public/usage-lines.ts"
+      ],
+      "/task-lines.js": [
+        "./public/task-lines.ts"
+      ],
+      "/person.js": [
+        "./public/person.ts"
       ]
     },
     "noUnusedLocals": true,

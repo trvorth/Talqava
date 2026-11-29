@@ -62,6 +62,10 @@ export interface WorkItem {
   subtasks: { total: number; open: number };
   comments: number;
   cost: number;
+  /** The day the owner wants it by ("2026-12-04"), or null. */
+  due: string | null;
+  /** How many times its run has turned to the AI model so far: a rough measure of how far it has got. */
+  steps: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -103,9 +107,13 @@ interface Row {
   goal: string | null;
   project_id: string | null;
   paused: string | null;
+  due?: string | null;
   created_at: string;
   updated_at: string;
 }
+
+/** A day as the owner chose it ("2026-12-04"), or null for anything else. */
+const dayOf = (value: unknown): string | null => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : null);
 
 const RANK: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
 const now = () => new Date().toISOString();
@@ -149,6 +157,8 @@ function db(orgId: string): DatabaseSync {
   if (!(d.prepare("select 1 from pragma_table_info('work_items') where name = 'direct'").get())) d.exec("alter table work_items add column direct integer not null default 0");
   // An AI model the owner chose for this one task (a briefing's), in place of the agent's own.
   if (!(d.prepare("select 1 from pragma_table_info('work_items') where name = 'model'").get())) d.exec("alter table work_items add column model text");
+  // The day the owner wants a task by.
+  if (!(d.prepare("select 1 from pragma_table_info('work_items') where name = 'due'").get())) d.exec("alter table work_items add column due text");
   d.exec("create table if not exists agent_pauses (bot text primary key, at text not null, stopped text not null default '[]')");
   ready.add(d);
   return d;
@@ -271,6 +281,8 @@ function toItem(org: Org, row: Row, rows: Row[], crew = bots(), counts?: Map<str
     subtasks: { total: subs.length, open: subs.filter((r) => r.state !== "done" && r.state !== "cancelled").length },
     comments: counts?.get(row.id) ?? 0,
     cost: quest ? (conversations.get(quest.id)?.usage.cost ?? 0) : 0,
+    due: row.due ?? null,
+    steps: quest?.steps ?? 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -313,6 +325,7 @@ function briefOf(org: Org, row: Row, rows: Row[]): string {
   if (handoff?.text) return [handoff.text, serves, notes].filter(Boolean).join("\n\n");
   return [
     row.description.trim() || row.title,
+    row.due ? `[The owner wants this by ${new Date(`${row.due}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.]` : "",
     serves,
     parent ? `[This is part of the task “${parent.title}”.]` : "",
     notes,
@@ -340,7 +353,7 @@ let again = false;
 
 export const work = {
   /** A new task. It starts as soon as its owner is free, in priority order. */
-  create(org: Org, input: { title?: unknown; description?: unknown; owner: string; priority?: unknown; parent?: unknown; createdBy: string; review?: boolean; direct?: boolean; project?: string | null; handoff?: { conversation: string; by: string; text: string }; goal?: unknown; projectId?: unknown; model?: string }): WorkItem {
+  create(org: Org, input: { title?: unknown; description?: unknown; owner: string; priority?: unknown; parent?: unknown; createdBy: string; review?: boolean; direct?: boolean; project?: string | null; handoff?: { conversation: string; by: string; text: string }; goal?: unknown; projectId?: unknown; model?: string; due?: unknown }): WorkItem {
     const d = db(org.id);
     const crew = bots();
     if (!crew.has(input.owner)) throw new Error("Choose an agent for the task.");
@@ -358,6 +371,7 @@ export const work = {
       id, number, title, String(input.description ?? "").trim().slice(0, 20_000), priority, input.owner, parent?.id ?? null, input.createdBy, input.review === false ? 0 : 1, input.direct ? 1 : 0, input.project ?? null, input.handoff ? JSON.stringify(input.handoff) : null, goal, projectId, now(), now(),
     );
     if (input.model) d.prepare("update work_items set model = ? where id = ?").run(String(input.model).slice(0, 200), id);
+    if (dayOf(input.due)) d.prepare("update work_items set due = ? where id = ?").run(dayOf(input.due), id);
     audit({ actor: input.createdBy === "owner" ? "owner" : input.createdBy, actorName: nameOf(org, input.createdBy, crew), kind: "task", action: `Created task #${number} for the ${nameOf(org, input.owner, crew)}`, detail: title });
     return this.get(org, id);
   },
@@ -395,7 +409,7 @@ export const work = {
   },
 
   /** The owner changes a task: its title, what is wanted, its priority, or (before it starts) who does it. */
-  update(org: Org, id: string, patch: { title?: unknown; description?: unknown; priority?: unknown; owner?: unknown; goal?: unknown; projectId?: unknown }): WorkItem {
+  update(org: Org, id: string, patch: { title?: unknown; description?: unknown; priority?: unknown; owner?: unknown; goal?: unknown; projectId?: unknown; due?: unknown }): WorkItem {
     const d = db(org.id);
     const row = rowOf(d, id);
     if (!row) throw new Error("There is no such task.");
@@ -410,6 +424,7 @@ export const work = {
       if (row.state === "todo") d.prepare("update work_items set owner = ?, held = null, paused = null where id = ?").run(String(patch.owner), row.id);
       else this.reassign(org, row, String(patch.owner));
     }
+    if (patch.due !== undefined) d.prepare("update work_items set due = ? where id = ?").run(dayOf(patch.due), row.id);
     if (patch.goal !== undefined) d.prepare("update work_items set goal = ? where id = ?").run(patch.goal ? goals.get(org, String(patch.goal)).id : null, row.id);
     if (patch.projectId !== undefined) d.prepare("update work_items set project_id = ? where id = ?").run(patch.projectId ? goals.project(org, String(patch.projectId)).id : null, row.id);
     d.prepare("update work_items set updated_at = ? where id = ?").run(now(), row.id);

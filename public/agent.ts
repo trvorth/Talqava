@@ -4,6 +4,7 @@
 // nothing here runs until the page has started.
 import { POWER_NAMES, SYMBOLS, TINTS, api, attempt, fill, go, h, keycap, legendOf, loadCrew, remember, roleLine, state, tileOf, ui } from "/app.js";
 import { cap } from "/workdesk.js";
+import { personView } from "/person.js";
 import { money } from "/words.js";
 
 export function botView() {
@@ -11,6 +12,8 @@ export function botView() {
   const isNew = state.botId === "new";
   const existing = state.crew?.bots.find((b) => b.id === state.botId);
   if (!isNew && !existing) return go("people");
+  // Someone on the team opens on their page (their work, what they may do); the form below is one button away.
+  if (!isNew && ui.botEdit !== existing.id) return personView(existing, () => ((ui.botEdit = existing.id), botView()));
   const draft = structuredClone(
     existing ?? {
       id: "",
@@ -37,7 +40,7 @@ export function botView() {
   const head = h(
     "div",
     { class: "subhead" },
-    h("button", { onclick: () => go("people") }, "Back to your team"),
+    h("button", { onclick: () => (isNew ? go("people") : ((ui.botEdit = null), botView())) }, isNew ? "Back to your team" : "Back"),
     h("div", { class: "titles" }, h("h1", {}, isNew ? "Create an agent" : `Edit ${existing.name}`), h("div", { class: "sub" }, fileNote)),
     !isNew && existing.source === "personal"
       ? h(

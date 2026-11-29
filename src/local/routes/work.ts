@@ -45,7 +45,7 @@ export async function workRoutes({ req, res, url, parts, route, body, send, atte
     const blocking = needs.filter((n) => !n.canSkip || body.anyway !== true);
     if (blocking.length) return send(res, 200, { needs: blocking, repositories: getConfig().projects });
     return send(res, 200, await attempt(async () => {
-      const item = work.create(org, { title: body.title, description: body.description ?? body.title, owner: bot.id, priority: body.priority, parent: body.parent, createdBy: "owner", review: true, project: project ?? null, goal: body.goal, projectId: body.projectId });
+      const item = work.create(org, { title: body.title, description: body.description ?? body.title, owner: bot.id, priority: body.priority, parent: body.parent, createdBy: "owner", review: true, project: project ?? null, goal: body.goal, projectId: body.projectId, due: body.due });
       await work.schedule();
       const now = work.get(org, item.id);
       const quest = now.quest ? questStore.get(now.quest) : null;

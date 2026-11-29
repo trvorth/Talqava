@@ -652,3 +652,53 @@ input.setname { width: 180px; }
 .setaccent { flex: none; }
 .setcheck { margin: -8px 0 0; }
 .settings > .simplelabel, .page > .simplelabel { margin: 10px 0 -6px; }
+
+/* Tasks: the list is a reading column, the same width as the Team page. */
+.tasks.narrow { max-width: 1000px; width: 100%; }
+.tasks-head .lead b { color: var(--text); font-weight: 600; }
+.simplecount { color: var(--muted); font-weight: 500; }
+/* The box where work is asked for. */
+.askwrap { display: flex; flex-direction: column; gap: 10px; }
+.askbox { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1.5px solid var(--text); border-radius: 12px; background: var(--panel); }
+.askbox:focus-within { border-color: var(--accent-ink, var(--accent)); }
+.asktext { border: 0; background: none; padding: 2px 0; font: inherit; font-size: 15px; line-height: 24px; resize: none; min-height: 48px; color: var(--text); outline: none; box-shadow: none; }
+.asktext:focus { outline: none; box-shadow: none; }
+.askfoot { align-items: center; gap: 8px; }
+.askwho, .askdue { height: 32px; font-size: 13px; padding: 0 10px; border-radius: 999px; width: auto; max-width: 220px; }
+.askfacts .secline .keychar { flex: none; }
+/* How far a task has got. */
+.taskbar { flex: none; width: 88px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.taskbar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.taskbar.unknown i { background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 14px); opacity: 0.7; }
+.taskbar[aria-hidden] { visibility: hidden; }
+.taskstate { min-width: 62px; text-align: right; }
+.duelate { color: var(--bad-ink); font-weight: 600; }
+.tasktrack { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.tasktrack div { border-top: 3px solid var(--line); padding-top: 6px; font: 500 12.5px/18px var(--sans); color: var(--muted); }
+.tasktrack .was { border-color: var(--accent); color: var(--soft); }
+.tasktrack .now { border-color: var(--text); color: var(--text); font-weight: 600; }
+.taskcost { font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) { .taskbar { display: none; } }
+
+/* Team: cards grouped by who leads whom; a card waiting for the owner has an amber edge. */
+.personcard.needs { border-color: var(--warn); }
+.persongroup { margin: 6px 0 -12px; }
+button.personadd { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 16px; border: 1px dashed var(--line); border-radius: 12px; text-align: left; color: var(--text); min-height: 120px; }
+button.personadd:hover { border-color: var(--text); }
+/* One person: their work on the left, what is set once on the right. */
+.personcrumb { margin: 0 0 -10px; }
+.personhero { align-items: center; gap: 14px; }
+.personheroname { display: flex; flex-direction: column; min-width: 0; }
+.personheroname h1 { margin: 0; }
+.persontwo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.personcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.personcol > .simplelabel { margin: 6px 0 -4px; }
+.personcol .simplerowmain { padding-left: 16px; }
+.personbox { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; margin: 0; }
+.personfacts { display: grid; gap: 6px; font-size: 13.5px; line-height: 20px; color: var(--soft); }
+.personfacts > div { display: flex; justify-content: space-between; gap: 12px; }
+.personfacts em { font-style: normal; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.personjob { margin: 0; }
+@media (max-width: 860px) { .persontwo { grid-template-columns: minmax(0, 1fr); } }
+
+.tasks.narrow .simplelist { max-width: none; }

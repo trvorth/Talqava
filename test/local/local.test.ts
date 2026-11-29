@@ -1915,6 +1915,14 @@ test("tasks wait in their agent's queue and run one at a time, highest priority 
     const child = work.create(org, { title: "Child", owner: "pip", parent: parent.id, createdBy: "owner" });
     work.cancel(org, parent.id);
     assert.deepEqual([work.get(org, parent.id).status, work.get(org, child.id).status], ["cancelled", "cancelled"]);
+
+    // The day the owner wants a task by is kept, can be changed or cleared, and anything that is not a day is no day.
+    const dated = work.create(org, { title: "Dated", owner: "pip", createdBy: "owner", due: "2026-12-04" });
+    assert.deepEqual([dated.due, dated.steps], ["2026-12-04", 0]);
+    assert.equal(work.update(org, dated.id, { due: "2026-12-11" }).due, "2026-12-11");
+    assert.equal(work.update(org, dated.id, { due: null }).due, null);
+    assert.equal(work.create(org, { title: "Undated", owner: "pip", createdBy: "owner", due: "next Friday" }).due, null);
+    work.cancel(org, dated.id);
     assert.equal(work.get(org, child.id).priority, "normal");
 
     // A run started outside the queues (a core task, a schedule, another AI app) shows on the board too.

@@ -2,7 +2,9 @@
 //
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
-import { activeOrg, api, attempt, botStyle, fill, go, h, icon, keycap, lab, libDialog, needsDialog, renderAreaTabs, state, ui } from "/app.js";
+import { activeOrg, api, attempt, botStyle, fill, go, h, icon, keycap, lab, libDialog, needsDialog, renderAreaTabs, state, toast, ui } from "/app.js";
+import { dueWords, pickWho, progress, tasksSummary, track, usualCost, usualSteps } from "/task-lines.js";
+import type { Person } from "/task-lines.js";
 
 import { openNeed } from "/sessions.js";
 import { settingsView } from "/settings.js";
@@ -48,19 +50,107 @@ export function usesCard() {
 /** Draws the Tasks page the way it is being looked at: the list (to begin with), the board, or the goals. */
 function drawTasks() {
   const mode = ui.tasksMode ?? "list";
+  // The list is a reading column, the same width as the Team page; the board and the goals use the whole window.
+  ui.tasksCol?.classList.toggle("narrow", mode === "list");
   return mode === "goals" ? drawGoals() : mode === "board" ? drawBoard() : drawTaskList();
 }
 
+/** Today as a local day, "2026-11-29". */
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+
 export function tasksHead() {
   const mode = ui.tasksMode ?? "list";
-  const tab = (id, label) => h("button", { class: mode === id ? "on" : "", role: "tab", "aria-selected": String(mode === id), onclick: () => ((ui.tasksMode = id), drawTasks()) }, label);
+  const tab = (id: any, label: any) => h("button", { class: mode === id ? "on" : "", role: "tab", "aria-selected": String(mode === id), onclick: () => ((ui.tasksMode = id), drawTasks()) }, label);
+  const tasks = ui.tasks ?? [];
+  const week = Date.now() - 7 * 86400_000;
+  const stand = tasksSummary(tasks.filter((t: any) => ["review", "waiting", "blocked"].includes(t.status)).length, tasks.filter((t: any) => ["working", "todo", "paused"].includes(t.status)).length, tasks.filter((t: any) => t.status === "done" && Date.parse(t.updatedAt) > week).length);
   return h(
     "div",
     { class: "tasks-head" },
-    h("div", { class: "grow" }, h("h1", {}, "Tasks"), h("p", { class: "lead" }, mode === "goals" ? "What the work is for: measurable goals for your organization and each group, and the projects that move them forward. Agents are told the goal their task serves." : mode === "list" ? "Work you handed to your team. What needs you is always at the top." : "Every task in your organization. Each agent works through its own queue, one task at a time, most important first. Finished work comes back to you to accept or send back.")),
+    h(
+      "div",
+      { class: "grow" },
+      h("h1", {}, "Tasks"),
+      mode === "list"
+        ? h("p", { class: "lead" }, tasks.length ? [h("b", {}, stand.lead), ` ${stand.rest}`] : "Work you hand to your team. They do it in the background and bring it back for you to accept.")
+        : h("p", { class: "lead" }, mode === "goals" ? "What the work is for: measurable goals for your organization and each group, and the projects that move them forward. Agents are told the goal their task serves." : "Every task in your organization. Each agent works through its own queue, one task at a time, most important first. Finished work comes back to you to accept or send back."),
+    ),
     h("div", { class: "segmented tasks-mode", role: "tablist", "aria-label": "View" }, tab("list", "List"), tab("board", "Board"), lab("goals") || (ui.goals ?? []).length ? tab("goals", "Goals") : null),
-    mode === "goals" ? h("button", { class: "primary", onclick: () => goalDialog() }, "+ Goal") : h("button", { class: "primary", onclick: () => newTaskDialog() }, "Give a task"),
+    // On the list, the box below is where work is given; the board and the goals keep a button.
+    mode === "goals" ? h("button", { class: "primary", onclick: () => goalDialog() }, "+ Goal") : mode === "board" ? h("button", { class: "primary", onclick: () => newTaskDialog() }, "Give a task") : null,
   );
+}
+
+/**
+ * The box where work is asked for: say what is needed, and Talqava suggests who should do it and says why. Before the
+ * task is given, the owner sees who will do it, whether it asks before it acts, and what such work usually costs.
+ * With `owner`, the task is for that person and nobody is suggested. Priority, project and the rest are under
+ * "More choices", which opens the full form with what was typed.
+ */
+export function askBox({ owner = "", placeholder = "What do you need done?", onCreated = null }: { owner?: string; placeholder?: string; onCreated?: ((item: any) => void) | null } = {}) {
+  const org = activeOrg();
+  const crew = new Map<any, any>((state.crew?.bots ?? []).map((b: any) => [b.id, b]));
+  const tasks = ui.tasks ?? [];
+  const leads = new Set<any>(org.members.map((m: any) => m.manager).filter(Boolean));
+  const people: Person[] = org.members.map((m: any) => ({ id: m.bot, title: m.title, department: m.department ?? "", about: `${m.duties ?? ""} ${crew.get(m.bot)?.instructions ?? ""}`, busy: tasks.filter((t: any) => t.owner === m.bot && (t.status === "working" || t.status === "todo")).length, lead: leads.has(m.bot) }));
+  const nameOf = (id: string) => org.members.find((m: any) => m.bot === id)?.title ?? crew.get(id)?.name ?? "";
+  const text = h("textarea", { class: "asktext", rows: 2, placeholder, "aria-label": placeholder });
+  const who = h("select", { class: "askwho", "aria-label": "Who does it" }, h("option", { value: "" }, "Talqava picks who"), org.members.map((m: any) => h("option", { value: m.bot }, m.title)));
+  const due = h("input", { type: "date", class: "askdue", min: today(), "aria-label": "Wanted by (optional)", title: "Wanted by (optional)" });
+  const facts = h("div", { class: "simplecard askfacts", hidden: true });
+  const giving = h("button", { class: "primary" }, "Give the task");
+  const box = h("div", { class: "askwrap" });
+  /** Who the task goes to: the person chosen, or the one whose job suits what was typed. */
+  const pick = () => {
+    const id = owner || who.value;
+    if (id) return { id, why: ((n: any) => (n ? `It has ${n} task${n === 1 ? "" : "s"} ahead of this one.` : "It is free now."))(people.find((x: any) => x.id === id)?.busy ?? 0), chosen: true };
+    const best = pickWho(text.value, people);
+    return best ? { ...best, chosen: false } : null;
+  };
+  const draw = () => {
+    text.style.height = "auto";
+    text.style.height = `${Math.min(220, Math.max(48, text.scrollHeight))}px`;
+    const to = text.value.trim().length >= 12 ? pick() : null;
+    if (!to) return (facts.hidden = true);
+    const bot = crew.get(to.id);
+    const asks = (bot?.approvals ?? "ask") !== "auto";
+    const cost = usualCost(tasks.filter((t: any) => t.owner === to.id && t.status === "done").map((t: any) => t.cost), money);
+    fill(
+      facts,
+      h("div", { class: "secline" }, bot ? keycap(bot, 36, "", bot.type) : null, h("div", { class: "seclinewords" }, h("b", {}, to.chosen ? `${nameOf(to.id)} will do it` : `${nameOf(to.id)} is the best fit`), h("span", { class: "note" }, to.why)), owner ? null : h("button", { class: "small", onclick: () => (who.focus(), (who as any).showPicker?.()) }, "Someone else")),
+      h("div", { class: "secline" }, h("div", { class: "seclinewords" }, h("b", {}, asks ? "It asks before it sends or changes anything" : "It does not ask before it acts"), h("span", { class: "note" }, [asks ? "Each such step waits for your yes." : "You let this agent run without asking, on its own page.", cost ?? "Too few finished tasks yet to say what this usually costs."].join(" ")))),
+    );
+    facts.hidden = false;
+  };
+  const give = () => {
+    const said = text.value.trim();
+    if (!said) return text.focus();
+    const to = pick();
+    if (!to) return go("people");
+    attempt(async () => {
+      giving.disabled = true;
+      try {
+        const reply = await createTask({ description: said, owner: to.id, due: due.value || undefined, project: state.project || undefined });
+        if (!reply?.item) return;
+        text.value = "";
+        due.value = "";
+        toast(`Given to the ${nameOf(to.id)}.`);
+        onCreated ? onCreated(reply.item) : openTask(reply.item.id);
+      } finally {
+        giving.disabled = false;
+      }
+    }, box);
+  };
+  text.addEventListener("input", draw);
+  text.addEventListener("keydown", (e: any) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && give());
+  who.addEventListener("change", draw);
+  giving.addEventListener("click", give);
+  fill(
+    box,
+    h("div", { class: "askbox" }, text, h("div", { class: "row wrap askfoot" }, owner ? null : who, due, h("span", { class: "grow" }), h("button", { class: "plain small", onclick: () => newTaskDialog({ owner: owner || who.value, text: text.value.trim(), onCreated }) }, "More choices"), giving)),
+    facts,
+  );
+  return box;
 }
 
 /** Opens the board at one task. */
@@ -92,7 +182,7 @@ export async function refreshTasks(full = false) {
     return ui.tasksCol && fill(ui.tasksCol, h("div", { class: "banner error" }, (err as Error).message));
   }
   if (state.view !== "tasks" || !ui.tasksCol) return;
-  const signature = JSON.stringify([data.items.map((t) => [t.id, t.status, t.detail, t.queue, t.priority, t.title, t.comments, t.owner, t.subtasks.open, t.goal, t.projectId, t.pausedAt, t.attention?.words]), planned, data.pausedAgents]);
+  const signature = JSON.stringify([data.items.map((t: any) => [t.id, t.status, t.detail, t.queue, t.priority, t.title, t.comments, t.owner, t.subtasks.open, t.goal, t.projectId, t.pausedAt, t.attention?.words]), planned, data.pausedAgents]);
   if (!full && signature === ui.tasksSignature) return;
   ui.tasksSignature = signature;
   ui.tasks = data.items;
@@ -100,7 +190,7 @@ export async function refreshTasks(full = false) {
   ui.goals = planned.goals;
   ui.projects = planned.projects;
   // A project with tasks in it is in use, so its tab stays even while Projects is set aside.
-  const used = (planned.projects ?? []).some((x) => x.tasks?.total > 0);
+  const used = (planned.projects ?? []).some((x: any) => x.tasks?.total > 0);
   if (used !== Boolean(state.projectsInUse)) (state.projectsInUse = used), renderAreaTabs();
   if (ui.tasksMode === "goals") return drawGoals();
   drawTasks();
@@ -110,41 +200,59 @@ export async function refreshTasks(full = false) {
 }
 
 /**
- * Tasks as one list, in three groups: what needs the owner (with the button that deals with it), what is being
- * worked on, and what was done this week. The board shows the same tasks in columns.
+ * Tasks as one list: the box where work is given, then what needs the owner (with the button that deals with it),
+ * what is being worked on (with how far each has got), and what was done this week. The board shows the same tasks
+ * in columns.
  */
 function drawTaskList() {
   const col = ui.tasksCol;
   const tasks = ui.tasks ?? [];
-  if (!tasks.length) return fill(col, tasksHead(), h("div", { class: "card quiet firsttask" }, h("b", {}, "No tasks yet."), h("p", { class: "note" }, "A task is work you hand to someone on your team: they do it in the background and bring it back for you to accept."), h("div", { class: "row" }, h("button", { class: "primary", onclick: () => newTaskDialog() }, "Give the first task"))));
-  const crew = new Map<any, any>((state.crew?.bots ?? []).map((b) => [b.id, b]));
-  const open = (t) => ((ui.taskOpen = t.id), drawTaskList(), drawTaskPanel(t.id));
-  const tile = (t, mood) => ((bot) => (bot ? keycap(bot, 36, mood, bot.type) : h("span", { class: "simpletile", "aria-hidden": "true" }, icon("tasks"))))(crew.get(t.owner));
+  const org = activeOrg();
+  if (!org.members.length) return fill(col, tasksHead(), h("div", { class: "card quiet firsttask" }, h("b", {}, "Nobody on your team yet."), h("p", { class: "note" }, "A task is work you hand to someone on your team. Add someone first, then give them something to do."), h("div", { class: "row" }, h("button", { class: "primary", onclick: () => go("people") }, "Open your team"))));
+  // What is being typed in the box stays while the list redraws around it.
+  const ask = col.querySelector(".askwrap") ?? askBox();
+  if (!tasks.length) return fill(col, tasksHead(), ask, h("p", { class: "note simplecalm" }, "No tasks yet. Say what you need in the box above: Talqava suggests who should do it, and the work comes back here for you to accept."));
+  const crew = new Map<any, any>((state.crew?.bots ?? []).map((b: any) => [b.id, b]));
+  const open = (t: any) => ((ui.taskOpen = t.id), drawTaskList(), drawTaskPanel(t.id));
+  const tile = (t: any, mood: any) => ((bot: any) => (bot ? keycap(bot, 36, mood, bot.type) : h("span", { class: "simpletile", "aria-hidden": "true" }, icon("tasks"))))(crew.get(t.owner));
   const week = Date.now() - 7 * 86400_000;
-  const needs = tasks.filter((t) => t.status === "review" || t.status === "waiting" || t.status === "blocked");
-  const going = tasks.filter((t) => t.status === "working" || t.status === "todo" || t.status === "paused").sort((a, b) => Number(b.status === "working") - Number(a.status === "working"));
-  const done = tasks.filter((t) => t.status === "done" && Date.parse(t.updatedAt) > week).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const needRow = (t) => {
-    const [words, button] = t.status === "review" ? [`${t.ownerName} finished it. Accept it, or send it back with a comment.`, "Read and accept"] : t.status === "blocked" ? [`${t.ownerName} is stuck${t.detail ? `: ${t.detail}` : "."}`, "Have a look"] : [`${t.ownerName} asks${t.detail ? `: ${t.detail}` : " for your answer."}`, "Answer"];
-    return h("div", { class: `simplerow needs ${ui.taskOpen === t.id ? "on" : ""}` }, h("button", { class: "plain simplerowmain", onclick: () => open(t), title: t.title }, tile(t, t.status === "blocked" ? "stuck" : "waiting"), h("span", { class: "simplewords" }, h("b", {}, t.title), h("span", { class: "note small" }, words))), h("button", { class: "small", onclick: () => (t.quest ? openNeed({ quest: t.quest }) : open(t)) }, button));
+  const day = today();
+  const usual = new Map<any, number | null>();
+  const usualOf = (owner: any) => (usual.has(owner) ? usual.get(owner)! : (usual.set(owner, usualSteps(tasks.filter((x: any) => x.owner === owner && (x.status === "done" || x.status === "review")).map((x: any) => x.steps ?? 0))), usual.get(owner)!));
+  const dueOf = (t: any) => ((d: any) => (d ? [" · ", h("span", { class: d.late ? "duelate" : "" }, d.words)] : null))(dueWords(t.due, day));
+  const needs = tasks.filter((t: any) => t.status === "review" || t.status === "waiting" || t.status === "blocked");
+  const going = tasks.filter((t: any) => t.status === "working" || t.status === "todo" || t.status === "paused").sort((a: any, b: any) => Number(b.status === "working") - Number(a.status === "working"));
+  const done = tasks.filter((t: any) => t.status === "done" && Date.parse(t.updatedAt) > week).sort((a: any, b: any) => b.updatedAt.localeCompare(a.updatedAt));
+  const costOf = (t: any) => (t.cost >= 0.005 ? h("span", { class: "simplestate" }, money(t.cost)) : null);
+  const needRow = (t: any) => {
+    const [words, button] = t.status === "review" ? [`${t.ownerName} finished ${ago(t.updatedAt)}. Read it, then accept it or send it back.`, "Read and accept"] : t.status === "blocked" ? [`${t.ownerName} is stuck${t.detail ? `: ${t.detail}` : "."}`, "Have a look"] : [`${t.ownerName} asks${t.detail ? `: ${t.detail}` : " for your answer."}`, "Answer"];
+    return h("div", { class: `simplerow needs ${ui.taskOpen === t.id ? "on" : ""}` }, h("button", { class: "plain simplerowmain", onclick: () => open(t), title: t.title }, tile(t, t.status === "blocked" ? "stuck" : "waiting"), h("span", { class: "simplewords" }, h("b", {}, t.title), h("span", { class: "note small" }, words, dueOf(t)))), costOf(t), h("button", { class: t.status === "review" ? "small primary" : "small", onclick: () => (t.status !== "review" && t.quest ? openNeed({ quest: t.quest }) : open(t)) }, button));
   };
-  const goingRow = (t) => {
-    const [words, tone] = t.status === "working" ? ["Working now", "ok"] : t.status === "paused" ? ["Paused", ""] : ["Waiting its turn", ""];
-    return h("div", { class: `simplerow ${ui.taskOpen === t.id ? "on" : ""}` }, h("button", { class: "plain simplerowmain", onclick: () => open(t), title: t.title }, tile(t, t.status === "working" ? "working" : ""), h("span", { class: "simplewords" }, h("b", {}, t.title), h("span", { class: "note small" }, `${t.ownerName}, ${t.status === "working" ? `started ${ago(t.updatedAt)}` : t.status === "paused" ? "paused" : t.queue > 1 ? `number ${t.queue} on their list` : "next on their list"}`)), h("span", { class: `simplestate ${tone}` }, words)));
+  const goingRow = (t: any) => {
+    const working = t.status === "working";
+    const far = working ? progress(t.steps ?? 0, usualOf(t.owner), t.subtasks) : null;
+    const words = far ? far.words : t.status === "paused" ? "paused" : t.queue > 1 ? `number ${t.queue} on their list` : "next on their list";
+    const state = working ? "Working" : t.status === "paused" ? "Paused" : t.queue > 1 ? "Waiting" : "Next";
+    return h(
+      "div",
+      { class: `simplerow ${ui.taskOpen === t.id ? "on" : ""}` },
+      h("button", { class: "plain simplerowmain", onclick: () => open(t), title: t.title }, tile(t, working ? "working" : ""), h("span", { class: "simplewords" }, h("b", {}, t.title), h("span", { class: "note small" }, `${t.ownerName}, ${words}`, dueOf(t))), far ? h("span", { class: `taskbar ${far.share === null ? "unknown" : ""}`, role: "img", "aria-label": far.words }, h("i", { style: `width:${far.share ?? 100}%` })) : h("span", { class: "taskbar", "aria-hidden": "true" }), h("span", { class: `simplestate taskstate ${working ? "ok" : ""}` }, state)),
+    );
   };
-  const doneRow = (t) => h("div", { class: "simplerow" }, h("button", { class: "plain simplerowmain done", onclick: () => open(t), title: t.title }, h("span", { class: "simpletick", "aria-hidden": "true" }, "✓"), h("span", { class: "simplewords" }, h("span", {}, t.title)), h("span", { class: "simplestate" }, [t.ownerName, t.cost >= 0.005 ? money(t.cost) : ""].filter(Boolean).join(", "))));
-  const group = (label, list, row, cls = "", more: any = null) => h("section", { class: "simplegroup" }, h("h2", { class: `simplelabel ${cls}` }, `${label} (${list.length})`), h("div", { class: "simplecard" }, list.length ? list.map(row) : h("p", { class: "note small simpleempty" }, "Nothing."), more));
+  const doneRow = (t: any) => h("div", { class: "simplerow" }, h("button", { class: "plain simplerowmain done", onclick: () => open(t), title: t.title }, h("span", { class: "simpletick", "aria-hidden": "true" }, "✓"), h("span", { class: "simplewords" }, h("span", {}, t.title), h("span", { class: "note small" }, `${t.ownerName}, accepted ${ago(t.updatedAt)}`)), costOf(t)));
+  const group = (label, list, row, cls = "") => h("section", { class: "simplegroup" }, h("h2", { class: `simplelabel ${cls}` }, label, " ", h("span", { class: "simplecount" }, String(list.length))), h("div", { class: "simplecard" }, list.length ? list.map(row) : h("p", { class: "note small simpleempty" }, "Nothing.")));
   const few = ui.taskDoneAll ? done : done.slice(0, 3);
   fill(
     col,
     tasksHead(),
-    pauseBar(activeOrg(), ""),
+    ask,
+    pauseBar(org, ""),
     h(
       "div",
       { class: "simplelist simpletasks" },
-      needs.length ? group("Needs you", needs, needRow, "needs") : h("p", { class: "note simplecalm" }, "Nothing needs you right now."),
+      needs.length ? group("Needs you", needs, needRow, "needs") : null,
       group("Being worked on", going, goingRow),
-      done.length ? h("section", { class: "simplegroup" }, h("h2", { class: "simplelabel" }, `Done this week (${done.length})`), h("div", { class: "simplecard" }, few.map(doneRow), done.length > 3 ? h("button", { class: "plain link small simplemore", onclick: () => ((ui.taskDoneAll = !ui.taskDoneAll), drawTaskList()) }, ui.taskDoneAll ? "Show fewer" : `Show the other ${done.length - 3}`) : null)) : null,
+      done.length ? h("section", { class: "simplegroup" }, h("h2", { class: "simplelabel" }, "Done this week ", h("span", { class: "simplecount" }, String(done.length))), h("div", { class: "simplecard" }, few.map(doneRow), done.length > 3 ? h("button", { class: "plain link small simplemore", onclick: () => ((ui.taskDoneAll = !ui.taskDoneAll), drawTaskList()) }, ui.taskDoneAll ? "Show fewer" : `Show the other ${done.length - 3}`) : null)) : null,
       h("p", { class: "note small" }, "Prefer columns, or looking for an older task? ", h("button", { class: "plain link", onclick: () => ((ui.tasksMode = "board"), drawTasks()) }, "Show as a board"), ", where you can also search."),
     ),
   );
@@ -297,7 +405,7 @@ async function drawTaskPanel(id) {
           )
         : h("span", { class: "row" }, ownerBot ? keycap(ownerBot, 20, "", ownerBot.type) : null, t.ownerName);
   const parent = t.parent ? ui.tasks?.find((x) => x.id === t.parent) : null;
-  const comment = h("textarea", { rows: 3, placeholder: t.status === "review" ? "What should change? Sending it back wakes the agent." : "Write a note for the agent…", "aria-label": "Comment" }, ui.taskDraft?.id === id ? ui.taskDraft.text : "");
+  const comment = h("textarea", { rows: 3, placeholder: t.status === "review" ? "What should change? Sending it back wakes the agent." : "Write a note for the agent…", "aria-label": "Note for the agent" }, ui.taskDraft?.id === id ? ui.taskDraft.text : "");
   // A comment being written is kept while the panel redraws (a change of priority redraws it), and cleared when sent.
   comment.addEventListener("input", () => (ui.taskDraft = { id, text: comment.value }));
   const sendComment = () => comment.value.trim() && act(async () => (await api("POST", `work/${id}/comment`, { text: comment.value }), (comment.value = ""), (ui.taskDraft = null)));
@@ -335,26 +443,38 @@ async function drawTaskPanel(id) {
   // Goals are shown where they are in use; a project where there is one to choose.
   const showGoal = lab("goals") || Boolean(t.goal || t.goalTitle);
   const showProject = (ui.projects ?? []).length > 0;
+  const dueBox = h("input", { type: "date", value: t.due ?? "", "aria-label": "Wanted by", onchange: (e) => patch({ due: e.target.value || null }) });
+  const dueSaid = dueWords(t.due, today());
+  const stages = t.status === "cancelled" ? [] : track(t.status, t.ownerName, t.review);
+  const openNotes = t.status === "review" || comments.length > 0 || Boolean(ui.taskDraft?.id === id && ui.taskDraft.text);
   fill(
     panel,
-    h("div", { class: "taskpanelhead" }, h("span", { class: `taskstatus st-${t.status}` }, TASK_STATUS_WORDS[t.status]), h("span", { class: "tasknum" }, `#${t.number}`), h("span", { class: "grow" }), choices.length ? more : null, h("button", { class: "plain small", "aria-label": "Close", onclick: () => ((ui.taskOpen = null), (panel.hidden = true), drawTasks()) }, "✕")),
+    h("div", { class: "taskpanelhead" }, h("span", { class: `taskstatus st-${t.status}` }, t.status === "review" ? "Ready for you to read" : TASK_STATUS_WORDS[t.status]), h("span", { class: "tasknum" }, `#${t.number}`), h("span", { class: "grow" }), t.cost >= 0.005 ? h("span", { class: "note small taskcost" }, money(t.cost)) : null, choices.length ? more : null, h("button", { class: "plain small", "aria-label": "Close", onclick: () => ((ui.taskOpen = null), (panel.hidden = true), drawTasks()) }, "✕")),
     title,
-    // Who has it, since when, and what it has cost, as one line.
-    h("p", { class: "note taskline" }, [t.ownerName, `asked ${ago(t.createdAt)}`, t.cost >= 0.001 ? `${money(t.cost)} so far` : ""].filter(Boolean).join(", ")),
+    stages.length ? h("div", { class: "tasktrack", role: "img", "aria-label": `Where it stands: ${stages.find((x) => x.at === "now")?.words ?? "done"}` }, stages.map((x) => h("div", { class: x.at }, x.words))) : null,
+    h("p", { class: "note taskline" }, [`Asked ${ago(t.createdAt)}`, t.status === "working" ? progress(t.steps ?? 0, usualSteps((ui.tasks ?? []).filter((x) => x.owner === t.owner && (x.status === "done" || x.status === "review")).map((x) => x.steps ?? 0)), t.subtasks).words : ""].filter(Boolean).join(", "), dueSaid ? [" · ", h("span", { class: dueSaid.late && open ? "duelate" : "" }, dueSaid.words)] : null),
     t.detail ? h("div", { class: `banner ${t.status === "blocked" ? "error" : ""}` }, t.detail) : null,
     t.attention ? h("div", { class: "banner" }, t.attention.words) : null,
-    main || t.quest ? h("div", { class: "taskactions row wrap" }, main, t.quest && !(main && /plan|Answer/.test(main.textContent)) ? h("button", { class: "small", onclick: () => go("quest", t.quest) }, "Open the work") : null) : null,
-    t.description && t.description !== t.title ? [h("div", { class: "label" }, "What was asked"), h("div", { class: "md taskdesc" }, renderMarkdown(t.description))] : null,
-    reportText ? [h("div", { class: "label" }, t.status === "working" ? "Latest from the agent" : "Its report"), h("div", { class: "md taskreport" }, renderMarkdown(reportText))] : null,
+    reportText ? [h("div", { class: "label" }, t.status === "working" ? `Latest from ${t.ownerName}` : `What ${t.ownerName} did`), h("div", { class: "md taskreport" }, renderMarkdown(reportText))] : null,
+    main || t.quest ? h("div", { class: "taskactions row wrap" }, main, t.status === "review" ? h("button", { class: "small", onclick: () => (((panel.querySelector(".tasknotes") as HTMLDetailsElement).open = true), comment.focus()) }, "Send back with a note") : null, t.quest && !(main && /plan|Answer/.test(main.textContent)) ? h("button", { class: "plain small", onclick: () => go("quest", t.quest) }, "See it step by step") : null) : null,
+    t.description && t.description !== t.title ? h("details", { class: "taskmore", open: !reportText }, h("summary", {}, "What you asked"), h("div", { class: "md taskdesc" }, renderMarkdown(t.description))) : null,
     subtasks.length
-      ? [
-          h("div", { class: "label" }, `Sub-tasks (${subtasks.filter((s) => s.status !== "done" && s.status !== "cancelled").length} open)`),
-          h("div", { class: "tasksubs" }, subtasks.map((s) => h("button", { class: "plain tasksub", onclick: () => openTask(s.id) }, h("span", { class: `taskdot st-${s.status}`, title: TASK_STATUS_WORDS[s.status] }), h("span", { class: "grow" }, `#${s.number} ${s.title}`), h("span", { class: "note small" }, s.ownerName)))),
-        ]
+      ? h(
+          "details",
+          { class: "taskmore", open: subtasks.some((x) => x.status !== "done" && x.status !== "cancelled") },
+          h("summary", {}, `Parts handed on (${subtasks.filter((x) => x.status !== "done" && x.status !== "cancelled").length} open)`),
+          h("div", { class: "tasksubs" }, subtasks.map((x) => h("button", { class: "plain tasksub", onclick: () => openTask(x.id) }, h("span", { class: `taskdot st-${x.status}`, title: TASK_STATUS_WORDS[x.status] }), h("span", { class: "grow" }, `#${x.number} ${x.title}`), h("span", { class: "note small" }, x.ownerName)))),
+        )
       : null,
-    h("div", { class: "label" }, `Comments${comments.length ? ` (${comments.length})` : ""}`),
-    h("div", { class: "taskcomments" }, comments.map((c) => h("div", { class: `taskcomment ${c.author === "owner" ? "mine" : ""}` }, h("div", { class: "note small" }, `${c.authorName}, ${shortWhen(c.at)}${c.author === "owner" && !c.delivered ? ", goes to the agent when its current step ends" : ""}`), h("div", {}, c.text)))),
-    t.status !== "cancelled" ? [comment, h("div", { class: "row" }, h("button", { class: main ? "small" : "small primary", onclick: sendComment }, t.status === "review" ? "Send back with this comment" : "Comment"))] : null,
+    t.status !== "cancelled" || comments.length
+      ? h(
+          "details",
+          { class: "taskmore tasknotes", open: openNotes },
+          h("summary", {}, `Notes${comments.length ? ` (${comments.length})` : ""}`),
+          h("div", { class: "taskcomments" }, comments.map((c) => h("div", { class: `taskcomment ${c.author === "owner" ? "mine" : ""}` }, h("div", { class: "note small" }, `${c.authorName}, ${shortWhen(c.at)}${c.author === "owner" && !c.delivered ? ", goes to the agent when its current step ends" : ""}`), h("div", {}, c.text)))),
+          t.status !== "cancelled" ? [comment, h("div", { class: "row" }, h("button", { class: "small", onclick: sendComment }, t.status === "review" ? "Send back with this note" : "Send the note"))] : null,
+        )
+      : null,
     h(
       "details",
       { class: "taskmore", open: t.status === "todo" },
@@ -366,6 +486,8 @@ async function drawTaskPanel(id) {
         h("dd", {}, owner),
         h("dt", {}, "Priority"),
         h("dd", {}, open ? priority : PRIORITY_WORDS[t.priority]),
+        h("dt", {}, "Wanted by"),
+        h("dd", {}, open ? dueBox : (dueSaid?.words ?? "No day set")),
         t.status === "todo" && t.queue ? [h("dt", {}, "Queue"), h("dd", {}, t.queue === 1 ? "Next, when the agent is free" : `${ordinal(t.queue)} for the ${t.ownerName}`)] : null,
         parent ? [h("dt", {}, "Part of"), h("dd", {}, h("button", { class: "plain link", onclick: () => openTask(parent.id) }, `#${parent.number} ${parent.title}`))] : null,
         showProject ? [h("dt", {}, "Project"), h("dd", {}, h("select", { "aria-label": "Project", onchange: (e) => patch({ projectId: e.target.value || null }) }, h("option", { value: "" }, "None"), (ui.projects ?? []).filter((p) => p.status !== "done" || p.id === t.projectId).map((p) => h("option", { value: p.id, selected: p.id === t.projectId }, p.title))))] : null,
