@@ -101,6 +101,9 @@
       ],
       "/person.js": [
         "./public/person.ts"
+      ],
+      "/home-lines.js": [
+        "./public/home-lines.ts"
       ]
     },
     "noUnusedLocals": true,

@@ -378,7 +378,6 @@ td.autonum .autoby { display: block; }
 .personname b, .simplerowmain b { color: var(--text); }
 
 /* Home: what is missing to get going. */
-.simpleset { display: grid; gap: 10px; padding: 16px; margin: 0; }
 .simplesetslot:empty { display: none; }
 /* Settings: what the owner uses. */
 .usescard { display: grid; gap: 10px; }
@@ -387,10 +386,6 @@ td.autonum .autoby { display: block; }
 .usesbar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .usesbar i { display: block; height: 6px; background: var(--soft); }
 .usescount { text-align: right; font-family: var(--mono); color: var(--muted); }
-
-/* What needs the owner, in one line, with the way to the Inbox. */
-.needsline { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line2)); border-radius: 12px; background: color-mix(in srgb, var(--warn) 6%, var(--panel)); color: var(--soft); font-size: 13.5px; }
-.needsline b { color: var(--warn); }
 
 /* Ready-made automations: the short shelf, then all of them. */
 .briefshelf { margin-bottom: 8px; }
@@ -756,3 +751,26 @@ button.small, .center select, .center input[type="number"], .center input[type="
 
 .officeask { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .orgstrip { border: 0; background: none; padding: 0; box-shadow: none; }
+
+/* Home: what needs you, the first-day steps, and things to try. */
+.homeneeds { border-color: var(--warn); }
+.homeneedslot:empty, .simplesetslot:empty { display: none; }
+.homestepmark { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--line2); display: grid; place-items: center; font: 600 12.5px/1 var(--sans); color: var(--muted); }
+.homestep.done .homestepmark { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.homestep.now .homestepmark { border-color: var(--text); color: var(--text); }
+.homestep.done .seclinewords b { color: var(--soft); font-weight: 500; }
+.hometries { gap: 6px; margin-top: -8px; }
+.chip.hometry { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--soft); font: 500 13px/20px var(--sans); cursor: pointer; }
+.chip.hometry:hover { color: var(--text); border-color: var(--line2); }
+/* Inbox: what kind of thing a row is, said in plain words; updates under their day. */
+.inboxkind { display: inline-block; font: 600 12.5px/18px var(--sans); letter-spacing: 0; text-transform: none; padding: 2px 8px; border-radius: 6px; margin-right: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+:root[data-theme="light"] .inboxkind { color: var(--warn); }
+.inboxkind.fix { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad-ink); }
+:root[data-theme="light"] .inboxkind.fix { color: var(--bad-ink); }
+.inboxnews { flex: none; font: 500 12.5px/18px var(--sans); padding: 2px 8px; border-radius: 6px; background: var(--raised); color: var(--soft); white-space: nowrap; }
+.inboxday { margin: 12px 0 6px; }
+.inboxday:first-child { margin-top: 0; }
+.inboxtools { margin-left: auto; }
+.inboxhead .lead:empty { display: none; }
+.inboxkind { justify-self: start; width: fit-content; }
+.inbox2.deciding .inboxlist { max-width: none; }

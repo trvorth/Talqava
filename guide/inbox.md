@@ -6,15 +6,17 @@ The Inbox is your short list of decisions. Anything that needs your yes waits he
 
 **Three tabs across the top:**
 
-- **Waiting on you**: everything that needs your decision: steps to allow, plans to approve, questions an agent asked before starting, finished work to accept or send back, code changes to review, suggested page changes, proposed positions, reminders, problems and budget stops. Each one is a card with its buttons on it. The green number is how many there are.
+- **Waiting for you**: everything that needs your decision: steps to allow, plans to approve, questions an agent asked before starting, finished work to accept or send back, code changes to review, suggested page changes, proposed positions, reminders, problems and budget stops. Each one is a card with its buttons on it. The green number is how many there are.
 - **Updates**: reports and progress from your team. The grey number is how many you have not read. Nothing here needs you.
-- **Archive**: what you have put away.
+- **Dealt with**: what you have put away.
 
 **Search**, on the right, looks across all three.
 
-**Waiting on you** shows one card for each decision: a small label saying what kind it is, the question in plain words, who is asking and for which task, then the buttons. The newest is at the top. When nothing is waiting, the page says so and lists what your team is working on.
+Under the heading, one sentence says how much is waiting and since when. The label on each card is one of a few: **Needs your yes**, **A plan to approve**, **A question**, **Finished work**, or **Needs fixing** for a task that could not finish, a limit reached or a service that stopped. **Updates** are listed under the day they arrived (**Today**, **Yesterday**, **Earlier this week**, **Older**), and **Mark all as read** reads them all.
 
-**Updates** and **Archive** show a list on the left. Click a message to read it on the right: the agent's full report, the cost, and a box to reply. Clicking it marks it read; a message you have not read is in bold with a green dot. At the top of an open message: **Mark unread**, **Delete** and **Archive**.
+**Waiting for you** shows one card for each decision: a small label saying what kind it is, the question in plain words, who is asking and for which task, then the buttons. The newest is at the top. When nothing is waiting, the page says so and lists what your team is working on.
+
+**Updates** and **Dealt with** show a list on the left. Click a message to read it on the right: the agent's full report, the cost, and a box to reply. Clicking it marks it read; a message you have not read is in bold with a green dot. At the top of an open message: **Mark unread**, **Delete** and **Dealt with**.
 
 ## Key ideas
 
@@ -38,7 +40,7 @@ Work handed between agents doesn't send you separate messages. Its progress show
 
 **Replying continues the work.** Replying to a finished task asks the agent to carry on, using its budget. You can't reply while it is still working.
 
-**Archiving or deleting a message never deletes the task.** **Archive** moves the message to the **Archive** tab. **Delete** removes it from the Inbox; an **Undo** button shows for a few seconds, and deleted messages are removed for good after 30 days. Either way the task and its work stay on the Tasks page.
+**Marking a message as dealt with, or deleting it, never deletes the task.** **Mark as dealt with** moves the message to the **Dealt with** tab. **Delete** removes it from the Inbox; an **Undo** button shows for a few seconds, and deleted messages are removed for good after 30 days. Either way the task and its work stay on the Tasks page.
 
 ## How to…
 
@@ -46,19 +48,19 @@ Work handed between agents doesn't send you separate messages. Its progress show
 1. Open **New** in the menu and ask there. The Inbox is for answers, not for starting work.
 
 **Answer an approval**
-1. On **Waiting on you**, find the card labelled **Needs your yes**. It says what the agent wants to do, in plain words.
+1. On **Waiting for you**, find the card labelled **Needs your yes**. It says what the agent wants to do, in plain words.
 2. Click **Allow** or **Don't allow**, or **Open the task** to see more first. **Show the details** opens the full step.
 
 **Read an update**
 1. Open **Updates** and click a line. The report opens on the right and is marked read.
-2. Press **Archive** to move it to the **Archive** tab, **Delete** to remove it, or **Mark unread** to keep it bold for later.
+2. Press **Mark as dealt with** to move it to the **Dealt with** tab, **Delete** to remove it, or **Mark unread** to keep it bold for later.
 
 **Reply to an agent**
 1. Open a finished task's message under **Updates**.
 2. Write in the reply box and click **Send**, or press ⌘↵. The agent continues the task.
 
 **Continue a task that stopped at its budget**
-1. On its card under **Waiting on you**, reply "continue".
+1. On its card under **Waiting for you**, reply "continue".
 
 **Accept a suggested page change**
 1. On the **Suggested change** card, read what would be added and removed.
@@ -79,10 +81,10 @@ Work handed between agents doesn't send you separate messages. Its progress show
 2. The task is kept and still shows under **Tasks**, where it goes on waiting for your answer. For a card that asks to allow a step, Delete also answers **Don't allow**, so the agent is told and carries on without that step. Undo brings the card back, but not the step.
 
 **Archive a problem**
-1. A card for something that failed, with nothing left to decide, has **Archive** at the bottom. It moves the card to the **Archive** tab; the task is kept.
+1. A card for something that failed, with nothing left to decide, has **Mark as dealt with** at the bottom. It moves the card to the **Dealt with** tab; the task is kept.
 
 **Bring something back from Archive**
-1. Open **Archive**, click the message, and press **Move back**.
+1. Open **Dealt with**, click the message, and press **Move back**.
 
 **Rename an agent**
 1. Open one of its messages under **Updates** and click **Rename** next to its name.
@@ -90,16 +92,16 @@ Work handed between agents doesn't send you separate messages. Its progress show
 
 ### Approve a plan, answer a question, or accept work, from the Inbox
 
-1. Open **Waiting on you**.
+1. Open **Waiting for you**.
 2. **Plan to approve:** read the steps and the estimate, then press **Approve the plan**, or write what should change and press **Ask for changes**.
 3. **Needs your answer before starting:** read what the agent needs, write your answer and press **Send and start**. When what is missing is an ability the agent does not have, such as searching the web, the message says so and shows **Allow and start**: one press switches that ability on for the agent (the same as ticking it on the agent's page under **Agents**) and starts the task. Running commands, changing files and using a browser are never offered this way; you give those on the agent's page.
 4. **To review:** read the report, then press **Accept**, or write what should change and press **Send back with this note**.
 
 ## Tips
 
-- **Waiting on you** is the only tab that needs you. If its number is gone, you are up to date.
+- **Waiting for you** is the only tab that needs you. If its number is gone, you are up to date.
 - Search looks across all three tabs.
-- Press **Archive** on updates you have read to keep the list short. They stay findable under **Archive**.
+- Press **Mark as dealt with** on updates you have read to keep the list short. They stay findable under **Dealt with**.
 
 ## If something goes wrong
 
