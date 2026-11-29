@@ -423,9 +423,10 @@ export function settingsView() {
       ),
     ),
     h("h2", { class: "simplelabel" }, "About and legal"),
-    h("p", { class: "note" }, "Talqava is open-source software under the MIT licence, developed by GR Investments LLC. It runs on your computer and sends nothing to us: your data goes only to the services you connect, such as your AI model provider."),
+    h("p", { class: "note" }, "Talqava is open-source software under the MIT licence, developed by GR Investments LLC. It runs on your computer and sends your data only to the services you connect, such as your AI model provider. The one thing sent to us is a record, with nothing about you in it, that the Terms of Use were agreed to."),
     h("p", { class: "note small" }, TRADEMARKS),
     h("p", { class: "note small" }, "Files your agents work on are kept in ", h("code", {}, c.workspace), ". Everything else Talqava knows is in ", h("code", {}, c.dataDir), "."),
+    c.terms?.accepted ? h("p", { class: "note small termsagreed" }, `✓ ${c.terms.agreedBy || "The owner"} agreed to the Terms of Use${c.terms.effective ? ` dated ${c.terms.effective}` : ""} on ${new Date(c.terms.agreedAt).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })}.`) : null,
     legal,
   );
 }

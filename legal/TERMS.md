@@ -60,7 +60,7 @@ Use Talqava lawfully and in line with our [Acceptable Use Policy](ACCEPTABLE_USE
 
 ## 7. Your data
 
-Your data stays on your computer, as our [Privacy Policy](PRIVACY.md) explains. You own your content and your agents' work. We hold no copy of your data and cannot recover it if it is lost, damaged or deleted, whether by you, by an agent or by a fault in Talqava. Keep your own backups of the data folder and of any files you let agents work on.
+Your data stays on your computer, as our [Privacy Policy](PRIVACY.md) explains. You own your content and your agents' work. We hold no copy of your data (the only thing we receive is a short record, with nothing about you in it, that these terms were agreed to) and cannot recover it if it is lost, damaged or deleted, whether by you, by an agent or by a fault in Talqava. Keep your own backups of the data folder and of any files you let agents work on.
 
 ## 8. No warranty
 

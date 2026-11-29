@@ -1,8 +1,8 @@
 # Privacy Policy
 
-*Effective 24 November 2026*
+*Effective 29 November 2026*
 
-Talqava is software you run on your own computer. **We do not collect your data.** Talqava has no accounts, no analytics, no tracking and no crash reporting, and it sends nothing to us. This policy explains what Talqava keeps on your computer, and what it sends to the services you choose to connect.
+Talqava is software you run on your own computer. **We do not collect your data.** Talqava has no accounts, no analytics, no tracking and no crash reporting. The one thing it sends to us is a short record, with nothing about you in it, that the Terms of Use were agreed to (see below). This policy explains what Talqava keeps on your computer, and what it sends to the services you choose to connect.
 
 Talqava is developed by GR Investments LLC. "We" and "us" mean GR Investments LLC. "You" means the person or organization using the Talqava app.
 
@@ -17,7 +17,7 @@ Everything Talqava knows is stored in its data folder on your computer:
 - library documents, and the text read from them;
 - the people you add under Security: their name, email, role, a scrambled form of their password that cannot be turned back into it, and when they signed in;
 - your settings, including API keys and sign-ins you add;
-- a note that the Terms of Use were agreed to: which version, when, and the name of the person signed in. It is not sent to us or to anyone;
+- a note in your settings that the Terms of Use were agreed to: which version, when, and the name of the person signed in. The name stays on your computer;
 - encrypted backups, when you set them up, in the folder you choose. Only a key made from your passphrase is kept, never the passphrase.
 
 On a Mac, the app keeps this in `~/Library/Application Support/Talqava Agents/data` (or `Talqava/data`). If you run Talqava from the source code or the installer, it is the `data` folder you chose. We cannot see or reach any of it.
@@ -25,6 +25,17 @@ On a Mac, the app keeps this in `~/Library/Application Support/Talqava Agents/da
 **A record of what was sent** is kept in that folder for 30 days: which AI models were called and how much text was sent, the titles and sensitivity levels of pages handed to agents, changes made in connected services, and the names of websites agents called. It holds no content and is sent nowhere; you read it under Security.
 
 **API keys and sign-ins** (for example an Anthropic key, OpenRouter or GitHub) are stored in that folder. Each is tied to the one service it belongs to, is sent only to that service, and is never shown to an AI agent.
+
+## The record that the terms were agreed to
+
+When you press **I agree** on the Terms of Use, Talqava sends a short record to our website, talqava.com, so that we can show the terms were agreed to. It holds only:
+
+- a random number made for your copy of Talqava, which says nothing about you or your computer;
+- the date of the Terms of Use you agreed to;
+- the date and time you agreed;
+- the version of Talqava.
+
+It holds no name, email, password, content or settings. Like any request to a website, it reaches us from your internet address; we do not keep that address with the record. If the record cannot be sent (for example you are offline), your agreement still counts on your computer, and Talqava tries again later until it is sent. It is sent again only when the terms change and you agree to the new ones. We keep these records for as long as we may need to show the terms were agreed to.
 
 ## What leaves your computer, and where it goes
 
@@ -52,6 +63,7 @@ Talqava sends information off your computer only to services you choose to use, 
 | Connect an AI service | A request to check the key and list the service's models, with your key | That service only |
 | Look at a service's models, or use one | A request for OpenRouter's public list of models and prices, to show what each model costs and can do. It carries no key and nothing about you, only the name "Talqava" and talqava.com. Done at most once a day. | OpenRouter |
 | Open Talqava, or look at a service's models | A download of LiteLLM's public list of model prices, to show what each model of a connected service costs and can do. It carries no key and nothing about you. Done at most once a day. | GitHub, where the list is published |
+| Press **I agree** on the Terms of Use | The record described above: a random number for your copy of Talqava, the date of the terms, when you agreed, and Talqava's version. Nothing about you | Talqava's website, talqava.com |
 | Choose backup models | When your chosen model's service is down, busy or out of credit, the same request goes to the next backup's service | The backup's service |
 | Add Talqava to the Claude desktop app | Nothing over the internet: Talqava adds itself to Claude's settings on your computer | Your computer |
 
@@ -62,11 +74,11 @@ Each of these services handles what it receives under **its own privacy policy a
 - **Choose a local model** to keep everything on your computer.
 - **Mark documents and pages Private** to keep them from every AI agent and model.
 - **Remove a service** at any time under Connections or Settings; Talqava stops sending anything to it.
-- **Delete your data** by deleting the data folder (or an organization, a chat, a page or a document inside the app). There is no copy anywhere else for us to delete.
+- **Delete your data** by deleting the data folder (or an organization, a chat, a page or a document inside the app). There is no copy anywhere else for us to delete; the only thing we hold is the record that the terms were agreed to, which has nothing about you in it.
 
 ## Children
 
-Talqava is made for businesses and is not directed at children under 13. We do not knowingly collect any information, from children or anyone else.
+Talqava is made for businesses and is not directed at children under 13. We do not knowingly collect personal information, from children or anyone else.
 
 ## Security
 
