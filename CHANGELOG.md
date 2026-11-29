@@ -4,6 +4,10 @@ What changed in Talqava, newest first. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
+### Added
+
+- **Agreeing to the terms.** The first time Talqava opens, it asks you to agree to the Terms of Use, with the main points in four lines and links to read the terms, the Privacy Policy and the Acceptable Use Policy in full. You are asked again only when the terms change. The answer is kept on your computer and recorded in the activity log.
+
 ### Changed
 
 - **Terms of Use.** The terms now say plainly that Talqava comes as it is with no obligation of support, fixes or updates; that every charge from your AI provider and other services is yours, including when a limit in Talqava fails to stop the spending; that what your agents do is your responsibility; and that agents and add-ons written by others are not guaranteed by us. The warranty and liability sections are fuller.
