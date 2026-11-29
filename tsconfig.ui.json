@@ -110,6 +110,9 @@
       ],
       "/files-add.js": [
         "./public/files-add.ts"
+      ],
+      "/file-side.js": [
+        "./public/file-side.ts"
       ]
     },
     "noUnusedLocals": true,

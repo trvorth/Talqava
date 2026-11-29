@@ -13,6 +13,7 @@ import { renderMarkdown } from "/markdown.js";
 import { ago, officeDay, shortWhen, when } from "/words.js";
 import { fileSort, fileWords, filesSummary } from "/app-lines.js";
 import { addMenu } from "/files-add.js";
+import { fileSide, wordTools } from "/file-side.js";
 
 // A tree of pages on the left; a page on the right, edited in place and saved as you type. Agents read pages,
 // file their results as pages, and suggest changes that wait here (and in the inbox) for the owner.
@@ -355,40 +356,7 @@ async function renderWsPage(col, id) {
     },
     true,
   );
-  const tool = (kind, label, name) => h("button", { class: "plain small wstool", title: name, "aria-label": name, onmousedown: (e) => e.preventDefault(), onclick: () => (kind === "link" ? ((url) => url !== null && ui.wsEditor.format("link", url.trim()))(prompt("Link to (leave empty to remove the link):", "https://")) : ui.wsEditor.format(kind)) }, label);
-  const toolbar = h("div", { class: "wstoolbar" }, tool("bold", h("b", {}, "B"), "Bold"), tool("italic", h("i", {}, "I"), "Italic"), tool("strike", h("s", {}, "S"), "Strike through"), tool("code", h("code", {}, "<>"), "Code"), tool("link", "🔗", "Link"), h("span", { class: "note small wshintkey" }, "Type / for headings and lists, [[ to link a page"), h("span", { class: "grow" }), status);
-
-  // ----- agents' suggestions -----
-  const suggestBox = h("div", { class: "wssuggestions" });
-  const drawSuggestions = (list) =>
-    fill(
-      suggestBox,
-      list.map((s) => {
-        const lines = h("div", { class: "wsdiff" }, s.diff.map((d) => (d.op === "same" ? null : h("div", { class: `wsdiffline ${d.op}` }, h("span", { class: "wsdiffmark", "aria-hidden": "true" }, d.op === "add" ? "+" : "−"), h("span", {}, diffText(d.text))))));
-        const decide = (decision) =>
-          attempt(async () => {
-            try {
-              await api("POST", `workspace/suggestions/${s.id}`, { decision });
-            } catch (err) {
-              // The page changed in the same places since the agent read it: the owner chooses.
-              if ((err as { status?: number }).status !== 409 || !confirm(`${(err as Error).message}\n\nUse the agent's version of the page? Your newer text stays in the page's history.`)) throw err;
-              await api("POST", `workspace/suggestions/${s.id}`, { decision, replace: true });
-            }
-            loadPageSuggestions();
-            wsReload();
-          }, suggestBox);
-        return h(
-          "section",
-          { class: "card wssuggestion" },
-          h("div", { class: "row" }, h("b", { class: "grow" }, `${s.authorName} suggests a change`), h("span", { class: "note small" }, shortWhen(s.createdAt))),
-          s.note ? h("p", { class: "note" }, s.note) : null,
-          s.stale ? h("p", { class: "note small" }, "This page changed after the agent read it. Accepting keeps your newer changes where they don't overlap.") : null,
-          lines,
-          h("div", { class: "row" }, h("button", { class: "primary small", onclick: () => decide("accept") }, "Accept"), h("button", { class: "small", onclick: () => decide("decline") }, "Decline"), s.task ? h("button", { class: "plain small", onclick: () => go("quest", s.task) }, "See the task") : null),
-        );
-      }),
-    );
-  drawSuggestions(suggestions);
+  const toolbar = wordTools(() => ui.wsEditor, status);
 
   // ----- the page's settings -----
   const org = activeOrg();
@@ -416,25 +384,6 @@ async function renderWsPage(col, id) {
     ];
   };
   if (mode === "some") fill(pick, groupBoxes());
-  const edit = h(
-    "select",
-    { "aria-label": "How agents change this page", onchange: (e) => patch({ edit: e.target.value }) },
-    h("option", { value: "suggest", selected: page.edit === "suggest" }, "They suggest; I accept or decline"),
-    h("option", { value: "direct", selected: page.edit === "direct" }, "They may change it directly"),
-  );
-  const protect = h("input", { type: "checkbox", checked: page.protected, onchange: (e) => patch({ protected: e.target.checked }) });
-
-  // Give this page to an agent as a task.
-  const giveTo = h("select", { "aria-label": "Agent" }, org.members.map((m) => h("option", { value: m.bot }, m.title)));
-  const giveWhat = h("textarea", { rows: 2, placeholder: "What should they do with it? e.g. Follow this procedure for this week's orders.", "aria-label": "What to do" });
-  const give = () =>
-    attempt(async () => {
-      const what = giveWhat.value.trim() || `Follow the page “${page.title}”.`;
-      const quest = await startTask({ bot: giveTo.value, text: `${what}\n\nWork from the workspace page “${page.title}” (page ${id}): read it first with the workspace tool, follow it, and say in your report how you used it.`, title: what.slice(0, 80) });
-      if (quest?.id) go("quest", quest.id);
-      else if (quest?.queued) openTask(quest.queued.id);
-    }, col);
-
   const tablesBox = h("section", { class: "wstables", "aria-label": "Tables on this page" });
   drawTables(tablesBox, id);
 
@@ -443,63 +392,41 @@ async function renderWsPage(col, id) {
   const tasksBox = h("div", { class: "wstasks" });
   api("GET", `workspace/pages/${id}/tasks`).then((tasks) => tasksBox.isConnected && fill(tasksBox, tasks.length ? tasks.slice(0, 8).map((t) => h("button", { class: "plain wstaskrow", onclick: () => go("quest", t.task) }, h("span", { class: "grow" }, t.title), h("span", { class: "note small" }, `${t.agent ?? ""} ${t.how === "filed" ? "filed it" : t.how === "suggested" ? "suggested" : t.how === "changed" ? "changed it" : "read it"}`))) : h("p", { class: "note small" }, "No task has used this page yet."))).catch(() => {});
 
-  // The settings of a file sit behind one button, so the page is the writing. The choice is remembered.
-  let details = false;
-  try {
-    details = localStorage.getItem("talqava.details") === "1";
-  } catch {}
-  const detailsBtn = h("button", { class: "plain link small wsdetails", "aria-expanded": String(details), title: "Who can see it, how agents may change it, comments, history and delete" }, details ? "Hide details" : "Details");
-  detailsBtn.addEventListener("click", () => {
-    details = !details;
-    try {
-      localStorage.setItem("talqava.details", details ? "1" : "0");
-    } catch {}
-    aside.hidden = !details;
-    aside.parentElement?.classList.toggle("nodetails", !details);
-    detailsBtn.textContent = details ? "Hide details" : "Details";
-    detailsBtn.setAttribute("aria-expanded", String(details));
+  // The page is the writing. What the team wants to change, asking the team, and sharing open beside it.
+  const side = fileSide({
+    page,
+    id,
+    kindWord,
+    suggestions,
+    reload: wsReload,
+    patch,
+    some: [who, pick, h("p", { class: "note small" }, accessWords(page.access))],
+    levels: levelPicker(page, id),
+    more: [office ? officePanel(page, id, surface, patch, col) : null, h("div", { class: "label" }, "Linked from"), backlinksBox, h("div", { class: "label" }, "Used by"), tasksBox],
+    history: () => pageHistory(page),
+    remove: () => confirm(`Delete “${page.title}”${ui.ws.data.tree.some((p) => p.parent === id) ? " and the pages inside it" : ""}? You can restore it from Deleted.`) && attempt(async () => (await api("DELETE", `workspace/pages/${id}`), (ui.ws.open = page.parent), wsReload()), col),
   });
-  const aside = h(
-    "aside",
-    { class: "wspanel", hidden: !details },
-    h("div", { class: "label" }, "Who can see it"),
-    who,
-    pick,
-    h("p", { class: "note small" }, accessWords(page.access)),
-    h("div", { class: "label" }, "When agents want to change it"),
-    edit,
-    h("label", { class: "power" }, protect, "Protected: agents never change it directly"),
-    h("p", { class: "note small" }, "Use Protected for prices, legal and people policies."),
-    levelPicker(page, id),
-    org.members.length ? [h("div", { class: "label" }, `Give this ${kindWord} to an agent`), giveTo, giveWhat, h("button", { class: "small", onclick: give }, "Give the task")] : null,
-    office ? officePanel(page, id, surface, patch, col) : null,
-    h("div", { class: "label" }, "Linked from"),
-    backlinksBox,
-    h("div", { class: "label" }, "Used by"),
-    tasksBox,
-    h("div", { class: "row wrap wspanelend" }, h("button", { class: "small", onclick: () => pageHistory(page) }, "History"), h("button", { class: "small danger", onclick: () => confirm(`Delete “${page.title}”${ui.ws.data.tree.some((p) => p.parent === id) ? " and the pages inside it" : ""}? You can restore it from Deleted.`) && attempt(async () => (await api("DELETE", `workspace/pages/${id}`), (ui.ws.open = page.parent), wsReload()), col) }, "Delete")),
-  );
 
   fill(
     col,
+    side.bar,
     h(
       "div",
-      { class: `wspage ${details ? "" : "nodetails"}` },
+      { class: `wspage ${side.open ? "" : "nodetails"}` },
       h(
         "article",
         { class: `wsdoc ${page.kind === "doc" ? "paper" : ""}` },
         office ? h("nav", { class: "wstrail note small", "aria-label": "Where this is" }, h("button", { class: "plain link", onclick: () => ((ui.ws.open = null), wsReload()) }, page.kind === "doc" ? "Documents" : "Notes"), page.folder ? ` › ${page.folder}` : "") : null,
         trail.length ? h("nav", { class: "wstrail note small", "aria-label": "Where this page is" }, trail.map((t) => [h("button", { class: "plain link", onclick: () => openPage(t.id) }, t.title), " › "])) : null,
         h("div", { class: "wshead" }, iconBtn, title),
-        h("p", { class: "note small wsmeta" }, `Edited by ${page.updatedBy}, ${when(page.updatedAt)}${page.protected ? ", protected" : ""}`, " · ", detailsBtn),
+        h("p", { class: "note small wsmeta" }, `Edited by ${page.updatedBy}, ${when(page.updatedAt)}${page.protected ? ", protected" : ""}`),
         conflict,
-        suggestBox,
         toolbar,
         surface,
         menu,
         tablesBox,
       ),
-      aside,
+      side.aside,
     ),
   );
   ui.wsEditor = createEditor(surface, { markdown: page.markdown, placeholder: "Write here, type / for headings, lists and tables, or [[ to link a page", onChange: changed, onSlash: (q, at) => drawMenu(q, at), onSlashEnd: () => ((menu.hidden = true), (menuAt = 0)), onLink: (q, at) => drawLinkMenu(q, at), onLinkEnd: () => ((menu.hidden = true), (menuAt = 0)) });

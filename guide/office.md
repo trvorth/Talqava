@@ -9,7 +9,7 @@ Files is where you and your agents write things that are not procedures: letters
 - **Sheets.** A list of your sheet files by folder. On the home screen: **+ New sheet**, **Import a CSV file**, **Or ask an agent to build it**, anything **Waiting for you**, and a table of every sheet file.
 - **An open sheet.** A title, a row of tools, a box showing what is in the selected cell, and the grid of cells. Under the grid are the sheets in the file and any charts. On the right is a panel with who can see it and how agents may change it.
 - **Notes.** On the left: **+ Note**, **Search notes**, your **Notebooks**, your **Tags**, and the notes themselves, newest first.
-- **An open document or note.** The same editor as a Workspace page: a title, a small toolbar, and the text. A document is shown as a sheet of paper. Press **Details**, beside who last edited it, to open a panel on the right with who can see it, how agents may change it, its **Folder** or **Notebook**, **Turn it into**, and **Download**.
+- **An open document or note.** The page is the writing. A line above it has **‹ Files** (back to your files), **Show the list** (the list of other files beside this one; closed to begin with, and your choice is remembered), and three buttons: **Ask your team**, **Sharing** and **⋯** (**Earlier versions** and **Delete**). The toolbar is in words: **Text**, **Heading**, **Smaller heading**, **Bold**, **Italic**, **List**, **Numbered list**, **Table**, **Link**, and **More** for a checklist, a quote and the rest. When your team wants to change the file, **Changes from your team** opens beside the writing: each change says who wants it and why, shows what would be added and removed, and has **Accept** and **Leave as it is**. **Sharing** asks one question, **What your team may do with this file**: **Read it, and suggest changes** (how files start), **Read it, and change it without asking**, or **Nothing: keep it private**; a **Protected** switch means your team can never change it without asking. Folded under it are **Only some of your team**, levels and sensitivity, and **More about this file** (its folder or notebook, comments, turning it into something else, downloading it, and what uses it). A document is shown as a sheet of paper.
 
 - **Files** (the home of this app). One sentence says how many files there are and whether a change from your team is waiting for you. **New**, the green button, opens the four ways to add a file: **Write something**, **Add files from your computer**, **Have your team make it** and **Start from a template**; with no files yet, the ways are laid out on the page instead. You can also drop files anywhere on the page to add them. **Waiting for you** lists files your team suggests changes to, each with **Look at the changes**. Below are a box that **searches** every file including the words inside, the filters **Everything**, **Written here** and **From your computer**, and the list: each row shows the file's name, where it came from and who changed it last. At the bottom are **Folders, and the page for each kind of file**, **Start from a template** and **Ready-made sets of pages**.
 
@@ -35,7 +35,7 @@ Files is where you and your agents write things that are not procedures: letters
 
 1. Open **Documents** and press **+ New document**.
 2. Type a title, then write. Type `/` for headings, lists and tables. It saves as you type.
-3. Press **Details**, and in the panel on the right type a **Folder** such as Customers to keep related documents together.
+3. Press **Sharing**, open **More about this file**, and type a **Folder** such as Customers to keep related documents together.
 
 ### Ask an agent to write a document
 
@@ -43,7 +43,7 @@ Files is where you and your agents write things that are not procedures: letters
 2. Under **Or ask an agent to write it**, say what the document should be, choose the agent, and press **Give the task**.
 3. When the task is done, the document appears in **Documents**. The agent is told to follow your Workspace pages, such as your price list.
 
-You can also give an open document to an agent from its panel: choose the agent under **Give this document to an agent**, say what to do, and press **Give the task**.
+You can also ask your team about an open document: press **Ask your team**, say what to do, and press **Give the task**. What they would change comes back as changes for you to accept.
 
 ### Build a sheet
 
@@ -85,7 +85,7 @@ Under the grid, press **+ Add a sheet**, **Rename** or **Remove this sheet**. Cl
 ### Take a quick note
 
 1. Open **Notes** and press **+ Note**.
-2. Type a title and the note. Use the checklist button in the toolbar for things to do.
+2. Type a title and the note. Use **More › Checklist** in the toolbar for things to do.
 3. In the panel, type a **Notebook** such as Meetings, and **Tags** separated by commas.
 
 ### Make a presentation
@@ -167,7 +167,7 @@ In the panel, under **Turn it into**:
 - **A Workspace page**: it moves to the Workspace, for when it becomes a procedure your agents should follow.
 - **Something to remember**: its text is saved to **Memory**, so your agents remember it in later tasks. This works for short notes.
 
-To make it a task, choose an agent under **Give this note to an agent** and press **Give the task**. Share the note with that agent first, or the agent cannot read it.
+To make it a task, press **Ask your team**, say what to do and press **Give the task**. A note is private to begin with, so open **Sharing** and let your team read it first.
 
 ### Turn a checklist item into a task
 
