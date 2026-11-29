@@ -1,0 +1,64 @@
+# Scans what Talqava ships for agents to follow (the standard agents, the ones offered under "Add someone", and
+# the ready-made tasks) with SkillSpector, NVIDIA's security scanner for agent skills (Apache-2.0). It looks for
+# hidden instructions, data being sent out, and dangerous patterns, and gives each a risk score from 0 to 100.
+#
+# The scan reads the files and never runs them. It uses no AI model (--no-llm), so nothing shipped is sent to an AI
+# service and the check costs nothing. The scanner is installed at one exact version, so a change to it cannot
+# change this check without a change here.
+#
+# It fails when any shipped file scores above 50 ("do not install"), or when the scan could not cover everything.
+name: Skill scan
+
+on:
+  pull_request:
+    paths: ["crew/**", "marketplace/**", "quests/**", "scripts/skill-scan.mjs", ".github/workflows/skill-scan.yml"]
+  push:
+    branches: [main]
+    paths: ["crew/**", "marketplace/**", "quests/**", "scripts/skill-scan.mjs", ".github/workflows/skill-scan.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # SkillSpector v2.13.7, by its commit, so the version cannot move underneath this check.
+  SKILLSPECTOR: git+https://github.com/NVIDIA/skillspector.git@c323ad4c43e3c8f2de051572cc25b2711d11e648
+
+jobs:
+  scan:
+    name: Scan shipped agents and tasks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Lay out what ships as skills
+        run: node scripts/skill-scan.mjs "$RUNNER_TEMP/skill-scan"
+      - name: Install the scanner
+        run: python -m pip install --quiet "skillspector @ $SKILLSPECTOR"
+      - name: Scan
+        run: |
+          set +e
+          skillspector scan "$RUNNER_TEMP/skill-scan" --recursive --max-skills 300 --no-llm --fail-on-incomplete --format json --output "$RUNNER_TEMP/skill-scan.json"
+          code=$?
+          set -e
+          if [ -f "$RUNNER_TEMP/skill-scan.json" ]; then
+            node scripts/skill-scan-report.mjs "$RUNNER_TEMP/skill-scan.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $code
+      - name: Keep the full report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skill-scan-report
+          path: ${{ runner.temp }}/skill-scan.json
+          if-no-files-found: ignore

@@ -45,6 +45,8 @@ npm run check
 
 This type-checks the code and runs every test. It must pass. The tests use stand-ins for AI models and for GitHub, so they need no key and cost nothing.
 
+A change to an agent or a ready-made task (anything under `crew/`, `marketplace/` or `quests/`) is also scanned on GitHub by [SkillSpector](https://github.com/NVIDIA/SkillSpector), NVIDIA's security scanner for agent skills. It reads the files without running them and uses no AI model. The check fails if a file scores above 50 out of 100; the run's summary says which file and why.
+
 - **Add or change a test** for what you changed. Tests live in `test/core` and `test/local`, and describe behaviour in a sentence (`test("a group stops at its monthly budget …")`).
 - **Keep pull requests small**: one change, explained. Say what it does for the person using the app, and how you checked it.
 - **Never commit secrets** (API keys, tokens, passwords) or anything from your `data/` folder. The repository is public.
