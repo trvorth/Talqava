@@ -6,7 +6,8 @@
 // are shown by this page; everything else goes to the server's apps/<id>/call, which checks the app's permissions.
 import { activeOrg, api, fill, go, h, libDialog, state, toast, ui } from "/app.js";
 import { newTaskDialog } from "/tasks.js";
-import { openPage } from "/workspace.js";
+import { frameApp, openPage } from "/workspace.js";
+import { kindShown } from "/apps.js";
 import { libraryView } from "/speech.js";
 
 /** Office's colours that apps are given, so they follow light, dark and the owner's palette. */
@@ -18,7 +19,7 @@ const theme = () => {
 const scheme = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
 
 /** Pages an app may open in Office. */
-const OPENABLE = new Set(["apps", "tasks", "sessions", "office", "contacts", "settings", "help"]);
+const OPENABLE = new Set(["apps", "tasks", "sessions", "office", "contacts", "settings", "help", "docs", "notes", "workspace", "library", "sheets", "slides"]);
 
 /** The calls this page answers itself. Each one is checked against the app's permissions where it needs one. */
 async function answerHere(app: any, name: string, args: any[]) {
@@ -70,9 +71,14 @@ async function answerHere(app: any, name: string, args: any[]) {
     may("files.read", "see your files");
     const id = String(args[0] ?? "").slice(0, 64);
     // A library file opens in Office's own library, where the owner opens it on this computer or says who may use it.
-    if (id.startsWith("library:")) return void ((ui.libPreview = Number(id.slice(8))), (ui.libFull = true), state.view === "library" ? libraryView() : go("library"));
-    // Asked for by the app itself, so it opens in Office's full editor, not back in the app.
-    return void openPage(id, true);
+    // Asked "app", it opens where files are usually worked on: the app that draws its kind, or Office.
+    const inApp = args[1] === "app";
+    if (id.startsWith("library:")) {
+      if (inApp && frameApp("library")) return void ((ui.appOpen = id), (ui.libFull = false), state.view === "library" ? libraryView() : go("library"));
+      return void ((ui.libPreview = Number(id.slice(8))), (ui.libFull = true), state.view === "library" ? libraryView() : go("library"));
+    }
+    // Otherwise it was asked for by the app itself, so it opens in Office's full editor, not back in the app.
+    return void openPage(id, !inApp);
   }
   // Word, Excel and PowerPoint files come in through Office's own import, and go out as a download.
   if (name === "files.importOffice") {
@@ -218,7 +224,7 @@ export function appFrameView(app: any, screen = "", open: string | null = null) 
   const frame = h("iframe", { class: "appframe", title: app.full ?? app.name, sandbox: "allow-scripts", allow: "fullscreen", referrerpolicy: "no-referrer", src: `/app-frame/${app.id}` }) as HTMLIFrameElement;
   fill(ui.body, frame);
   const post = (m: unknown) => frame.contentWindow?.postMessage(m, "*");
-  const hello = () => post({ talqava: 1, event: "hello", theme: theme(), scheme: scheme(), info: { app: app.id, screen, open, version: app.version, permissions: app.permissions, hasTeam: Boolean(activeOrg().members.length) } });
+  const hello = () => post({ talqava: 1, event: "hello", theme: theme(), scheme: scheme(), info: { app: app.id, screen, open, version: app.version, permissions: app.permissions, hasTeam: Boolean(activeOrg().members.length), kinds: ["doc", "note", "page", "sheet", "deck"].filter(kindShown) } });
   const onMessage = async (e: MessageEvent) => {
     // Only this frame's own page is listened to; its origin is "null", so the window itself is what is checked.
     if (e.source !== frame.contentWindow) return;

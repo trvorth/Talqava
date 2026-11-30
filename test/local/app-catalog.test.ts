@@ -299,6 +299,27 @@ test("Slides is a full app in its own frame: it makes and saves decks with layou
   assert.match(r.kept, /!layout big/, "removing the app keeps the deck, layouts and all");
 });
 
+test("Files draws All files: it finds words inside every kind of file and starts files from templates", () => {
+  const r = inOffice(
+    freshData(),
+    `
+    await apps.addApp("files");
+    const sheet = await apps.appCall("files", "files.add", [{ kind: "sheet", title: "Costs" }]);
+    await apps.appCall("files", "files.save", [sheet.id, "!sheet Costs\\nA1\\tWarehouse rent\\nB1\\t900\\n", sheet.rev]);
+    await apps.appCall("files", "files.add", [{ kind: "doc", title: "Lease", markdown: "The rent is due on the first." }]);
+    const found = (await apps.appCall("files", "files.search", ["rent"])).map((x) => x.title).sort();
+    const templates = await apps.appCall("files", "files.officeTemplates", []);
+    const made = await apps.appCall("files", "files.useOfficeTemplate", [templates[0].id]);
+    const nope = await apps.appCall("files", "files.useOfficeTemplate", ["no-such"]).then(() => "made", (e) => e.message);
+    return { found, templates: templates.map((t) => t.kind), made, nope };
+  `,
+  );
+  assert.deepEqual(r.found, ["Costs", "Lease"], "words inside a sheet's cells and a document are both found");
+  assert.ok(r.templates.includes("doc") && r.templates.includes("sheet"));
+  assert.ok(r.made.id && r.made.markdown.length > 0, "a template becomes a new file");
+  assert.notEqual(r.nope, "made");
+});
+
 test("Files draws Notes and Documents in its own frame: notes stay private, outlive the app, and an app cannot share one", () => {
   const r = inOffice(
     freshData(),
@@ -323,7 +344,7 @@ test("Files draws Notes and Documents in its own frame: notes stay private, outl
     return { editor: page.html.split("<script>")[2], scripts: (page.html.match(/<script>/g) ?? []).length, csp: page.headers["content-security-policy"], made, saved, changed, sheet, listed, agentSees, doc, other, kept, gone, deleted: workspace.deleted(orgs.active()).map((d) => d.id) };
   `,
   );
-  assert.equal(r.scripts, 3, "talqava-app.js, Office's page editor and the app's own code, put in the page");
+  assert.equal(r.scripts, 4, "talqava-app.js, Office's page editor, the app's own code and All files, put in the page");
   assert.match(r.editor, /^\(\(\)=>\{/, "the editor runs as a plain script");
   assert.match(r.csp, /default-src 'none'/);
   assert.equal(r.made.kind, "note");

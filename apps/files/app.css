@@ -266,3 +266,27 @@ kbd { font: 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; padding: 2
 .pmd code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; }
 .pmd blockquote { margin: 0; padding: 2px 12px; border-left: 3px solid var(--accent, #00d26a); color: var(--soft, #4a524c); }
 @media (max-width: 760px) { .fcol { width: 180px; } .uppanel { right: 8px; bottom: 8px; } }
+/* All files: everything in one list. */
+.bigsearch { font-size: 15px; padding: 10px 14px; }
+.listhead { margin-top: 6px; }
+label.inline { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--muted, #687069); }
+.fkind.k-doc { color: #1c64c8; background: color-mix(in srgb, #1c7ed6 12%, transparent); }
+.fkind.k-note { color: #9a6200; background: color-mix(in srgb, #f0b400 16%, transparent); }
+.fkind.k-page { color: #5f3dc4; background: color-mix(in srgb, #7950f2 12%, transparent); }
+.fkind.k-sheet { color: #2b8a3e; background: color-mix(in srgb, #2f9e44 14%, transparent); }
+.fkind.k-deck { color: #c2410c; background: color-mix(in srgb, #f76707 14%, transparent); }
+.fkind[class*="k-"] { font-size: 9px; }
+.tag.needs, .needs { color: #9a6200; }
+.tag.needs { border-color: #e8a400; }
+.frow > .tag { flex: none; margin-right: 6px; }
+.snippet { white-space: normal !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sidehelp { margin: 0 8px 4px; }
+.startgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 8px; }
+.startcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; height: auto; min-height: 74px; padding: 12px; text-align: left; font-weight: 400; }
+.startcard b { font-weight: 600; }
+.startcard .row { gap: 8px; }
+.templates summary { cursor: pointer; }
+.newmenu { position: fixed; z-index: 30; min-width: 260px; display: flex; flex-direction: column; padding: 6px; background: var(--panel, #fff); border: 1px solid var(--line, #e3e8e5); border-radius: 10px; box-shadow: 0 12px 34px rgb(0 0 0 / 0.16); }
+.newmenu .menuitem { display: flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left; padding: 7px 10px; border-radius: 6px; color: var(--text, #1b1f1c); }
+.newmenu .menuitem:hover, .newmenu .menuitem:focus-visible { background: var(--raised, #f2f4f3); outline: none; }
+.newmenu .menuline { height: 1px; background: var(--line, #e3e8e5); margin: 4px 6px; }
