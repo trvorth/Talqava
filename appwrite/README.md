@@ -21,7 +21,7 @@ Every table has row security on and no row permissions, so only the functions (w
 
 - **Deleting is for the caller's own account only.** The function takes who is asking from their sign-in, never from the request. Appwrite has no permission as narrow as "delete yourself", so its key does hold `users.write`; the code is what keeps it to the caller. Backups go with the caller's own sign-in.
 - **Backup limits are enforced by the server.** When a backup arrives, the `support` function removes the same account's oldest arrivals until the plan's limits hold (free: 3 copies within 50 MB). Its key's permission over files is for this. A file that names no owner is removed. The limits come from the account's label, which only the team can set: to add a paid plan, add it to `PLANS` in `functions/support/src/main.js` and in `src/local/backend-appwrite.ts`, and give paying accounts its label. Plus is 5 GB and 30 copies. A single backup over 50 MB also needs a larger file limit on the bucket (Appwrite Pro) and on the `bytes` column of the `backups` table.
-- **Uploads that never finish** are removed by the `support` function, which runs every hour and removes those that began over two hours ago.
+- **Uploads that never finish** are removed by the `support` function whenever a backup arrives from anyone, if they began over two hours ago. Between arrivals nothing removes them. Appwrite's free plan has no schedules; on a paid plan, also set the function's schedule to `17 * * * *` and it runs every hour, with no change to the code.
 
 ## Setting it up
 

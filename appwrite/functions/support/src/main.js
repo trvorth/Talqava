@@ -1,6 +1,7 @@
 // What someone signed in may ask of the service: a message to support, or deleting their own account (src/local/account.ts).
-// It also runs by itself: when a backup arrives or goes, to keep each account within its plan (keepToPlan), and every
-// hour, to remove uploads that never finished (clearUnfinished).
+// It also runs by itself: when a backup arrives or goes, to keep each account within its plan (keepToPlan), and
+// when one arrives, to remove uploads that never finished, anyone's (clearUnfinished). On a paid Appwrite plan it can
+// do that on a schedule as well.
 //
 // Who is asking is never taken from the request: it is whoever the sign-in Appwrite passes along (the JWT) belongs to.
 // So the only account this can delete is the caller's own (the owner's decision, 29 November 2026). Backups are
@@ -18,7 +19,12 @@ const client = () => new Client().setEndpoint(process.env.APPWRITE_FUNCTION_API_
 
 export default async ({ req, res, log, error }) => {
   // A caller pretending to be an event or the clock gains nothing: both look everything up themselves and only apply the rules.
-  if (req.headers["x-appwrite-event"]) return keepToPlan({ req, res, log, error });
+  if (req.headers["x-appwrite-event"]) {
+    const done = await keepToPlan({ req, res, log, error });
+    // Only when one arrives: removing one is an event too, and must not start this again.
+    if (String(req.headers["x-appwrite-event"]).endsWith(".create")) await clearUnfinished({ req, res, error });
+    return done;
+  }
   if (req.headers["x-appwrite-trigger"] === "schedule") return clearUnfinished({ req, res, error });
   const jwt = req.headers["x-appwrite-user-jwt"];
   const signIn = () => res.json({ error: "Sign in to your Talqava account first, in Settings." }, 401);
@@ -146,7 +152,7 @@ async function keepToPlan({ req, res, log, error }) {
   }
 }
 
-/** Every hour: removes uploads that began over two hours ago and never finished. The app's slowest upload takes less than one. */
+/** Removes uploads that began over two hours ago and never finished. The app's slowest upload takes less than one. */
 async function clearUnfinished({ req, res, error }) {
   const storage = new Storage(client().setKey(req.headers["x-appwrite-key"]));
   const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -159,7 +165,7 @@ async function clearUnfinished({ req, res, error }) {
       if (files.length < 100) break;
       cursor = files.at(-1).$id;
     }
-    // One that cannot be removed now is tried again next hour; it does not hold up the others.
+    // One that cannot be removed now is tried again next time; it does not hold up the others.
     for (const f of unfinished) await storage.deleteFile({ bucketId: BUCKET, fileId: f.$id }).then(() => removed++, (err) => error(String(err?.message ?? err)));
     return res.json({ removed });
   } catch (err) {
