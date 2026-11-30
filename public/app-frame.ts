@@ -150,7 +150,7 @@ async function pickFiles(app: any, opts: any) {
   draw();
   const ok = await libDialog(`${app.name} asks for ${many ? "files" : "a file"}`, h("div", { class: "form" }, h("p", { class: "note" }, `Choose from your library. Only what you choose goes to ${app.name}.`), find, listEl), [[many ? "Give these" : "Give this one", () => chosen.size > 0, true]]);
   if (!ok) return [];
-  const out = [];
+  const out: any[] = [];
   for (const id of [...chosen].slice(0, 20)) {
     const d = docs.find((x: any) => x.id === id);
     const res = await fetch(`/api/library/${id}/raw`);
