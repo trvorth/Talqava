@@ -155,6 +155,13 @@ step_alert() {
     --statistic Sum --period 3600 --evaluation-periods 1 --threshold 1 \
     --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching \
     --alarm-actions "$topic"
+  # And when the schedule never starts it: no run at all in a day.
+  aws cloudwatch put-metric-alarm --region $REGION --alarm-name talqava-appwrite-export-missing \
+    --alarm-description "The nightly Appwrite export did not run in the last day. See RESTORE.md." \
+    --namespace AWS/Lambda --metric-name Invocations --dimensions Name=FunctionName,Value=$FUNCTION \
+    --statistic Sum --period 86400 --evaluation-periods 1 --threshold 1 \
+    --comparison-operator LessThanThreshold --treat-missing-data breaching \
+    --alarm-actions "$topic"
   echo "Alert set. Confirm the email AWS sent to $email."
 }
 

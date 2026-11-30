@@ -57,7 +57,7 @@ jobs:
             done
           done
           for f in out/*; do
-            aws s3 cp --only-show-errors "$f" "s3://$VAULT/code-mirror/$day/$(basename "$f")" --expected-bucket-owner "$owner"
+            aws s3api put-object --bucket "$VAULT" --key "code-mirror/$day/$(basename "$f")" --body "$f" --checksum-algorithm SHA256 --expected-bucket-owner "$owner" >/dev/null
           done
           echo "Copied $(ls out | wc -l) files to code-mirror/$day/"
       - name: Keep every release file
@@ -69,9 +69,10 @@ jobs:
             gh api "repos/Talqava/$r/releases?per_page=100" --jq '.[] | .tag_name as $t | .assets[] | [$t, .name, .url] | @tsv' |
             while IFS=$'\t' read -r tag name url; do
               key="releases/$r/$tag/$name"
-              if aws s3api list-objects-v2 --bucket "$VAULT" --prefix "$key" --expected-bucket-owner "$owner" --query 'KeyCount' --output text | grep -qx 0; then
+              # The exact name, so "app.zip" is not taken as kept because "app.zip.sig" is.
+              if ! aws s3api list-objects-v2 --bucket "$VAULT" --prefix "$key" --expected-bucket-owner "$owner" --query 'Contents[].Key' --output text | tr '\t' '\n' | grep -qxF "$key"; then
                 gh api -H "Accept: application/octet-stream" "$url" >"asset"
-                aws s3 cp --only-show-errors asset "s3://$VAULT/$key" --expected-bucket-owner "$owner"
+                aws s3api put-object --bucket "$VAULT" --key "$key" --body asset --checksum-algorithm SHA256 --expected-bucket-owner "$owner" >/dev/null
                 echo "Kept $key"
               fi
             done
