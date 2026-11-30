@@ -37,7 +37,7 @@ When you press **I agree** on the Terms of Use, Talqava sends a short record to 
 
 It holds no name, email, password, content or settings. Like any request to a website, it reaches us from your internet address; we do not keep that address with the record. If the record cannot be sent (for example you are offline), your agreement still counts on your computer, and Talqava tries again later until it is sent. It is sent again only when the terms change and you agree to the new ones. We keep these records for as long as we may need to show the terms were agreed to.
 
-If you sign in to a Talqava account, the records from your copy of Talqava are filed under your account, so that we can show which terms the account agreed to. Records sent while you are signed in are filed there too. If you delete the account, the records are kept but no longer linked to you.
+If you sign in to a Talqava account, the records from your copy of Talqava are filed under your account, so that we can show which terms the account agreed to. Records sent while you are signed in are filed there too. When the account is deleted, the records are kept but no longer linked to you.
 
 ## If you make a Talqava account
 
@@ -56,15 +56,15 @@ A Talqava account is optional. Everything in Talqava works without one. An accou
 
 **Signing in.** When you ask to sign in, we email a 6-digit code and a short phrase to the address you typed. Talqava shows the same phrase, so you can check the email is really from your request. The code works once, for a short time. Your internet address is also used to stop one address asking for too many sign-in emails.
 
-**How long we keep it.** Until you delete the account. Off-site backups are kept up to the space your account has (50 MB at the moment) and the newest few (3 at the moment); older ones are removed automatically to make room. A backup you remove is deleted at once.
+**How long we keep it.** Until the account is deleted. Off-site backups are kept up to the space your account has (50 MB at the moment) and the newest few (3 at the moment); Talqava removes older ones to make room. A backup you remove is deleted at once.
 
-**Deleting the account.** In Talqava, open Settings and press **Delete my account**, or write to us. This deletes the account, the list of computers, every off-site backup and your support messages. The records that the terms were agreed to are kept, but no longer linked to you. Your data on your computer, and backups in your own folder, are not touched.
+**Deleting the account.** In Talqava, open Settings and press **Ask to delete my account**, or write to us. This signs you out and sends us a request with your email address. A person then deletes, within 30 days, the account, the list of computers, every off-site backup and your support messages. The records that the terms were agreed to are kept, but no longer linked to you. Your data on your computer, and backups in your own folder, are not touched.
 
 **Where it is stored.** Our accounts service runs on [Appwrite Cloud](https://appwrite.io), which stores account details, off-site backups, support messages and the terms records for us in its New York region, in the United States. Appwrite acts only on our instructions, and also sends the sign-in emails.
 
 **What we use it for:** only to provide these services: to sign you in, keep and return your backups, and answer you. We do not sell it, show you advertising, or use it to train AI models. We share it only with Appwrite, which runs the accounts service for us, or when the law requires us to.
 
-**Your rights.** You can see, correct or delete what we keep for your account at any time, in the app or by writing to us. Depending on where you live (for example in the EU, the UK or California), you may have further rights under data protection law, such as to receive a copy of your data or to complain to your data protection authority.
+**Your rights.** You can see what we keep for your account, correct your name, remove your off-site backups and ask for the account to be deleted at any time, in the app or by writing to us. Depending on where you live (for example in the EU, the UK or California), you may have further rights under data protection law, such as to receive a copy of your data or to complain to your data protection authority.
 
 ## What leaves your computer, and where it goes
 
@@ -108,7 +108,7 @@ Each of these services handles what it receives under **its own privacy policy a
 - **Remove a service** at any time under Connections or Settings; Talqava stops sending anything to it.
 - **Use Talqava without an account.** Nothing changes, and nothing about you is sent to us.
 - **Delete your data** by deleting the data folder (or an organization, a chat, a page or a document inside the app). Without an account there is no copy anywhere else for us to delete; the only thing we hold is the record that the terms were agreed to, which has nothing about you in it.
-- **Delete your Talqava account**, if you made one, under Settings. Everything we keep for it is deleted with it.
+- **Ask for your Talqava account to be deleted**, if you made one, under Settings. Everything we keep for it is deleted with it, except the records that the terms were agreed to, which are no longer linked to you.
 
 ## Children
 
