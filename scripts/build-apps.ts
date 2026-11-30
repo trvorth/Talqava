@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { catalogOf, packFolder, readKey } from "../app-sdk/src/cli.ts";
-import { editorForApps } from "./editor-for-apps.ts";
+import { editorForApps, engineForApps } from "./editor-for-apps.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const i = process.argv.indexOf("--key");
@@ -17,6 +17,9 @@ const key = readKey(i > 0 ? process.argv[i + 1] : path.join(ROOT, "app-sdk/test-
 // put inline, so it is wrapped to hand its parts to the page as window.TalqavaEditor. Nothing in it changes.
 fs.writeFileSync(path.join(ROOT, "apps/files/editor.js"), editorForApps(fs.readFileSync(path.join(ROOT, "public/vendor/editor.js"), "utf8")));
 fs.copyFileSync(path.join(ROOT, "public/vendor/editor.LICENSES.txt"), path.join(ROOT, "apps/files/editor.LICENSES.txt"));
+// Sheets and Slides work out formulas with Office's own sheet engine, handed to the page as window.SheetEngine.
+const engine = engineForApps(fs.readFileSync(path.join(ROOT, "public/sheet-engine.js"), "utf8"));
+for (const app of ["sheets", "slides"]) if (fs.existsSync(path.join(ROOT, "apps", app, "index.html"))) fs.writeFileSync(path.join(ROOT, "apps", app, "sheet-engine.js"), engine);
 
 const out = path.join(ROOT, "app-catalog");
 fs.rmSync(out, { recursive: true, force: true });

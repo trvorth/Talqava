@@ -118,6 +118,13 @@
       /** Ready-made sets of workspace pages, and adding one. */
       templates: () => call("files.templates"),
       addTemplate: (id) => call("files.addTemplate", id),
+      /** Changes agents suggested to a file, waiting for the owner, and the owner's answer ("accept" or "decline"). */
+      suggestions: (id) => call("files.suggestions", id),
+      decide: (suggestionId, decision, replace = false) => call("files.decide", suggestionId, decision, replace),
+      /** Brings in a Word, Excel or PowerPoint file (a File or Blob) as a document, sheet or deck. */
+      importOffice: (file, name) => call("files.importOffice", file, name),
+      /** Saves a file to the computer's downloads as "docx", "xlsx" or "pptx". */
+      exportOffice: (id, kind) => call("files.exportOffice", id, kind),
     },
     /** Files from the computer, in the library. Opening one in the computer's own apps, and who may use it, stay with Office (ui.openFile("library:<id>")). */
     library: {
@@ -165,6 +172,8 @@
       openFile: (id) => call("ui.openFile", id),
       /** Hands the owner a file to keep (a CSV, a vCard, a text file): Office saves it where their browser saves downloads. */
       save: (text, name, type = "text/plain") => call("ui.save", { text, name, type }),
+      /** Opens the print box for a page the app hands over as HTML (no scripts run in it); it can be saved as a PDF there. */
+      print: (html, title = "") => call("ui.print", { html, title }),
     },
     team: {
       /** Opens Office's new-task box with this filled in; the owner sends it, or not. */

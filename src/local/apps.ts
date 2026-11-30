@@ -26,6 +26,7 @@ import { contacts, cleanFilter, KINDS, KIND_WORDS, LINK_KINDS, type Selection } 
 import { STAGES, STAGE_WORDS, deals } from "./deals.ts";
 import { workspace, type Page, type PageInfo } from "./workspace.ts";
 import { library, syncLibrary, type LibraryDoc, type LibraryFolder } from "./library.ts";
+import { emptyFile, writeFile } from "../../public/sheet-engine.js";
 import type { Access } from "./library.ts";
 import { drive, type Mark } from "./drive.ts";
 import { HttpError } from "./refusals.ts";
@@ -302,7 +303,9 @@ const libFile = (d: LibraryDoc, m?: Mark, versions = 0) => ({ id: d.id, path: d.
 const libFolder = (f: LibraryFolder, m?: Mark) => ({ path: f.path, name: f.name, files: f.files, folders: f.folders, private: f.access.private, readers: readers(f), ...marked(m) });
 const libItems = (v: unknown) => (Array.isArray(v) ? v : []).slice(0, 500).map((i: any) => ({ kind: i?.kind === "folder" ? ("folder" as const) : ("file" as const), path: str(i?.path, 1000) }));
 /** The kinds of file an app may make. Sheets and slides come as their screens move. */
-const MAKES = new Set(["note", "doc", "page"]);
+const MAKES = new Set(["note", "doc", "page", "sheet", "deck"]);
+/** What a new sheet or deck holds before anything is typed. */
+const STARTS: Record<string, string> = { sheet: writeFile(emptyFile()), deck: "# Title of the presentation\n\nA line about what it covers\n" };
 const filePatch = (p: unknown) => {
   const x = (p ?? {}) as Record<string, unknown>;
   return Object.fromEntries((["title", "folder", "tags", "pinned", "remindAt", "parent", "icon", "position"] as const).filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
@@ -373,13 +376,16 @@ const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: 
     needs: "files.write",
     run: (_, [f]) => {
       const x = (f ?? {}) as Record<string, unknown>;
-      if (!MAKES.has(String(x.kind))) throw new AppError(400, "An app can make a note, a document or a workspace page.");
-      return fileText(workspace.create(orgs.active(), null, { kind: x.kind, title: x.title, folder: x.folder, tags: x.tags, markdown: x.markdown, ...(x.kind === "page" ? { parent: x.parent, icon: x.icon } : {}) }));
+      if (!MAKES.has(String(x.kind))) throw new AppError(400, "An app can make a note, a document, a sheet, a deck of slides or a workspace page.");
+      return fileText(workspace.create(orgs.active(), null, { kind: x.kind, title: x.title, folder: x.folder, tags: x.tags, markdown: typeof x.markdown === "string" ? x.markdown : STARTS[String(x.kind)], ...(x.kind === "page" ? { parent: x.parent, icon: x.icon } : {}) }));
     },
   },
   "files.save": { needs: "files.write", run: (_, [fid, markdown, baseRev]) => fileText(workspace.save(orgs.active(), str(fid), typeof markdown === "string" ? markdown : "", baseRev ?? undefined)) },
   "files.update": { needs: "files.write", run: (_, [fid, p]) => fileText(workspace.update(orgs.active(), str(fid), filePatch(p))) },
   "files.remove": { needs: "files.write", run: (_, [fid]) => (workspace.archive(orgs.active(), str(fid)), { ok: true }) },
+  // An agent's change waiting for the owner: what it would make the file, and the owner's answer to it.
+  "files.suggestions": { needs: "files.read", run: (_, [fid]) => workspace.suggestions(orgs.active(), str(fid, 64)).map((g) => ({ id: g.id, author: g.authorName, note: g.note, markdown: g.markdown, createdAt: g.createdAt, stale: g.stale })) },
+  "files.decide": { needs: "files.write", run: (_, [sid, decision, replace]) => fileText(workspace.decide(orgs.active(), str(sid, 64), decision === "accept" ? "accept" : "decline", replace === true).page) },
   "files.templates": { needs: "files.read", run: () => workspace.templates() },
   "files.addTemplate": { needs: "files.write", run: (_, [tid]) => fileText(workspace.addTemplate(orgs.active(), str(tid, 80))) },
   "files.clip": { needs: "files.write", run: async (_, [url]) => fileText(await workspace.clip(orgs.active(), str(url, 2000))) },

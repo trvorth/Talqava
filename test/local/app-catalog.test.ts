@@ -232,6 +232,45 @@ test("the editor Files writes with is Office's own, as a plain script (run node 
   assert.match(want, /window\.TalqavaEditor=Object\.freeze\(\{BLOCKS:\w+,createEditor:\w+,pageHref:\w+\}\)/);
 });
 
+test("the sheet engine Sheets works with is Office's own, as a plain script (run node scripts/build-apps.ts after changing it)", async () => {
+  const { engineForApps } = await import("../../scripts/editor-for-apps.ts");
+  const want = engineForApps(fs.readFileSync(path.join(ROOT, "public/sheet-engine.js"), "utf8"));
+  assert.equal(fs.readFileSync(path.join(ROOT, "apps/sheets/sheet-engine.js"), "utf8"), want);
+  assert.doesNotMatch(want, /<!--|<\/script|^export /im);
+});
+
+test("Sheets is a full app in its own frame: it uses Office's own sheet engine, makes and saves sheets, and answers agents' suggestions", () => {
+  const r = inOffice(
+    freshData(),
+    `
+    const { workspace } = await import(process.env.TALQAVA_TEST_SRC + "/workspace.ts");
+    await apps.addApp("sheets");
+    const page = apps.appPage("sheets");
+    const made = await apps.appCall("sheets", "files.add", [{ kind: "sheet", title: "Budget" }]);
+    const saved = await apps.appCall("sheets", "files.save", [made.id, "!sheet Budget\\nA1\\tRent\\nB1\\t1500\\nB2\\t=B1*12\\n", made.rev]);
+    const stale = await apps.appCall("sheets", "files.save", [made.id, "A1\\tOld\\n", made.rev]).then(() => "saved", (e) => e.message);
+    const listed = (await apps.appCall("sheets", "files.list", ["sheet"])).files.map((f) => f.title);
+    const waiting = await apps.appCall("sheets", "files.suggestions", [made.id]);
+    const share = await apps.appCall("sheets", "files.update", [made.id, { access: { everyone: true } }]);
+    apps.removeApp("sheets");
+    const kept = workspace.get(orgs.active(), made.id).markdown;
+    return { html: page.html, csp: page.headers["content-security-policy"], made, saved, stale, listed, waiting, share, kept };
+  `,
+  );
+  const scripts = r.html.match(/<script>/g) ?? [];
+  assert.equal(scripts.length, 8, "talqava-app.js, the sheet engine and the app's six files, put in the page");
+  assert.match(r.html, /window\.SheetEngine = Object\.freeze\(/, "the engine runs as a plain script");
+  assert.match(r.csp, /default-src 'none'/);
+  assert.equal(r.made.kind, "sheet");
+  assert.match(r.made.markdown, /^!sheet Sheet 1$/m, "a new sheet starts as an empty sheet file");
+  assert.ok(r.saved.rev > r.made.rev);
+  assert.notEqual(r.stale, "saved", "a save based on an older version is refused, so nothing is lost");
+  assert.deepEqual(r.listed, ["Budget"]);
+  assert.deepEqual(r.waiting, []);
+  assert.equal(r.share.private, r.made.private, "who may see a sheet is not the app's to change");
+  assert.match(r.kept, /B2\t=B1\*12/, "removing the app keeps the sheet");
+});
+
 test("Files draws Notes and Documents in its own frame: notes stay private, outlive the app, and an app cannot share one", () => {
   const r = inOffice(
     freshData(),
@@ -243,7 +282,7 @@ test("Files draws Notes and Documents in its own frame: notes stay private, outl
     const saved = await apps.appCall("files", "files.save", [made.id, "# Call\\n- spring menu", made.rev]);
     const changed = await apps.appCall("files", "files.update", [made.id, { pinned: true, access: { everyone: true }, kind: "page" }]);
     const doc = await apps.appCall("files", "files.add", [{ kind: "doc", title: "Proposal", folder: "Sales" }]);
-    const sheet = await apps.appCall("files", "files.add", [{ kind: "sheet", title: "x" }]).then(() => "made", (e) => e.message);
+    const sheet = await apps.appCall("files", "files.add", [{ kind: "folder", title: "x" }]).then(() => "made", (e) => e.message);
     const listed = await apps.appCall("files", "files.list", ["note"]);
     const agentSees = workspace.office(orgs.active(), "agent-1").files.filter((f) => f.kind === "note").map((f) => f.id);
     await apps.addApp("contacts");
@@ -266,7 +305,7 @@ test("Files draws Notes and Documents in its own frame: notes stay private, outl
   assert.equal(r.changed.pinned, true);
   assert.equal(r.changed.private, true, "who may see a note is not the app's to change");
   assert.equal(r.changed.kind, "note");
-  assert.equal(r.sheet, "An app can make a note, a document or a workspace page.");
+  assert.equal(r.sheet, "An app can make a note, a document, a sheet, a deck of slides or a workspace page.");
   assert.equal(r.doc.kind, "doc");
   assert.equal(r.doc.private, false, "a document starts open to agents, as in Office");
   assert.equal(r.doc.readers, "Every agent");
