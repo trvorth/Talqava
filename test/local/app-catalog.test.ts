@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { catalogOf, packFolder, readKey } from "../../app-sdk/src/cli.ts";
 import { manifestProblems } from "../../app-sdk/src/manifest.ts";
 import { newSigningKey, openCatalog, openPackage, sign } from "../../app-sdk/src/signing.ts";
@@ -16,8 +17,8 @@ const tmp = (name: string) => fs.mkdtempSync(path.join(os.tmpdir(), `talqava-${n
 
 /** Runs code against Office's apps in a fresh process, with its own data folder (and catalog folder, if given). */
 function inOffice(data: string, code: string, catalog?: string): any {
-  const out = execFileSync(process.execPath, ["--input-type=module", "-e", `const apps = await import(${JSON.stringify(path.join(ROOT, "src/local/apps.ts"))}); const store = await import(${JSON.stringify(path.join(ROOT, "src/local/store.ts"))}); const contacts = (await import(${JSON.stringify(path.join(ROOT, "src/local/contacts.ts"))})).contacts; const orgs = (await import(${JSON.stringify(path.join(ROOT, "src/local/orgs.ts"))})).orgs; const out = await (async () => { ${code} })(); console.log("\\n" + JSON.stringify(out ?? null));`], {
-    env: { ...process.env, TALQAVA_DATA_DIR: data, TALQAVA_ACCOUNT_URL: "off", ...(catalog ? { TALQAVA_APP_CATALOG_DIR: catalog } : {}) },
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", `const apps = await import(process.env.TALQAVA_TEST_SRC + "/apps.ts"); const store = await import(process.env.TALQAVA_TEST_SRC + "/store.ts"); const contacts = (await import(process.env.TALQAVA_TEST_SRC + "/contacts.ts")).contacts; const orgs = (await import(process.env.TALQAVA_TEST_SRC + "/orgs.ts")).orgs; const out = await (async () => { ${code} })(); console.log("\\n" + JSON.stringify(out ?? null));`], {
+    env: { ...process.env, TALQAVA_TEST_SRC: pathToFileURL(path.join(ROOT, "src/local")).href, TALQAVA_DATA_DIR: data, TALQAVA_ACCOUNT_URL: "off", ...(catalog ? { TALQAVA_APP_CATALOG_DIR: catalog } : {}) },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -235,7 +236,7 @@ test("Files draws Notes and Documents in its own frame: notes stay private, outl
   const r = inOffice(
     freshData(),
     `
-    const { workspace } = await import(${JSON.stringify(path.join(ROOT, "src/local/workspace.ts"))});
+    const { workspace } = await import(process.env.TALQAVA_TEST_SRC + "/workspace.ts");
     await apps.addApp("files");
     const page = apps.appPage("files");
     const made = await apps.appCall("files", "files.add", [{ kind: "note", title: "Call notes", folder: "Clients", tags: ["reyes", "reyes", " "] }]);
@@ -283,7 +284,7 @@ test("Files draws the Library: folders, moving and deleting through Office, and 
   const r = inOffice(
     freshData(),
     `
-    const { library } = await import(${JSON.stringify(path.join(ROOT, "src/local/library.ts"))});
+    const { library } = await import(process.env.TALQAVA_TEST_SRC + "/library.ts");
     await apps.addApp("files");
     const org = orgs.active();
     const folder = await apps.appCall("files", "library.makeFolder", ["", "Pricing"]);
