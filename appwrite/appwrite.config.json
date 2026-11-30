@@ -2,21 +2,6 @@
   "projectId": "6b0c9eb9003662dc21cf",
   "projectName": "Talqava",
   "settings": {
-    "services": {
-      "account": true,
-      "storage": true,
-      "functions": true,
-      "tablesdb": true,
-      "messaging": true,
-      "avatars": false,
-      "databases": false,
-      "locale": false,
-      "health": false,
-      "teams": false,
-      "users": false,
-      "sites": false,
-      "graphql": false
-    },
     "auth": {
       "methods": {
         "jwt": true,
