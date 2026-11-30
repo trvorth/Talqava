@@ -107,3 +107,19 @@ test("what takes up room adds up", () => {
   assert.ok(r.versions > 0);
   assert.equal(r.largest[0].size, Math.max(...library.list(org).map((d) => d.size)));
 });
+
+test("copying makes real copies, numbered beside the original, and duplicates are found", async () => {
+  await library.makeFolder(org, "", "Copies");
+  await library.add(org, "plan.txt", Buffer.from("the plan"), "Copies");
+  const same = await library.copy(org, [{ kind: "file", path: "Copies/plan.txt" }], "Copies");
+  assert.equal(same.copied.length, 1);
+  assert.notEqual(same.copied[0], "Copies/plan.txt");
+  const folder = await library.copy(org, [{ kind: "folder", path: "Copies" }], "");
+  assert.match(folder.copied[0], /^Copies.+/);
+  assert.equal(library.list(org).filter((d) => d.path.startsWith(`${folder.copied[0]}/`)).length, 2, "a copied folder holds copies of everything in it");
+  await assert.rejects(library.copy(org, [{ kind: "folder", path: "Copies" }], "Copies"), /inside itself/);
+  const dupes = D.drive.duplicates(org).find((g) => g.paths.includes("Copies/plan.txt"))!;
+  assert.equal(dupes.paths.length, 4);
+  assert.equal(dupes.size, 8);
+  assert.ok(D.drive.summary(org).duplicates.length >= 1);
+});

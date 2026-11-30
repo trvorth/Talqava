@@ -413,6 +413,7 @@ const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: 
   "library.text": { needs: "files.read", run: (_, [id]) => library.read(orgs.active(), null, Number(id), 1, 60_000) },
   "library.makeFolder": { needs: "files.write", run: (_, [parent, name]) => library.makeFolder(orgs.active(), str(parent, 1000), str(name)) },
   "library.move": { needs: "files.write", run: (_, [items, to, name]) => library.move(orgs.active(), libItems(items), str(to, 1000), name === undefined || name === null ? undefined : str(name)) },
+  "library.copy": { needs: "files.write", run: (_, [items, to]) => library.copy(orgs.active(), libItems(items), str(to, 1000)) },
   "library.remove": { needs: "files.write", run: async (_, [items]) => (await library.remove(orgs.active(), libItems(items)), { ok: true }) },
   "storage.get": { needs: null, run: (id, [key]) => readJson<Record<string, unknown>>(storeFile(id), {})[str(key, 100)] ?? null },
   "storage.set": {

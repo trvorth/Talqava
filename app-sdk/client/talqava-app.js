@@ -148,6 +148,18 @@
       deleted: () => call("library.deleted"),
       restore: (id) => call("library.restore", id),
       purge: (id) => call("library.purge", id),
+      /** Copies files and folders into a folder; into their own folder, it makes duplicates. */
+      copy: (items, to) => call("library.copy", items, to),
+      /** Shows a folder ({ path }) or a file ({ id }) in the computer's own file browser. */
+      show: (where) => call("library.show", where),
+      /** Opens a document, picture, song or video in the computer's own app for it. */
+      launch: (id) => call("library.launch", id),
+      /**
+       * Office's file picker: the owner chooses from their library and only that comes back, as
+       * [{ id, name, path, type, size, file }] with the file as a Blob. Needs no permission. [] if they cancel.
+       * options: { multiple: true, types: ["pdf", "docx"] }
+       */
+      pick: (options = {}) => call("library.pick", options),
     },
     /** A small store of the app's own, kept by Office and kept when the app is removed. */
     storage: {

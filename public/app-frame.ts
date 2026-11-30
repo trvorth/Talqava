@@ -92,6 +92,23 @@ async function answerHere(app: any, name: string, args: any[]) {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return void toast(`Saved ${fileName} to your downloads.`);
   }
+  if (name === "library.show") {
+    // Shows a library folder, or one file selected, in the computer's own file browser.
+    may("files.read", "see your files");
+    const a = args[0] ?? {};
+    await api("POST", "library/open", a.id != null ? { id: Number(a.id) } : { path: String(a.path ?? "").slice(0, 1000) });
+    return;
+  }
+  if (name === "library.launch") {
+    // Opens a file in this computer's own app for it. Only kinds of file that hold no program, so an app cannot start one.
+    may("files.read", "see your files");
+    const doc = ((await api("GET", "library")).documents ?? []).find((d: any) => d.id === Number(args[0]));
+    if (!doc) throw new Error("That file is not in the library any more.");
+    if (!LAUNCHABLE.has(String(doc.type).toLowerCase())) throw new Error("Talqava opens documents, pictures, music and videos this way. Open this kind of file from your computer's own file browser.");
+    await api("POST", "library/launch", { id: doc.id });
+    return;
+  }
+  if (name === "library.pick") return pickFiles(app, args[0] ?? {});
   if (name === "team.ask") {
     if (!app.permissions.includes("team.ask")) throw new Error(`${app.name} did not ask to hand work to your team, so it may not.`);
     if (!activeOrg().members.length) throw new Error("There is nobody on your team yet. Add someone under Team first.");
@@ -101,13 +118,56 @@ async function answerHere(app: any, name: string, args: any[]) {
   }
   return undefined;
 }
+/** Kinds of file opened in the computer's own apps on an app's behalf: documents and media, never programs or scripts. */
+const LAUNCHABLE = new Set(["pdf", "txt", "md", "csv", "tsv", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "key", "pages", "numbers", "png", "jpg", "jpeg", "gif", "webp", "heic", "tif", "tiff", "bmp", "svg", "mp3", "m4a", "wav", "aac", "flac", "ogg", "mp4", "mov", "m4v", "webm", "avi", "epub"]);
+
+/**
+ * The file picker other apps use: Office shows the owner's library, the owner chooses, and only what was chosen goes
+ * to the app, each file with its contents. No permission is needed, since nothing is handed over without a choice.
+ */
+async function pickFiles(app: any, opts: any) {
+  const many = opts.multiple === true;
+  const kinds = Array.isArray(opts.types) ? opts.types.map((t: unknown) => String(t).toLowerCase().replace(/^\./, "")).slice(0, 40) : [];
+  const docs = ((await api("GET", "library")).documents ?? []).filter((d: any) => !kinds.length || kinds.includes(String(d.type).toLowerCase()));
+  const chosen = new Set<number>();
+  const find = h("input", { type: "search", placeholder: "Find by name or folder", "aria-label": "Find a file" }) as HTMLInputElement;
+  const listEl = h("div", { class: "pickerlist", role: many ? "group" : "radiogroup", "aria-label": "Files" });
+  const draw = () => {
+    const q = find.value.trim().toLowerCase();
+    const shown = docs.filter((d: any) => !q || d.path.toLowerCase().includes(q)).sort((a: any, b: any) => a.path.localeCompare(b.path)).slice(0, 300);
+    fill(
+      listEl,
+      shown.length
+        ? shown.map((d: any) => {
+            const box = h("input", { type: many ? "checkbox" : "radio", name: "pick", checked: chosen.has(d.id) }) as HTMLInputElement;
+            box.addEventListener("change", () => (many ? (box.checked ? chosen.add(d.id) : chosen.delete(d.id)) : (chosen.clear(), chosen.add(d.id))));
+            return h("label", { class: "row pickrow" }, box, h("span", { class: "grow" }, d.name, h("span", { class: "note small" }, ` ${d.path.includes("/") ? d.path.slice(0, d.path.lastIndexOf("/")) : ""}`)));
+          })
+        : h("p", { class: "note" }, docs.length ? "Nothing by that name." : "There are no files in your library yet."),
+    );
+  };
+  find.addEventListener("input", draw);
+  draw();
+  const ok = await libDialog(`${app.name} asks for ${many ? "files" : "a file"}`, h("div", { class: "form" }, h("p", { class: "note" }, `Choose from your library. Only what you choose goes to ${app.name}.`), find, listEl), [[many ? "Give these" : "Give this one", () => chosen.size > 0, true]]);
+  if (!ok) return [];
+  const out = [];
+  for (const id of [...chosen].slice(0, 20)) {
+    const d = docs.find((x: any) => x.id === id);
+    const res = await fetch(`/api/library/${id}/raw`);
+    if (!res.ok) continue;
+    if (Number(res.headers.get("content-length")) > 40_000_000) throw new Error(`“${d.name}” is larger than 40 MB, too large to hand to an app.`);
+    out.push({ id, name: d.name, path: d.path, type: d.type, size: d.size, file: await res.blob() });
+  }
+  return out;
+}
+
 /** Calls that remove something for good. Office asks the owner itself, so an app can never skip the question. */
 function forever(app: any, name: string, args: any[]): [string, string] | null {
   if (name === "library.purge") return args[0] === "all" ? ["Empty Deleted?", `${app.name} wants to remove everything in your library's Deleted for good. This cannot be undone.`] : ["Remove for good?", `${app.name} wants to remove a file or folder from your library's Deleted for good. This cannot be undone.`];
   if (name === "contacts.forget") return [`Remove this ${args[0] === "company" ? "company" : "person"} for good?`, `${app.name} wants to remove them from Recently removed for good. This cannot be undone.`];
   return null;
 }
-const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "ui.save", "library.upload", "library.raw", "library.download", "team.ask"]);
+const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "ui.save", "library.upload", "library.raw", "library.download", "library.show", "library.launch", "library.pick", "team.ask"]);
 
 /** Opens an added app in the page body. screen says which of its screens, for an app with several (Files). */
 export function appFrameView(app: any, screen = "") {

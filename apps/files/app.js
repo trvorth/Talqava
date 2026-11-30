@@ -523,7 +523,29 @@ const L = {
   thumbs: new Map(),
   deletedList: [],
   room: null,
+  tabs: [], // other places kept open: { path, place, tag }
+  tab: 0,
+  clip: null, // { mode: "copy" | "cut", items }
+  filter: { kind: "", size: "", changed: "" },
+  saved: [], // saved searches: { name, find, filter }
+  pages: null, // notes, documents and workspace pages, shown in the same tree
+  up: null, // the upload panel
 };
+/** Kinds of file, for filtering: each a name and the file endings it covers. */
+const KINDS = {
+  documents: ["Documents", ["pdf", "doc", "docx", "odt", "rtf", "txt", "md", "pages", "epub"]],
+  sheets: ["Spreadsheets", ["xls", "xlsx", "csv", "tsv", "ods", "numbers"]],
+  slides: ["Presentations", ["ppt", "pptx", "odp", "key"]],
+  pictures: ["Pictures", ["png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "tif", "tiff", "bmp"]],
+  video: ["Videos", ["mp4", "mov", "m4v", "webm", "avi", "mkv"]],
+  audio: ["Music and sound", ["mp3", "m4a", "wav", "ogg", "aac", "flac"]],
+  archives: ["Archives", ["zip", "gz", "tar", "7z", "rar"]],
+};
+const SIZES = { "1m": ["Over 1 MB", 1_048_576], "10m": ["Over 10 MB", 10_485_760], "100m": ["Over 100 MB", 104_857_600] };
+const CHANGED = { day: ["Today", 1], week: ["In the last 7 days", 7], month: ["In the last 30 days", 30], year: ["In the last year", 365] };
+/** Kinds of file whose words are shown as they are, read from the file itself. */
+const TEXTY = new Set(["txt", "md", "markdown", "csv", "tsv", "json", "js", "mjs", "ts", "tsx", "jsx", "py", "rb", "go", "rs", "java", "c", "h", "cpp", "cs", "swift", "kt", "php", "html", "htm", "css", "xml", "yml", "yaml", "toml", "ini", "sh", "sql", "log", "env", "conf"]);
+const filtering = () => Boolean(L.filter.kind || L.filter.size || L.filter.changed);
 const PICTURE = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
 const VIDEO = new Set(["mp4", "webm", "mov"]);
 const SOUND = new Set(["mp3", "m4a", "wav", "ogg"]);
@@ -533,7 +555,7 @@ const baseOf = (p) => p.slice(p.lastIndexOf("/") + 1);
 const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
 const keyOf = (item) => `${item.kind}:${item.path}`;
 const itemOf = (key) => ({ kind: key.startsWith("folder:") ? "folder" : "file", path: key.slice(key.indexOf(":") + 1) });
-const keepPlace = () => talqava.storage.set("library", { path: L.path, layout: L.layout, sort: L.sort, desc: L.desc }).catch(() => {});
+const keepPlace = () => talqava.storage.set("library", { path: L.path, place: ["folder", "starred", "recent", "tag"].includes(L.place) ? L.place : "folder", tag: L.tag, layout: L.layout, sort: L.sort, desc: L.desc, tabs: L.tabs, tab: L.tab, saved: L.saved }).catch(() => {});
 
 async function libLoad() {
   try {
@@ -550,43 +572,165 @@ async function libLoad() {
   libDraw();
 }
 const go = (path, place = "folder", extra = {}) => {
-  Object.assign(L, { path, place, find: "", hits: [], preview: null, ...extra });
+  Object.assign(L, { path, place, find: "", hits: [], preview: null, filter: { kind: "", size: "", changed: "" }, ...extra });
   L.picked.clear();
+  L.tabs[L.tab] = { path: L.path, place: L.place, tag: L.tag };
   keepPlace();
   if (place === "deleted") return libLoad();
+  if (place === "pages") return talqava.files.list("").then((r) => ((L.pages = r.files), libDraw()), (err) => banner(err.message));
   if (place === "room") return talqava.library.summary().then((r) => ((L.room = r), libDraw()), (err) => banner(err.message));
   libDraw();
 };
 
 // ---------- adding files ----------
+// Files are added one at a time, with a panel that shows each one, the speed and the time left. A file that fails is
+// kept in the list to try again, never dropped. For ten minutes afterwards what was added can be undone (to Deleted).
 async function libUpload(list, into = L.path) {
   list = list.filter((x) => x.file.size > 0);
   if (!list.length) return;
-  // A file with the same name already there: replace it (the old one is kept as an earlier version), or keep both.
+  if (L.up && L.up.running) return banner("Files are still being added. Wait for those to finish first.");
+  // A file with the same name already there: replace it (the old one is kept as an earlier version), keep both, or skip it.
   const there = new Set(L.data.files.map((f) => f.path));
-  const clash = list.filter((x) => there.has(into ? `${into}/${x.rel}` : x.rel));
-  let replace = false;
+  const at = (x) => (into ? `${into}/${x.rel}` : x.rel);
+  const clash = list.filter((x) => there.has(at(x)));
+  let choice = "both";
   if (clash.length) {
-    const choice = h("select", { "aria-label": "What to do" }, h("option", { value: "replace" }, "Replace them, and keep the old ones as earlier versions"), h("option", { value: "both" }, "Keep both, with a number added to the new name"));
+    const box = h(
+      "select",
+      { "aria-label": "What to do" },
+      h("option", { value: "replace" }, "Replace them, and keep the old ones as earlier versions"),
+      h("option", { value: "both" }, "Keep both, with a number added to the new name"),
+      h("option", { value: "skip" }, "Skip them, and add only the new ones"),
+    );
     const picked = await dialog(
       clash.length === 1 ? `“${baseOf(clash[0].rel)}” is already here` : `${clash.length} files are already here`,
-      h("div", { class: "form" }, h("p", { class: "note" }, clash.slice(0, 5).map((x) => x.rel).join(", ") + (clash.length > 5 ? "…" : "")), h("label", {}, "What to do", choice)),
-      ["Add", () => choice.value],
+      h("div", { class: "form" }, h("p", { class: "note" }, clash.slice(0, 5).map((x) => x.rel).join(", ") + (clash.length > 5 ? "…" : "")), h("label", {}, "What to do", box)),
+      ["Add", () => box.value],
     );
     if (!picked) return;
-    replace = picked === "replace";
+    choice = picked;
   }
-  const status = $side.querySelector(".status");
-  const failed = [];
-  let n = 0;
-  for (const { file, rel } of list) {
-    if (status) status.textContent = `Adding ${++n} of ${list.length}: ${rel}…`;
-    await talqava.library.upload(file, rel, into, replace && there.has(into ? `${into}/${rel}` : rel)).catch((err) => failed.push(`${rel}: ${err.message}`));
+  L.up = {
+    into,
+    running: true,
+    stop: false,
+    start: Date.now(),
+    finished: 0,
+    items: list.map((x) => ({ ...x, at: at(x), state: choice === "skip" && there.has(at(x)) ? "skipped" : "waiting", replace: choice === "replace" && there.has(at(x)), error: "", added: "" })),
+  };
+  await runUploads();
+}
+
+async function runUploads() {
+  const up = L.up;
+  up.running = true;
+  up.stop = false;
+  drawUploads();
+  for (const x of up.items) {
+    if (up.stop) break;
+    if (x.state !== "waiting") continue;
+    x.state = "adding";
+    drawUploads();
+    try {
+      const out = await talqava.library.upload(x.file, x.rel, up.into, x.replace);
+      x.state = "done";
+      x.added = out?.path ?? x.at;
+    } catch (err) {
+      x.state = "failed";
+      x.error = err.message;
+    }
+    drawUploads();
   }
-  if (status) status.textContent = "";
-  if (failed.length) banner(`Not added: ${failed.join(", ")}`);
-  else talqava.ui.toast(`Added ${count(n, "file", "files")}.`);
+  for (const x of up.items) if (x.state === "waiting") x.state = "stopped";
+  up.running = false;
+  up.finished = Date.now();
+  drawUploads();
+  const done = up.items.filter((x) => x.state === "done").length;
+  if (done) talqava.ui.toast(`Added ${count(done, "file", "files")}.`);
   await libLoad();
+}
+
+/** The upload panel, in the corner: progress, what failed and why, and undo. */
+function drawUploads() {
+  let panel = document.getElementById("uploads");
+  const up = L.up;
+  if (!up) return panel?.remove();
+  if (!panel) document.body.append((panel = h("section", { id: "uploads", class: "uppanel", "aria-label": "Adding files", "aria-live": "polite" })));
+  const all = up.items.filter((x) => x.state !== "skipped");
+  const done = all.filter((x) => x.state === "done");
+  const failed = all.filter((x) => x.state === "failed");
+  const stopped = all.filter((x) => x.state === "stopped");
+  const bytes = all.reduce((n, x) => n + x.file.size, 0);
+  const sent = done.reduce((n, x) => n + x.file.size, 0);
+  const secs = Math.max(0.5, ((up.finished || Date.now()) - up.start) / 1000);
+  const speed = sent / secs;
+  const left = speed > 0 ? Math.round((bytes - sent) / speed) : 0;
+  const skipped = up.items.length - all.length;
+  const head = up.running
+    ? `Adding ${done.length + 1 > all.length ? all.length : done.length + 1} of ${all.length}`
+    : failed.length
+      ? `${count(failed.length, "file was", "files were")} not added`
+      : `Added ${count(done.length, "file", "files")}`;
+  const canUndo = !up.running && done.length && Date.now() - up.finished < 10 * 60_000;
+  fill(
+    panel,
+    h("div", { class: "row" }, h("b", { class: "grow" }, head), h("button", { class: "plain small", "aria-label": "Close", onclick: () => (up.running ? (up.stop = true) : ((L.up = null), drawUploads())) }, up.running ? "Stop" : "✕")),
+    h("div", { class: "bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round((sent / Math.max(1, bytes)) * 100) }, h("span", { style: `width:${Math.max(2, (sent / Math.max(1, bytes)) * 100)}%` })),
+    h("p", { class: "note small" }, `${size(sent)} of ${size(bytes)}${up.running && speed ? ` · ${size(speed)}/s · about ${left < 60 ? `${left} s` : `${Math.ceil(left / 60)} min`} left` : ""}${skipped ? ` · ${count(skipped, "skipped", "skipped")}` : ""}`),
+    h(
+      "ul",
+      { class: "uplist" },
+      all.slice(0, 200).map((x) => h("li", { class: `up-${x.state}` }, h("span", { class: "grow" }, x.rel), h("span", { class: "note small" }, { waiting: "waiting", adding: "adding…", done: "added", failed: x.error || "not added", stopped: "stopped" }[x.state]))),
+    ),
+    h(
+      "div",
+      { class: "row wrap" },
+      !up.running && (failed.length || stopped.length) ? h("button", { class: "small primary", onclick: () => ([...failed, ...stopped].forEach((x) => (x.state = "waiting")), runUploads()) }, `Try ${count(failed.length + stopped.length, "file", "files")} again`) : null,
+      canUndo ? h("button", { class: "small", onclick: () => undoUploads() }, "Undo") : null,
+    ),
+  );
+}
+
+/** Takes back what was just added: the files go to Deleted, and a replaced file's earlier version is brought back. */
+async function undoUploads() {
+  const up = L.up;
+  const done = up.items.filter((x) => x.state === "done");
+  const replaced = done.filter((x) => x.replace);
+  const added = done.filter((x) => !x.replace);
+  if (!(await talqava.ui.confirm(`Undo adding ${count(done.length, "file", "files")}?`, replaced.length ? "New files go to Deleted. Files that were replaced get their earlier version back." : "They go to Deleted, where you can put them back for 30 days.", "Undo"))) return;
+  if (added.length) await act(() => talqava.library.remove(added.map((x) => ({ kind: "file", path: x.added }))));
+  for (const x of replaced) {
+    const versions = await talqava.library.versions(x.added).catch(() => []);
+    if (versions[0]) await act(() => talqava.library.restoreVersion(x.added, versions[0].id));
+  }
+  L.up = null;
+  drawUploads();
+  talqava.ui.toast("Undone.");
+  await libLoad();
+}
+
+/** Everything inside dropped folders, with the folders kept as they were. */
+async function droppedFiles(dt) {
+  const entries = [...(dt.items ?? [])].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.length) return [...dt.files].map((file) => ({ file, rel: file.name }));
+  const out = [];
+  const walk = async (entry, at) => {
+    if (out.length > 5000) return;
+    if (entry.isFile) {
+      const file = await new Promise((ok, no) => entry.file(ok, no)).catch(() => null);
+      if (file && !file.name.startsWith(".")) out.push({ file, rel: at + file.name });
+      return;
+    }
+    if (!entry.isDirectory || entry.name.startsWith(".")) return;
+    const reader = entry.createReader();
+    for (;;) {
+      const batch = await new Promise((ok, no) => reader.readEntries(ok, no)).catch(() => []);
+      if (!batch.length) break;
+      for (const e of batch) await walk(e, `${at}${entry.name}/`);
+    }
+  };
+  for (const e of entries) await walk(e, "");
+  return out;
 }
 
 // ---------- the side ----------
@@ -624,8 +768,17 @@ function libSide() {
     pick("Starred", L.data.files.filter((f) => f.starred).length + L.data.folders.filter((f) => f.starred).length, on("starred"), () => go("", "starred")),
     pick("Recent", null, on("recent"), () => go("", "recent")),
     pick("Deleted", L.data.deleted, on("deleted"), () => go("", "deleted")),
+    pick("Notes and documents", null, on("pages"), () => go("", "pages")),
+    L.saved.length
+      ? [
+          h("div", { class: "label" }, "Saved searches"),
+          L.saved.map((x, i) =>
+            h("div", { class: "row savedrow" }, pick(x.name, null, false, () => go("", "folder", { find: x.find, filter: { ...x.filter } })), h("button", { class: "plain small", "aria-label": `Forget the search “${x.name}”`, onclick: () => (L.saved.splice(i, 1), keepPlace(), libDraw()) }, "✕")),
+          ),
+        ]
+      : null,
     L.data.tags.length ? [h("div", { class: "label" }, "Tags"), L.data.tags.map((t) => pick(`# ${t.name}`, t.count, on("tag", L.tag === t.name), () => go("", "tag", { tag: t.name })))] : null,
-    top.length ? [h("div", { class: "label" }, "Folders"), top.map((f) => pick(h("span", {}, f.color ? h("span", { class: `dot c-${f.color}`, "aria-hidden": "true" }) : null, f.name), f.files, on("folder", L.path === f.path || L.path.startsWith(`${f.path}/`)), () => go(f.path)))] : null,
+    top.length ? [h("div", { class: "label" }, "Folders"), top.map((f) => dropOn(pick(h("span", {}, f.color ? h("span", { class: `dot c-${f.color}`, "aria-hidden": "true" }) : null, f.name), f.files, on("folder", L.path === f.path || L.path.startsWith(`${f.path}/`)), () => go(f.path)), f.path))] : null,
     h("div", { class: "label" }, "On this computer"),
     pick(`${size(total)} in ${count(L.data.files.length, "file", "files")}`, null, on("room"), () => go("", "room")),
   );
@@ -689,15 +842,80 @@ async function renameMany(items) {
   await libLoad();
 }
 
-async function moveItems(items) {
+async function moveItems(items, copying = false) {
   const inside = (f) => items.some((i) => i.kind === "folder" && (f.path === i.path || f.path.startsWith(`${i.path}/`)));
   const places = [{ path: "", name: "Library (the top)" }, ...L.data.folders.filter((f) => !inside(f)).map((f) => ({ path: f.path, name: f.path.split("/").join(" › ") }))];
-  const box = h("select", { "aria-label": "Move to" }, places.map((p) => h("option", { value: p.path }, p.name)));
+  const word = copying ? "Copy" : "Move";
+  const box = h("select", { "aria-label": `${word} to` }, places.map((p) => h("option", { value: p.path }, p.name)));
   box.value = parentOf(items[0].path);
-  const to = await dialog(items.length === 1 ? `Move “${baseOf(items[0].path)}”` : `Move ${count(items.length, "item", "items")}`, h("div", { class: "form" }, h("label", {}, "Move to", box)), ["Move", () => box.value]);
+  const to = await dialog(items.length === 1 ? `${word} “${baseOf(items[0].path)}”` : `${word} ${count(items.length, "item", "items")}`, h("div", { class: "form" }, h("label", {}, `${word} to`, box)), [word, () => box.value]);
   if (to == null) return;
-  const going = items.filter((i) => parentOf(i.path) !== to);
-  if (going.length && (await act(() => talqava.library.move(going, to), `Moved to ${to ? baseOf(to) : "the top of the Library"}.`))) L.picked.clear(), await libLoad();
+  return copying ? copyItems(items, to) : moveTo(items, to);
+}
+
+async function moveTo(items, to) {
+  const going = items.filter((i) => parentOf(i.path) !== to && !(i.kind === "folder" && (to === i.path || to.startsWith(`${i.path}/`))));
+  if (going.length && (await act(() => talqava.library.move(going, to), `Moved ${going.length === 1 ? `“${baseOf(going[0].path)}”` : count(going.length, "item", "items")} to ${to ? baseOf(to) : "the top of the Library"}.`))) L.picked.clear(), await libLoad();
+}
+
+async function copyItems(items, to) {
+  const out = await act(() => talqava.library.copy(items, to));
+  if (!out) return;
+  talqava.ui.toast(items.every((i) => parentOf(i.path) === to) ? `Made ${count(out.copied.length, "copy", "copies")}.` : `Copied ${count(out.copied.length, "item", "items")} to ${to ? baseOf(to) : "the top of the Library"}.`);
+  L.picked.clear();
+  await libLoad();
+}
+const duplicate = (items) => copyItems(items, parentOf(items[0].path)).then(() => {});
+
+/** Copy, cut and paste, as in a computer's own file browser. Pasting goes into the folder that is showing. */
+function clipItems(items, mode) {
+  L.clip = { mode, items };
+  talqava.ui.toast(`${mode === "cut" ? "Cut" : "Copied"} ${count(items.length, "item", "items")}. Open a folder and paste.`);
+  libDraw();
+}
+async function paste() {
+  if (!L.clip || L.place !== "folder" || L.find) return;
+  const { mode, items } = L.clip;
+  if (mode === "cut") (L.clip = null), await moveTo(items, L.path);
+  else await copyItems(items, L.path);
+}
+
+/** Shows a folder, or a file, in the computer's own file browser; opens a file in the computer's own app for it. */
+const showOnComputer = (where) => act(() => talqava.library.show(where));
+const launch = (d) => act(() => talqava.library.launch(d.id));
+
+// Dragging files and folders onto a folder moves them; holding Option (Alt) copies them instead.
+const DRAG = "application/x-talqava-items";
+function dragFrom(el, item) {
+  el.draggable = true;
+  el.addEventListener("dragstart", (e) => {
+    const items = L.picked.has(keyOf(item)) ? [...L.picked].map(itemOf) : [item];
+    e.dataTransfer.setData(DRAG, JSON.stringify(items));
+    e.dataTransfer.effectAllowed = "copyMove";
+  });
+  return el;
+}
+function dropOn(el, folderPath) {
+  el.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer.types.includes(DRAG) && !e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
+    el.classList.add("dropto");
+  });
+  el.addEventListener("dragleave", () => el.classList.remove("dropto"));
+  el.addEventListener("drop", async (e) => {
+    el.classList.remove("dropto");
+    e.preventDefault();
+    e.stopPropagation();
+    document.body.classList.remove("dropping");
+    const raw = e.dataTransfer.getData(DRAG);
+    if (raw) {
+      const items = JSON.parse(raw).filter((i) => i.path !== folderPath);
+      if (items.length) await (e.altKey ? copyItems(items, folderPath) : moveTo(items, folderPath));
+    } else if (e.dataTransfer.files.length) libUpload(await droppedFiles(e.dataTransfer), folderPath);
+  });
+  return el;
 }
 
 async function removeItems(items) {
@@ -752,7 +970,27 @@ function sorted(list, kind) {
   return L.desc !== (L.place === "recent") ? out.reverse() : out;
 }
 
+/** Whether a file passes the kind, size and date filters. */
+function passes(f) {
+  const { kind, size: big, changed } = L.filter;
+  if (kind) {
+    const known = Object.values(KINDS).flatMap(([, t]) => t);
+    if (kind === "other" ? known.includes(f.type) : !KINDS[kind][1].includes(f.type)) return false;
+  }
+  if (big && f.size < SIZES[big][1]) return false;
+  if (changed && (f.modified ?? 0) < Date.now() - CHANGED[changed][1] * 86_400_000) return false;
+  return true;
+}
+
 function shownNow() {
+  const now = shownBefore();
+  if (!filtering()) return now;
+  // In a folder, filters look through the whole library, as a search does; elsewhere, through what is shown.
+  const from = L.place === "folder" && !L.find ? L.data.files : now.files;
+  return { ...now, title: now.title ?? "Filtered", folders: [], files: from.filter(passes), wide: true };
+}
+
+function shownBefore() {
   const find = L.find.trim().toLowerCase();
   const F = L.data.files;
   const D = L.data.folders;
@@ -766,6 +1004,8 @@ function shownNow() {
 function libDraw() {
   libSide();
   if (L.url) URL.revokeObjectURL(L.url), (L.url = null);
+  drawUploads();
+  if (L.place === "pages" && !L.find) return drawPages();
   if (L.place === "deleted" && !L.find) return drawDeleted();
   if (L.place === "room" && !L.find) return drawRoom();
   if (L.place === "found" && !L.find.trim()) L.place = "folder";
@@ -776,17 +1016,22 @@ function libDraw() {
   const crumbs = [["", "Library"], ...L.path.split("/").filter(Boolean).map((_, i, all) => [all.slice(0, i + 1).join("/"), all[i]])];
   const preview = L.data.files.find((f) => f.id === L.preview);
   const all = [...folders.map((f) => ({ kind: "folder", path: f.path })), ...files.map((f) => ({ kind: "file", path: f.path }))];
+  const columns = L.layout === "columns" && L.place === "folder" && !L.find && !filtering();
   fill(
     $main,
+    tabsOf(),
     h("div", { class: "intro" }, h("h1", {}, now.title ?? "Library"), now.title ? null : h("p", { class: "lead" }, "Your files, kept on this computer. Drop files here to add them. Each file or folder is either open to your agents or private.")),
-    now.title ? null : h("nav", { class: "row wrap crumbs", "aria-label": "Folder path" }, crumbs.map(([p, name], i) => [i ? h("span", { class: "note", "aria-hidden": "true" }, "›") : null, h("button", { class: `plain crumb ${i === crumbs.length - 1 ? "here" : ""}`, "aria-current": i === crumbs.length - 1 ? "page" : null, onclick: () => go(p) }, name)])),
+    now.title ? null : h("nav", { class: "row wrap crumbs", "aria-label": "Folder path" }, crumbs.map(([p, name], i) => [i ? h("span", { class: "note", "aria-hidden": "true" }, "›") : null, dropOn(h("button", { class: `plain crumb ${i === crumbs.length - 1 ? "here" : ""}`, "aria-current": i === crumbs.length - 1 ? "page" : null, onclick: () => go(p) }, name), p)])),
     toolbarOf(all),
-    preview ? previewOf(preview) : null,
-    folders.length || files.length
-      ? L.layout === "grid"
-        ? h("div", { class: "fgrid" }, folders.map((f) => tileOf(f, "folder", now.wide)), files.map((d) => tileOf(d, "file", now.wide)))
-        : h("div", { class: "card flist" }, folders.map((f) => rowOf(f, "folder", now.wide)), files.map((d) => rowOf(d, "file", now.wide)))
-      : h("div", { class: "card quiet drop" }, h("b", {}, L.find ? "Nothing by that name." : L.place === "starred" ? "Nothing starred yet." : L.place === "recent" ? "Nothing opened yet." : "Nothing here yet."), L.find || L.place !== "folder" ? null : h("p", { class: "note" }, "Drop files here, or press + Add files.")),
+    filterBar(),
+    preview && !columns ? previewOf(preview) : null,
+    columns
+      ? columnsOf(preview)
+      : folders.length || files.length
+        ? L.layout === "grid"
+          ? h("div", { class: "fgrid" }, folders.map((f) => tileOf(f, "folder", now.wide)), files.map((d) => tileOf(d, "file", now.wide)))
+          : h("div", { class: "card flist" }, folders.map((f) => rowOf(f, "folder", now.wide)), files.map((d) => rowOf(d, "file", now.wide)))
+        : h("div", { class: "card quiet drop" }, h("b", {}, filtering() ? "Nothing here passes those filters." : L.find ? "Nothing by that name." : L.place === "starred" ? "Nothing starred yet." : L.place === "recent" ? "Nothing opened yet." : "Nothing here yet."), L.find || L.place !== "folder" || filtering() ? null : h("p", { class: "note" }, "Drop files or folders here, or press + Add files.")),
   );
   if (L.layout === "grid") loadThumbs(files);
 }
@@ -804,6 +1049,8 @@ function toolbarOf(all) {
       h("button", { class: "small", onclick: () => tagItems(picked) }, "Tags"),
       h("button", { class: "small", onclick: () => colorItems(picked) }, "Colour"),
       h("button", { class: "small", onclick: () => moveItems(picked) }, "Move"),
+      h("button", { class: "small", onclick: () => moveItems(picked, true) }, "Copy to"),
+      h("button", { class: "small", onclick: () => duplicate(picked) }, "Duplicate"),
       h("button", { class: "small", onclick: () => renameMany(picked) }, "Rename"),
       h("button", { class: "small", onclick: () => download(picked) }, files.length === 1 && picked.length === 1 ? "Download" : "Download as zip"),
       h("button", { class: "small danger", onclick: () => removeItems(picked) }, "Delete"),
@@ -817,10 +1064,13 @@ function toolbarOf(all) {
     "div",
     { class: "row wrap viewbar" },
     all.length ? h("button", { class: "plain small", onclick: () => (all.forEach((i) => L.picked.add(keyOf(i))), libDraw()) }, "Choose all") : null,
+    L.clip && L.place === "folder" && !L.find ? h("button", { class: "small", onclick: paste }, `Paste ${count(L.clip.items.length, "item", "items")} here`) : null,
+    L.place === "folder" && !L.find ? h("button", { class: "plain small", onclick: () => showOnComputer({ path: L.path }) }, "Show on this computer") : null,
     h("span", { class: "grow" }),
+    h("button", { class: "plain small", "aria-label": "Keyboard shortcuts", title: "Keyboard shortcuts (?)", onclick: shortcutSheet }, "?"),
     h("label", { class: "row inline" }, h("span", { class: "note small" }, "Sort"), sortBox),
     h("button", { class: "plain small", "aria-label": L.desc ? "Sorted high to low" : "Sorted low to high", onclick: () => ((L.desc = !L.desc), keepPlace(), libDraw()) }, L.desc ? "↓" : "↑"),
-    h("div", { class: "row seg", role: "group", "aria-label": "Show as" }, h("button", { class: `small ${L.layout === "list" ? "on" : ""}`, "aria-pressed": L.layout === "list", onclick: () => ((L.layout = "list"), keepPlace(), libDraw()) }, "List"), h("button", { class: `small ${L.layout === "grid" ? "on" : ""}`, "aria-pressed": L.layout === "grid", onclick: () => ((L.layout = "grid"), keepPlace(), libDraw()) }, "Grid")),
+    h("div", { class: "row seg", role: "group", "aria-label": "Show as" }, h("button", { class: `small ${L.layout === "list" ? "on" : ""}`, "aria-pressed": L.layout === "list", onclick: () => ((L.layout = "list"), keepPlace(), libDraw()) }, "List"), h("button", { class: `small ${L.layout === "grid" ? "on" : ""}`, "aria-pressed": L.layout === "grid", onclick: () => ((L.layout = "grid"), keepPlace(), libDraw()) }, "Grid"), h("button", { class: `small ${L.layout === "columns" ? "on" : ""}`, "aria-pressed": L.layout === "columns", onclick: () => ((L.layout = "columns"), keepPlace(), libDraw()) }, "Columns")),
   );
 }
 
@@ -843,9 +1093,9 @@ const starBtn = (x, kind) => h("button", { class: `plain star ${x.starred ? "on"
 function rowOf(x, kind, wide) {
   const item = { kind, path: x.path };
   const on = kind === "file" && x.id === L.preview;
-  return h(
+  const row = h(
     "div",
-    { class: `frow ${on || L.picked.has(keyOf(item)) ? "on" : ""}` },
+    { class: `frow ${on || L.picked.has(keyOf(item)) ? "on" : ""}`, "data-item": keyOf(item) },
     pickBox(x, kind),
     h("button", { class: "plain fmain", onclick: () => openItem(x, kind) }, kind === "folder" ? h("span", { class: `fkind folder ${x.color ? `c-${x.color}` : ""}`, "aria-hidden": "true" }, "▸") : badge(x.type), h("span", { class: "words" }, h("b", {}, x.name), h("span", { class: "note small" }, subOf(x, kind, wide)))),
     h("span", { class: "row marks" }, chips(x)),
@@ -853,22 +1103,30 @@ function rowOf(x, kind, wide) {
     h(
       "span",
       { class: "rowacts" },
-      [["Rename", () => rename(item)], ["Move", () => moveItems([item])], ["Download", () => download([item])], ["Delete", () => removeItems([item])]].map(([label, fn]) => h("button", { class: `plain small ${label === "Delete" ? "danger" : ""}`, "aria-label": `${label} ${x.name}`, onclick: (e) => (e.stopPropagation(), fn()) }, label)),
+      [["Rename", () => rename(item)], ["Move", () => moveItems([item])], ["Duplicate", () => duplicate([item])], ["Download", () => download([item])], ["Delete", () => removeItems([item])]].map(([label, fn]) => h("button", { class: `plain small ${label === "Delete" ? "danger" : ""}`, "aria-label": `${label} ${x.name}`, onclick: (e) => (e.stopPropagation(), fn()) }, label)),
     ),
   );
+  dragFrom(row, item);
+  if (kind === "folder") dropOn(row, x.path);
+  else peekOn(row.querySelector(".fmain"), x);
+  return row;
 }
 
 function tileOf(x, kind) {
   const item = { kind, path: x.path };
   const pic = kind === "file" && PICTURE.has(x.type) && L.thumbs.get(x.id);
-  return h(
+  const tile = h(
     "div",
-    { class: `ftile ${L.picked.has(keyOf(item)) || (kind === "file" && x.id === L.preview) ? "on" : ""}` },
+    { class: `ftile ${L.picked.has(keyOf(item)) || (kind === "file" && x.id === L.preview) ? "on" : ""}`, "data-item": keyOf(item) },
     h("div", { class: "row tilehead" }, pickBox(x, kind), h("span", { class: "grow" }), starBtn(x, kind)),
     h("button", { class: "plain tilebody", onclick: () => openItem(x, kind), "aria-label": x.name }, pic ? h("img", { src: pic, alt: "" }) : kind === "folder" ? h("span", { class: `bigkind folder ${x.color ? `c-${x.color}` : ""}`, "aria-hidden": "true" }, "▸") : h("span", { class: "bigkind", "data-id": kind === "file" && PICTURE.has(x.type) ? x.id : null, "aria-hidden": "true" }, (x.type || "file").slice(0, 4).toUpperCase())),
     h("b", { class: "tilename" }, x.name),
     h("span", { class: "row wrap" }, chips(x)),
   );
+  dragFrom(tile, item);
+  if (kind === "folder") dropOn(tile, x.path);
+  else peekOn(tile.querySelector(".tilebody"), x);
+  return tile;
 }
 
 /** Small pictures for the grid, loaded a few at a time, and only for pictures under 8 MB. */
@@ -951,7 +1209,280 @@ function drawRoom() {
           }),
         )
       : null,
+    r.duplicates?.length
+      ? h(
+          "div",
+          { class: "card flist" },
+          h("h2", { class: "pad" }, "Kept more than once"),
+          h("p", { class: "note small pad" }, `The same file under different names or folders. Removing the extra copies would free ${size(r.duplicates.reduce((n, g) => n + g.size * (g.paths.length - 1), 0))}.`),
+          r.duplicates.map((g) =>
+            h(
+              "div",
+              { class: "frow" },
+              h("span", { class: "plain fmain" }, badge(g.paths[0].split(".").pop()), h("span", { class: "words" }, h("b", {}, `${baseOf(g.paths[0])} and ${count(g.paths.length - 1, "copy", "copies")}`), h("span", { class: "note small" }, `${size(g.size)} each · ${g.paths.join(", ")}`))),
+              h("span", { class: "rowacts" }, h("button", { class: "plain small danger", onclick: () => removeItems(g.paths.slice(1).map((path) => ({ kind: "file", path }))).then(() => go("", "room")) }, "Delete the extra copies")),
+            ),
+          ),
+        )
+      : null,
   );
+}
+
+// ---------- tabs, filters, columns, peeks and shortcuts ----------
+const placeName = (t) => ({ starred: "Starred", recent: "Recent", deleted: "Deleted", room: "Room used", pages: "Notes and documents", found: "Search" })[t.place] ?? (t.place === "tag" ? `# ${t.tag}` : t.path ? baseOf(t.path) : "Library");
+
+/** Several places open at once, as tabs. Shown once there are two or more. */
+function tabsOf() {
+  if (!L.tabs.length) L.tabs = [{ path: L.path, place: L.place, tag: L.tag }];
+  const open = (i) => {
+    const t = L.tabs[i];
+    if (!t) return;
+    L.tab = i;
+    go(t.path, t.place, { tag: t.tag ?? "" });
+  };
+  const close = (i) => {
+    L.tabs.splice(i, 1);
+    if (L.tab >= L.tabs.length) L.tab = L.tabs.length - 1;
+    else if (i < L.tab) L.tab--;
+    open(L.tab);
+  };
+  const add = () => {
+    L.tabs.splice(L.tab + 1, 0, { path: L.path, place: L.place === "folder" ? "folder" : L.place, tag: L.tag });
+    L.tab++;
+    keepPlace();
+    libDraw();
+  };
+  if (L.tabs.length < 2) return h("div", { class: "row end tabsrow" }, h("button", { class: "plain small", title: "Open another tab (Alt+T)", onclick: add }, "+ New tab"));
+  return h(
+    "div",
+    { class: "row tabs", role: "tablist", "aria-label": "Open places" },
+    L.tabs.map((t, i) =>
+      ((el) => (t.place === "folder" ? dropOn(el, t.path) : el))(
+        h(
+          "div",
+          { class: `tab ${i === L.tab ? "on" : ""}` },
+          h("button", { class: "plain tabname", role: "tab", "aria-selected": i === L.tab, onclick: () => open(i) }, placeName(t)),
+          h("button", { class: "plain tabx", "aria-label": `Close tab ${placeName(t)}`, onclick: () => close(i) }, "✕"),
+        ),
+      ),
+    ),
+    L.tabs.length < 8 ? h("button", { class: "plain small", "aria-label": "Open another tab", title: "Open another tab (Alt+T)", onclick: add }, "+") : null,
+  );
+}
+
+/** Filters by kind of file, size and when it changed; a search with filters can be saved. */
+function filterBar() {
+  if (!["folder", "starred", "recent", "tag"].includes(L.place)) return null;
+  const sel = (key, label, options) => {
+    const box = h("select", { class: "sortbox", "aria-label": label }, h("option", { value: "" }, label), Object.entries(options).map(([v, [t]]) => h("option", { value: v }, t)));
+    box.value = L.filter[key];
+    box.addEventListener("change", () => ((L.filter = { ...L.filter, [key]: box.value }), L.picked.clear(), libDraw()));
+    return box;
+  };
+  const saveable = L.find.trim() || filtering();
+  return h(
+    "div",
+    { class: "row wrap filterbar", role: "group", "aria-label": "Filters" },
+    sel("kind", "Any kind", { ...KINDS, other: ["Other kinds"] }),
+    sel("size", "Any size", SIZES),
+    sel("changed", "Any date", CHANGED),
+    filtering() ? h("button", { class: "plain small", onclick: () => ((L.filter = { kind: "", size: "", changed: "" }), libDraw()) }, "Clear filters") : null,
+    saveable ? h("button", { class: "plain small", onclick: saveSearch }, "Save this search") : null,
+  );
+}
+
+async function saveSearch() {
+  const bits = [L.find.trim() ? `“${L.find.trim()}”` : "", L.filter.kind ? (KINDS[L.filter.kind]?.[0] ?? "Other kinds") : "", L.filter.size ? SIZES[L.filter.size][0] : "", L.filter.changed ? CHANGED[L.filter.changed][0] : ""].filter(Boolean);
+  const box = h("input", { value: bits.join(", ").slice(0, 60), "aria-label": "Name", maxlength: 60 });
+  const name = await dialog("Save this search", h("div", { class: "form" }, h("label", {}, "Name", box)), ["Save", () => box.value.trim()]);
+  if (!name) return;
+  L.saved = [...L.saved.filter((x) => x.name !== name), { name, find: L.find.trim(), filter: { ...L.filter } }].slice(-20);
+  keepPlace();
+  talqava.ui.toast(`Saved “${name}”.`);
+  libDraw();
+}
+
+/** Columns: each folder on the way down beside the next, and the chosen file at the end. */
+function columnsOf(preview) {
+  const levels = ["", ...L.path.split("/").filter(Boolean).map((_, i, all) => all.slice(0, i + 1).join("/"))];
+  const col = (at, i) => {
+    const folders = sorted(L.data.folders.filter((f) => parentOf(f.path) === at), "folder");
+    const files = sorted(L.data.files.filter((f) => parentOf(f.path) === at), "file");
+    const next = levels[i + 1];
+    return dropOn(
+      h(
+        "div",
+        { class: "fcol", role: "list", "aria-label": at ? baseOf(at) : "Library" },
+        folders.map((f) => {
+          const b = h("button", { class: `plain colrow ${f.path === next ? "on" : ""}`, role: "listitem", "data-item": `folder:${f.path}`, onclick: () => go(f.path, "folder", { layout: "columns" }) }, h("span", { class: `dot ${f.color ? `c-${f.color}` : "hollow"}`, "aria-hidden": "true" }), h("span", { class: "grow" }, f.name), h("span", { class: "note small", "aria-hidden": "true" }, "›"));
+          return dropOn(dragFrom(b, { kind: "folder", path: f.path }), f.path);
+        }),
+        files.map((d) => {
+          const b = h("button", { class: `plain colrow ${d.id === L.preview ? "on" : ""} ${L.picked.has(`file:${d.path}`) ? "picked" : ""}`, role: "listitem", "data-item": `file:${d.path}`, onclick: () => ((L.path = at), openItem(d, "file")) }, h("span", { class: "fkind mini", "aria-hidden": "true" }, (d.type || "file").slice(0, 4).toUpperCase()), h("span", { class: "grow" }, d.name));
+          return peekOn(dragFrom(b, { kind: "file", path: d.path }), d);
+        }),
+        !folders.length && !files.length ? h("p", { class: "note small pad" }, "Empty") : null,
+      ),
+      at,
+    );
+  };
+  return [h("div", { class: "fcols" }, levels.map(col)), preview ? previewOf(preview) : null];
+}
+
+/** A card with a file's details, shown when the pointer rests on it. */
+function peekOn(el, d) {
+  if (!el) return el;
+  let timer = 0;
+  let quiet = false; // once clicked, no card until the pointer leaves
+  const hide = () => (clearTimeout(timer), document.getElementById("peek")?.remove());
+  el.addEventListener("mouseenter", (e) => {
+    clearTimeout(timer);
+    if (quiet) return;
+    timer = setTimeout(() => {
+      hide();
+      const pic = PICTURE.has(d.type) && L.thumbs.get(d.id);
+      const card = h(
+        "div",
+        { id: "peek", class: "peek", role: "tooltip" },
+        pic ? h("img", { src: pic, alt: "" }) : null,
+        h("b", {}, d.name),
+        h("span", { class: "note small" }, `${(d.type || "file").toUpperCase()} · ${size(d.size)}`),
+        d.modified ? h("span", { class: "note small" }, `Changed ${new Date(d.modified).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`) : null,
+        d.openedAt ? h("span", { class: "note small" }, `Opened ${day(new Date(d.openedAt).toISOString())}`) : null,
+        h("span", { class: "note small" }, `In ${parentOf(d.path) || "the Library"} · ${d.readers}`),
+        d.versions ? h("span", { class: "note small" }, count(d.versions, "earlier version", "earlier versions")) : null,
+        d.tags.length || d.color ? h("span", { class: "row wrap" }, chips(d)) : null,
+      );
+      document.body.append(card);
+      const r = el.getBoundingClientRect();
+      const top = r.bottom + 6 + card.offsetHeight > innerHeight ? r.top - card.offsetHeight - 6 : r.bottom + 6;
+      card.style.top = `${Math.max(6, top)}px`;
+      card.style.left = `${Math.min(innerWidth - card.offsetWidth - 8, Math.max(8, e.clientX - 40))}px`;
+    }, 650);
+  });
+  el.addEventListener("mouseleave", () => ((quiet = false), hide()));
+  el.addEventListener("mousedown", () => ((quiet = true), hide()));
+  return el;
+}
+
+const SHORTCUTS = [
+  ["/", "Find files by name"],
+  ["↑ ↓", "Go up and down the list; Enter opens"],
+  ["Space", "Choose or let go of the one in focus"],
+  ["Ctrl/⌘ + A", "Choose everything shown"],
+  ["Ctrl/⌘ + C, X, V", "Copy, cut and paste"],
+  ["Ctrl/⌘ + D", "Duplicate what is chosen"],
+  ["F2", "Rename what is chosen"],
+  ["Delete", "Delete what is chosen (to Deleted)"],
+  ["Ctrl/⌘ + Shift + N", "New folder"],
+  ["Alt + T", "Open another tab"],
+  ["Alt + ← or Backspace", "Go up one folder"],
+  ["1, 2, 3", "Show as list, grid or columns"],
+  ["Escape", "Let go of everything and close the preview"],
+  ["Option/Alt while dragging", "Copy instead of move"],
+  ["?", "This list"],
+];
+function shortcutSheet() {
+  return dialog("Keyboard shortcuts", h("table", { class: "keys" }, SHORTCUTS.map(([k, what]) => h("tr", {}, h("th", {}, h("kbd", {}, k)), h("td", {}, what)))), ["Done", () => true]);
+}
+
+/** Notes, documents and workspace pages, in the same place as the files. They open in Office's full editor. */
+function drawPages() {
+  const pages = L.pages;
+  if (!pages) return fill($main, h("p", { class: "note" }, "Loading…"));
+  const find = L.find.trim().toLowerCase();
+  const KIND = { note: "Note", doc: "Document", page: "Page", sheet: "Sheet", slides: "Slides" };
+  const shown = pages.filter((p) => !find || `${p.title} ${p.folder ?? ""}`.toLowerCase().includes(find)).sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
+  fill(
+    $main,
+    tabsOf(),
+    h("div", { class: "intro" }, h("h1", {}, "Notes and documents"), h("p", { class: "lead" }, "What you write in Talqava, beside your files. Each opens in Office's editor, where you also say who may use it.")),
+    shown.length
+      ? h(
+          "div",
+          { class: "card flist" },
+          shown.map((p) =>
+            h("div", { class: "frow" }, h("button", { class: "plain fmain", onclick: () => talqava.ui.openFile(p.id) }, h("span", { class: "fkind", "aria-hidden": "true" }, ({ note: "NOTE", doc: "DOC", page: "PAGE" })[p.kind] ?? String(p.kind).slice(0, 4).toUpperCase()), h("span", { class: "words" }, h("b", {}, p.title || "Untitled"), h("span", { class: "note small" }, `${KIND[p.kind] ?? p.kind}${p.folder ? ` · in ${p.folder}` : ""}${p.updatedAt ? ` · changed ${day(p.updatedAt)}` : ""} · ${p.readers}`))), h("span", { class: "row marks" }, (p.tags ?? []).map((t) => h("span", { class: "tag" }, `#${t}`)))),
+          ),
+        )
+      : h("div", { class: "card quiet drop" }, h("b", {}, find ? "Nothing by that name." : "No notes or documents yet.")),
+  );
+}
+
+/** A file's words as they are: Markdown laid out, a table of CSV, or plain text. Built from text, so nothing runs. */
+function textView(d, text) {
+  if (d.type === "csv" || d.type === "tsv") {
+    const rows = parseTable(text, d.type === "tsv" ? "\t" : ",").slice(0, 300);
+    return h("div", { class: "ptable" }, h("table", {}, rows.map((r, i) => h("tr", {}, r.slice(0, 40).map((c) => h(i ? "td" : "th", {}, c))))));
+  }
+  if (d.type === "md" || d.type === "markdown") return h("div", { class: "pmd" }, markdownView(text));
+  return h("pre", { class: "ptext" }, text);
+}
+function parseTable(text, sep) {
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length && rows.length < 301; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') (cell += '"'), i++;
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"' && !cell) quoted = true;
+    else if (c === sep) row.push(cell), (cell = "");
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell), rows.push(row), (row = []), (cell = "");
+    } else cell += c;
+  }
+  if (cell || row.length) row.push(cell), rows.push(row);
+  return rows;
+}
+function markdownView(text) {
+  const inline = (line) => {
+    const out = [];
+    const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)]+\))/g;
+    let at = 0;
+    for (const m of line.matchAll(re)) {
+      if (m.index > at) out.push(line.slice(at, m.index));
+      const t = m[0];
+      if (t.startsWith("**")) out.push(h("strong", {}, t.slice(2, -2)));
+      else if (t.startsWith("`")) out.push(h("code", {}, t.slice(1, -1)));
+      else if (t.startsWith("[")) out.push(h("u", { title: t.slice(t.indexOf("](") + 2, -1) }, t.slice(1, t.indexOf("]("))));
+      else out.push(h("em", {}, t.slice(1, -1)));
+      at = m.index + t.length;
+    }
+    out.push(line.slice(at));
+    return out;
+  };
+  const blocks = [];
+  let list = null;
+  let code = null;
+  for (const raw of text.split(/\r?\n/).slice(0, 4000)) {
+    if (code) {
+      if (raw.startsWith("```")) blocks.push(h("pre", {}, code.join("\n"))), (code = null);
+      else code.push(raw);
+      continue;
+    }
+    if (raw.startsWith("```")) {
+      code = [];
+      list = null;
+      continue;
+    }
+    const head = raw.match(/^(#{1,6})\s+(.*)/);
+    const item = raw.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)/);
+    if (head) blocks.push(h(`h${Math.min(6, head[1].length + 1)}`, {}, inline(head[2]))), (list = null);
+    else if (item) {
+      if (!list) blocks.push((list = h(/^\s*\d/.test(raw) ? "ol" : "ul", {})));
+      list.append(h("li", {}, inline(item[1])));
+    } else if (/^\s*>/.test(raw)) blocks.push(h("blockquote", {}, inline(raw.replace(/^\s*>\s?/, "")))), (list = null);
+    else if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(raw)) blocks.push(h("hr")), (list = null);
+    else if (raw.trim()) blocks.push(h("p", {}, inline(raw))), (list = null);
+    else list = null;
+  }
+  if (code) blocks.push(h("pre", {}, code.join("\n")));
+  return blocks;
 }
 
 function previewOf(d) {
@@ -966,6 +1497,12 @@ function previewOf(d) {
         L.url = URL.createObjectURL(blob);
         fill(view, PICTURE.has(d.type) ? h("img", { src: L.url, alt: d.name }) : h(VIDEO.has(d.type) ? "video" : "audio", { src: L.url, controls: true }));
       })
+      .catch((err) => fill(view, h("p", { class: "note" }, err.message)));
+  else if (TEXTY.has(d.type) && d.size < 3_000_000)
+    talqava.library
+      .raw(d.id)
+      .then((blob) => blob.text())
+      .then((text) => L.preview === d.id && fill(view, textView(d, text)))
       .catch((err) => fill(view, h("p", { class: "note" }, err.message)));
   else if (d.readable)
     talqava.library
@@ -995,8 +1532,11 @@ function previewOf(d) {
     h(
       "div",
       { class: "row wrap" },
-      h("button", { class: "small primary", onclick: office }, d.type === "pdf" ? "Read it, or open it on this computer" : "Open it on this computer"),
+      d.type === "pdf" ? h("button", { class: "small primary", onclick: office }, "Read it") : null,
+      h("button", { class: `small ${d.type === "pdf" ? "" : "primary"}`, onclick: () => launch(d) }, "Open in its own app"),
+      h("button", { class: "small", onclick: () => showOnComputer({ id: d.id }) }, "Show on this computer"),
       h("button", { class: "small", onclick: () => download([item]) }, "Download"),
+      h("button", { class: "small", onclick: () => duplicate([item]) }, "Duplicate"),
       h("button", { class: "small", onclick: () => tagItems([item]) }, "Tags"),
       h("button", { class: "small", onclick: () => colorItems([item]) }, "Colour"),
       h("button", { class: "small", onclick: office }, "Who can use it"),
@@ -1005,29 +1545,67 @@ function previewOf(d) {
   );
 }
 
-// Files dropped anywhere on the page are added to the folder that is showing.
+// Files and folders dropped anywhere on the page are added to the folder that is showing, folders kept as they were.
 document.addEventListener("dragover", (e) => s.screen === "library" && e.dataTransfer?.types.includes("Files") && (e.preventDefault(), document.body.classList.add("dropping")));
 document.addEventListener("dragleave", (e) => e.relatedTarget == null && document.body.classList.remove("dropping"));
-document.addEventListener("drop", (e) => {
+document.addEventListener("drop", async (e) => {
   if (s.screen !== "library" || !e.dataTransfer?.files.length) return;
   e.preventDefault();
   document.body.classList.remove("dropping");
-  libUpload([...e.dataTransfer.files].map((file) => ({ file, rel: file.name })), L.place === "folder" ? L.path : "");
+  const into = L.place === "folder" && !L.find ? L.path : "";
+  libUpload(await droppedFiles(e.dataTransfer), into);
 });
-// Keys: / finds, Escape lets go, Delete deletes what is chosen, Ctrl or Cmd + A chooses everything shown.
+
+/** The chosen items, or else the one with keyboard focus. */
+function chosenOrFocused() {
+  if (L.picked.size) return [...L.picked].map(itemOf);
+  const el = document.activeElement?.closest?.("[data-item]");
+  return el ? [itemOf(el.dataset.item)] : [];
+}
+// Keys: see SHORTCUTS.
 document.addEventListener("keydown", (e) => {
   if (s.screen !== "library" || document.querySelector("dialog[open]")) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox";
   if (e.key === "/" && !typing) return e.preventDefault(), $side.querySelector("input[type=search]")?.focus();
   if (typing) return;
+  const mod = e.metaKey || e.ctrlKey;
+  const k = e.key.toLowerCase();
+  const inFolder = ["folder", "starred", "tag"].includes(L.place);
+  if (e.key === "?") return e.preventDefault(), shortcutSheet();
   if (e.key === "Escape" && (L.picked.size || L.preview)) return L.picked.clear(), (L.preview = null), libDraw();
-  if ((e.key === "Delete" || e.key === "Backspace") && L.picked.size) return e.preventDefault(), removeItems([...L.picked].map(itemOf));
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && ["folder", "starred", "tag"].includes(L.place)) {
+  if ((e.key === "Delete" || (e.key === "Backspace" && mod)) && chosenOrFocused().length) return e.preventDefault(), removeItems(chosenOrFocused());
+  if (mod && k === "a" && inFolder) {
     e.preventDefault();
     const now = shownNow();
     now.folders.forEach((f) => L.picked.add(`folder:${f.path}`));
     now.files.forEach((f) => L.picked.add(`file:${f.path}`));
+    return libDraw();
+  }
+  if (mod && (k === "c" || k === "x") && chosenOrFocused().length) return e.preventDefault(), clipItems(chosenOrFocused(), k === "x" ? "cut" : "copy");
+  if (mod && k === "v" && L.clip) return e.preventDefault(), paste();
+  if (mod && k === "d" && chosenOrFocused().length) return e.preventDefault(), duplicate(chosenOrFocused());
+  if (mod && e.shiftKey && k === "n") return e.preventDefault(), newFolder();
+  if (e.key === "F2" && chosenOrFocused().length) {
+    const items = chosenOrFocused();
+    return e.preventDefault(), items.length === 1 ? rename(items[0]) : renameMany(items);
+  }
+  if (e.altKey && (k === "t" || e.code === "KeyT")) return e.preventDefault(), $main.querySelector(".tabsrow button, .tabs > button:last-child")?.click();
+  if (((e.altKey && e.key === "ArrowLeft") || (e.key === "Backspace" && !mod)) && L.place === "folder" && L.path) return e.preventDefault(), go(parentOf(L.path), "folder");
+  if (!mod && !e.altKey && ["1", "2", "3"].includes(e.key)) return (L.layout = ["list", "grid", "columns"][Number(e.key) - 1]), keepPlace(), libDraw();
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const all = [...$main.querySelectorAll(".fmain, .tilebody, .colrow")];
+    if (!all.length) return;
+    e.preventDefault();
+    const at = all.indexOf(document.activeElement);
+    all[Math.max(0, Math.min(all.length - 1, at < 0 ? 0 : at + (e.key === "ArrowDown" ? 1 : -1)))].focus();
+  }
+  if (e.key === " " && document.activeElement?.closest?.("[data-item]")) {
+    e.preventDefault();
+    const key = document.activeElement.closest("[data-item]").dataset.item;
+    L.picked.has(key) ? L.picked.delete(key) : L.picked.add(key);
+    const focusAt = [...$main.querySelectorAll(".fmain, .tilebody, .colrow")].indexOf(document.activeElement);
     libDraw();
+    [...$main.querySelectorAll(".fmain, .tilebody, .colrow")][focusAt]?.focus();
   }
 });
 
@@ -1039,7 +1617,17 @@ talqava.ready.then(async (info) => {
     document.title = "Library";
     $side.setAttribute("aria-label", "Library");
     const kept = (await talqava.storage.get("library").catch(() => null)) ?? {};
-    Object.assign(L, { path: kept.path ?? "", layout: kept.layout === "grid" ? "grid" : "list", sort: ["name", "modified", "size", "type"].includes(kept.sort) ? kept.sort : "name", desc: kept.desc === true });
+    Object.assign(L, {
+      path: kept.path ?? "",
+      place: ["folder", "starred", "recent", "tag"].includes(kept.place) ? kept.place : "folder",
+      tag: typeof kept.tag === "string" ? kept.tag : "",
+      layout: ["grid", "columns"].includes(kept.layout) ? kept.layout : "list",
+      sort: ["name", "modified", "size", "type"].includes(kept.sort) ? kept.sort : "name",
+      desc: kept.desc === true,
+      tabs: Array.isArray(kept.tabs) ? kept.tabs.filter((t) => t && typeof t.path === "string" && ["folder", "starred", "recent", "tag"].includes(t.place)).slice(0, 8) : [],
+      saved: Array.isArray(kept.saved) ? kept.saved.filter((x) => x && typeof x.name === "string" && x.filter).slice(0, 20) : [],
+    });
+    L.tab = Math.min(Math.max(0, Number(kept.tab) || 0), Math.max(0, L.tabs.length - 1));
     return libLoad();
   }
   s.screen = Object.hasOwn(SCREENS, info.screen) ? info.screen : "notes";

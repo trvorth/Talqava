@@ -150,6 +150,10 @@ await talqava.library.move(items, to, name); // items: [{ kind: "file" | "folder
 await talqava.library.remove(items);         // to Deleted, for 30 days
 await talqava.library.deleted();             // what is in Deleted; restore(id) puts one back
 await talqava.library.purge(id | "all");     // for good: Office asks the owner first; refused with "Not removed." if they say no
+await talqava.library.copy(items, to);       // copies; into their own folder they become duplicates
+await talqava.library.show({ path } | { id });  // in Finder or Explorer
+await talqava.library.launch(id);            // in the computer's own app (documents and media only)
+await talqava.library.pick({ multiple, types }); // Office's file picker, no permission needed: [{ id, name, path, type, size, file }]
 
 await talqava.storage.get(key);
 await talqava.storage.set(key, value);       // any JSON value

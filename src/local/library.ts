@@ -713,6 +713,32 @@ export const library = {
     return { moved };
   },
 
+  /**
+   * Copies files and folders into a folder. Copying into the folder they are in makes a duplicate with a number added.
+   * Copies follow the folder they land in for who may use them, and start with no stars, tags or earlier versions.
+   */
+  async copy(org: Org, items: { kind: "file" | "folder"; path: string }[], to: unknown): Promise<{ copied: string[] }> {
+    const dest = cleanRel(to);
+    const destFull = fullOf(org, dest);
+    if (!fs.existsSync(destFull) || !fs.statSync(destFull).isDirectory()) throw new Error("That folder is not there any more.");
+    const copied: string[] = [];
+    let bytes = 0;
+    for (const item of items) {
+      const from = cleanRel(item.path);
+      if (!from) continue;
+      const fromFull = fullOf(org, from);
+      if (!fs.existsSync(fromFull)) throw new Error(`“${baseOf(from)}” is not there any more.`);
+      if (fs.statSync(fromFull).isDirectory() && (dest === from || dest.startsWith(`${from}/`))) throw new Error(`A folder cannot be copied inside itself: “${baseOf(from)}”.`);
+      bytes += sizeOfTree(fromFull);
+      if (bytes > 2_000_000_000) throw new Error("That is more than 2 GB to copy at once. Copy it in smaller parts.");
+      const target = uniqueTarget(destFull, baseOf(from));
+      fs.cpSync(fromFull, target, { recursive: true, errorOnExist: true, force: false });
+      copied.push(path.relative(libraryFolder(org.id), target).split(path.sep).join("/"));
+    }
+    await syncLibrary(org);
+    return { copied };
+  },
+
   /** Saves a file into a folder of the library (made if missing) and reads it in. A name may carry sub-folders, as a dropped folder does. */
   async add(org: Org, name: unknown, data: Buffer, folder: unknown = EVERYONE): Promise<{ path: string }> {
     if (!data.length) throw new Error("That file is empty.");

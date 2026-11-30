@@ -230,7 +230,24 @@ export const drive = {
     const sorted = (m: Map<string, number>) => [...m].map(([name, bytes]) => ({ name, bytes })).sort((a, b) => b.bytes - a.bytes);
     let versions = 0;
     for (const v of db(org.id).prepare("select size from drive_versions").all() as unknown as { size: number }[]) versions += v.size;
-    return { files: docs.length, bytes: docs.reduce((n, d) => n + d.size, 0), versions, byFolder: sorted(byFolder), byKind: sorted(byKind).slice(0, 8), largest: [...docs].sort((a, b) => b.size - a.size).slice(0, 10).map((d) => ({ id: d.id, path: d.path, size: d.size })) };
+    return { files: docs.length, bytes: docs.reduce((n, d) => n + d.size, 0), versions, byFolder: sorted(byFolder), byKind: sorted(byKind).slice(0, 8), largest: [...docs].sort((a, b) => b.size - a.size).slice(0, 10).map((d) => ({ id: d.id, path: d.path, size: d.size })), duplicates: drive.duplicates(org) };
+  },
+
+  /** Files kept more than once: the same contents under different names or folders, largest waste first. */
+  duplicates(org: Org): { size: number; paths: string[] }[] {
+    const rows = openOrgDb(org.id).prepare("select path, size, hash from documents where size > 0").all() as unknown as { path: string; size: number; hash: string }[];
+    const same = new Map<string, { size: number; paths: string[] }>();
+    for (const r of rows) {
+      const key = `${r.hash}:${r.size}`;
+      const g = same.get(key) ?? { size: r.size, paths: [] };
+      g.paths.push(r.path);
+      same.set(key, g);
+    }
+    return [...same.values()]
+      .filter((g) => g.paths.length > 1)
+      .map((g) => ({ size: g.size, paths: g.paths.sort() }))
+      .sort((a, b) => b.size * (b.paths.length - 1) - a.size * (a.paths.length - 1))
+      .slice(0, 50);
   },
 };
 
