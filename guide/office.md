@@ -17,7 +17,9 @@ An open document or note is the page itself, with a toolbar in words (**Text**, 
 ## Write a document or note
 
 1. Press **New**, then **Write something**.
-2. Type a title, then write. Type `/` for headings, lists and tables. It saves as you type.
+2. Type a title, then write. Type `/` for headings, lists and tables, or `[[` to link another document or note. It saves as you type.
+
+Documents and Notes are drawn by the Files app itself. For **Sharing**, changes from your team, comments, attachments, earlier versions and Word files, open the file's **⋯** menu and choose **Sharing, changes, history and Word** (for a note, **Who can see it, comments and history**). That opens it in the full editor; **Documents** or **Notes** at its top brings you back.
 
 ## Have your team write it
 
@@ -42,11 +44,9 @@ Switch on **Protected** and your team can never change it without asking. **Only
 
 ## Notes
 
-Notes is the first of Files' screens drawn by the Files app itself.
-
 - A new note is private: no agent can read it, and it is never sent to an AI model, until you share it.
 - Type a **Notebook** and **Tags** above the note. Click one at the left to see only those notes.
-- **Write** shows the note as you type it; **Read** shows it with its headings, lists and to-dos. It saves as you type.
+- Write with the same toolbar as documents: headings, lists, to-dos and links. It saves as you type.
 - **Pin** keeps a note at the top. **Save a web page as a note** keeps a page's words as a private note.
 - **⋯ › Who can see it, comments and history** opens the note in the full editor, for **Sharing**, comments, attachments, **Remind me** and earlier versions. **Notes** at the top of the full editor brings you back.
 - Notes agents save for you go to the **From agents** notebook.

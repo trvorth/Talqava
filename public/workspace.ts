@@ -1320,6 +1320,7 @@ export async function officeView() {
 
 /** Office › Documents: letters, proposals and reports, by folder. Agents write them, suggest changes, or read them. */
 export async function docsView() {
+  if (inFiles("docs")) return;
   const side = h("aside", { class: "side wsside", "aria-label": "Documents" });
   const col = h("main", { class: "center wscenter" });
   const data = await officeLoad("docs", side, col);
@@ -1783,13 +1784,24 @@ async function renderSheet(col, id) {
 }
 
 /**
+ * Draws a screen that has moved into the Files app, in its sealed frame, unless a file of that screen is open in
+ * Office's full editor (for sharing, comments, attachments, changes from agents and history), or the Files app added
+ * is from before that screen moved. Says whether it did.
+ */
+function inFiles(screen: "notes" | "docs") {
+  const filesApp = APPS.find((a) => a.id === "files" && a.added && a.entry && a.frames?.includes(screen));
+  if (!filesApp || (ui.ws?.open && ui.ws.host === screen)) return false;
+  appFrameView(filesApp, screen);
+  return true;
+}
+
+/**
  * Office › Notes: quick notes in notebooks, with tags. A note is private until the owner shares it. Notes are drawn
  * by the Files app in its sealed frame; a note opened in the full editor (to share it, comment, attach or look back
  * through its history), and Files from before its Notes screen, are drawn here.
  */
 export async function notesView() {
-  const filesApp = APPS.find((a) => a.id === "files" && a.added && a.entry);
-  if (filesApp && !(ui.ws?.open && ui.ws.host === "notes")) return appFrameView(filesApp, "notes");
+  if (inFiles("notes")) return;
   const side = h("aside", { class: "side wsside notesside", "aria-label": "Notes" });
   const col = h("main", { class: "center wscenter" });
   const data = await officeLoad("notes", side, col);

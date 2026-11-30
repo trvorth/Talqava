@@ -8,10 +8,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { catalogOf, packFolder, readKey } from "../app-sdk/src/cli.ts";
+import { editorForApps } from "./editor-for-apps.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const i = process.argv.indexOf("--key");
 const key = readKey(i > 0 ? process.argv[i + 1] : path.join(ROOT, "app-sdk/test-keys/talqava-test-key.json"));
+// Files writes with Office's own page editor. Office loads it as a module; an app's page can run only plain scripts
+// put inline, so it is wrapped to hand its parts to the page as window.TalqavaEditor. Nothing in it changes.
+fs.writeFileSync(path.join(ROOT, "apps/files/editor.js"), editorForApps(fs.readFileSync(path.join(ROOT, "public/vendor/editor.js"), "utf8")));
+fs.copyFileSync(path.join(ROOT, "public/vendor/editor.LICENSES.txt"), path.join(ROOT, "apps/files/editor.LICENSES.txt"));
+
 const out = path.join(ROOT, "app-catalog");
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);

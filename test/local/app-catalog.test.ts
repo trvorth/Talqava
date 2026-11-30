@@ -223,7 +223,15 @@ test("whoever had Sheets and Slides or Projects switched on under Labs gets them
   assert.deepEqual(inOffice(data, `store.saveConfig({ apps: [] }); return store.getConfig().apps;`), [], "removing them then sticks");
 });
 
-test("Files draws Notes in its own frame: notes stay private, outlive the app, and an app cannot share one", () => {
+test("the editor Files writes with is Office's own, as a plain script (run node scripts/build-apps.ts after changing it)", async () => {
+  const { editorForApps } = await import("../../scripts/editor-for-apps.ts");
+  const want = editorForApps(fs.readFileSync(path.join(ROOT, "public/vendor/editor.js"), "utf8"));
+  assert.equal(fs.readFileSync(path.join(ROOT, "apps/files/editor.js"), "utf8"), want);
+  assert.doesNotMatch(want, /<!--|<\/script/i);
+  assert.match(want, /window\.TalqavaEditor=Object\.freeze\(\{BLOCKS:\w+,createEditor:\w+,pageHref:\w+\}\)/);
+});
+
+test("Files draws Notes and Documents in its own frame: notes stay private, outlive the app, and an app cannot share one", () => {
   const r = inOffice(
     freshData(),
     `
@@ -233,9 +241,10 @@ test("Files draws Notes in its own frame: notes stay private, outlive the app, a
     const made = await apps.appCall("files", "files.add", [{ kind: "note", title: "Call notes", folder: "Clients", tags: ["reyes", "reyes", " "] }]);
     const saved = await apps.appCall("files", "files.save", [made.id, "# Call\\n- spring menu", made.rev]);
     const changed = await apps.appCall("files", "files.update", [made.id, { pinned: true, access: { everyone: true }, kind: "page" }]);
+    const doc = await apps.appCall("files", "files.add", [{ kind: "doc", title: "Proposal", folder: "Sales" }]);
     const sheet = await apps.appCall("files", "files.add", [{ kind: "sheet", title: "x" }]).then(() => "made", (e) => e.message);
     const listed = await apps.appCall("files", "files.list", ["note"]);
-    const agentSees = workspace.office(orgs.active(), "agent-1").files.map((f) => f.id);
+    const agentSees = workspace.office(orgs.active(), "agent-1").files.filter((f) => f.kind === "note").map((f) => f.id);
     await apps.addApp("contacts");
     const other = await apps.appCall("contacts", "files.list", []).then(() => "allowed", (e) => e.message);
     apps.removeApp("files");
@@ -243,10 +252,11 @@ test("Files draws Notes in its own frame: notes stay private, outlive the app, a
     await apps.addApp("files");
     await apps.appCall("files", "files.remove", [made.id]);
     const gone = (await apps.appCall("files", "files.list", ["note"])).files.length;
-    return { scripts: (page.html.match(/<script>/g) ?? []).length, csp: page.headers["content-security-policy"], made, saved, changed, sheet, listed, agentSees, other, kept, gone, deleted: workspace.deleted(orgs.active()).map((d) => d.id) };
+    return { editor: page.html.split("<script>")[2], scripts: (page.html.match(/<script>/g) ?? []).length, csp: page.headers["content-security-policy"], made, saved, changed, sheet, listed, agentSees, doc, other, kept, gone, deleted: workspace.deleted(orgs.active()).map((d) => d.id) };
   `,
   );
-  assert.equal(r.scripts, 2, "talqava-app.js and the app's own code, put in the page");
+  assert.equal(r.scripts, 3, "talqava-app.js, Office's page editor and the app's own code, put in the page");
+  assert.match(r.editor, /^\(\(\)=>\{/, "the editor runs as a plain script");
   assert.match(r.csp, /default-src 'none'/);
   assert.equal(r.made.kind, "note");
   assert.equal(r.made.private, true, "a note starts private");
@@ -256,6 +266,9 @@ test("Files draws Notes in its own frame: notes stay private, outlive the app, a
   assert.equal(r.changed.private, true, "who may see a note is not the app's to change");
   assert.equal(r.changed.kind, "note");
   assert.equal(r.sheet, "An app can make a note or a document.");
+  assert.equal(r.doc.kind, "doc");
+  assert.equal(r.doc.private, false, "a document starts open to agents, as in Office");
+  assert.equal(r.doc.readers, "Every agent");
   assert.deepEqual(r.listed.notebooks, ["Clients"]);
   assert.deepEqual(r.listed.files.map((f: any) => f.title), ["Call notes"]);
   assert.equal(r.listed.files[0].markdown, undefined, "the list carries no note's text");

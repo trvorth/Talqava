@@ -52,7 +52,13 @@ export interface Manifest {
   entry?: string;
   /** The oldest Office it works with. */
   office?: string;
+  /** For an "office" app with an entry: which of Office's own screens it now draws in its frame. */
+  frames?: Frame[];
 }
+
+/** Office's screens that have moved, or are moving, into an app's own frame. */
+export const FRAMES = ["notes", "docs", "library", "workspace"] as const;
+export type Frame = (typeof FRAMES)[number];
 
 const ID = /^[a-z][a-z0-9-]{1,30}$/;
 const VERSION = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
@@ -72,6 +78,7 @@ export function manifestProblems(m: any): string[] {
   else for (const p of m.permissions) if (!Object.hasOwn(PERMISSIONS, p)) out.push(`"${p}" is not a permission. The permissions are: ${Object.keys(PERMISSIONS).join(", ")}.`);
   if (m.screens !== "frame" && m.screens !== "office") out.push('screens must be "frame" or "office".');
   if ((m.screens === "frame" || m.entry !== undefined) && (typeof m.entry !== "string" || !FILE.test(m.entry) || !m.entry.endsWith(".html"))) out.push("entry must name the app's .html page.");
+  if (m.frames !== undefined && (m.screens !== "office" || !m.entry || !Array.isArray(m.frames) || m.frames.some((f: unknown) => !FRAMES.includes(f as Frame)))) out.push(`frames, when given, lists Office screens an "office" app with an entry now draws: ${FRAMES.join(", ")}.`);
   if (m.office !== undefined && !VERSION.test(m.office)) out.push("office, when given, must look like 0.1.0.");
   return out;
 }

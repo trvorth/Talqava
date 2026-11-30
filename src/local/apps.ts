@@ -281,7 +281,8 @@ const storeFile = (id: string) => path.join(DATA, "app-data", `${id}.json`);
 const str = (v: unknown, most = 200) => (typeof v === "string" ? v.slice(0, most) : "");
 
 // What an app is told about a file: enough to list, find and edit it. Who may see it is changed in Office itself.
-const fileInfo = (p: PageInfo) => ({ id: p.id, kind: p.kind, title: p.title, summary: p.summary, folder: p.folder, tags: p.tags, pinned: p.pinned, remindAt: p.remindAt, private: p.access.private, attached: p.attached, comments: p.comments, suggestions: p.suggestions, createdAt: p.createdAt, updatedAt: p.updatedAt });
+const readers = ({ access: a }: PageInfo) => (a.private ? "Private" : a.everyone ? "Every agent" : [...a.departments, ...(a.agents.length ? [`${a.agents.length} agent${a.agents.length === 1 ? "" : "s"}`] : [])].join(", ") || "Every agent");
+const fileInfo = (p: PageInfo) => ({ id: p.id, kind: p.kind, title: p.title, summary: p.summary, folder: p.folder, tags: p.tags, pinned: p.pinned, remindAt: p.remindAt, private: p.access.private, readers: readers(p), protected: p.protected, attached: p.attached, comments: p.comments, suggestions: p.suggestions, createdAt: p.createdAt, updatedAt: p.updatedAt, updatedBy: p.updatedBy });
 const fileText = (p: Page) => ({ ...fileInfo(p), markdown: p.markdown, rev: p.rev, files: p.files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size })) });
 /** The kinds of file an app may make. Sheets, slides and workspace pages come as their screens move. */
 const MAKES = new Set(["note", "doc"]);

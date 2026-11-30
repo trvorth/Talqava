@@ -1,18 +1,25 @@
 // Talqava Files: documents, notes, pages and the files you bring in. Its screens are moving out of Office one kind of
-// file at a time; this page holds the ones that have moved (Notes, so far), and Office draws the rest.
+// file at a time; this page holds the ones that have moved (Notes and Documents, so far), and Office draws the rest.
 //
-// Notes are kept by Office (talqava.files), so removing this app keeps them. A note is private until the owner shares
-// it: no agent can find or read it. Who may see a note, its comments, attachments and history are in Office's full
-// editor, which this page opens with talqava.ui.openFile; an app is never given a way to share a note.
+// Documents and notes are kept by Office (talqava.files), so removing this app keeps them. A note is private until the
+// owner shares it: no agent can find or read it. Who may see a file, changes agents suggest, comments, attachments,
+// history and Word files are in Office's full editor, which this page opens with talqava.ui.openFile; an app is never
+// given a way to share a file. Writing uses Office's own page editor (editor.js, window.TalqavaEditor).
 "use strict";
 
 const $side = document.getElementById("side");
 const $main = document.getElementById("main");
-const s = { screen: "notes", notebook: null, tag: null, q: "", open: null, writing: true };
-let list = { files: [], notebooks: [], tags: [] };
-let note = null; // the open note, with its text
+const SCREENS = {
+  notes: { kind: "note", name: "Notes", one: "note", many: "notes", group: "Notebook", groups: "Notebooks", none: "No notebook" },
+  docs: { kind: "doc", name: "Documents", one: "document", many: "documents", group: "Folder", groups: "Folders", none: "No folder" },
+};
+const s = { screen: "notes", folder: null, tag: null, q: "", open: null, hasTeam: false };
+let list = { files: [], folders: [], notebooks: [], tags: [] };
+let file = null; // the open file, with its text
+let editor = null; // the page editor for the open file
 let pending = null; // text typed and not yet saved
 let timer = 0;
+const here = () => SCREENS[s.screen];
 
 // ---------- small helpers ----------
 function h(tag, attrs = {}, ...kids) {
@@ -35,6 +42,7 @@ const day = (iso) => {
   return d.toLocaleDateString([], { day: "numeric", month: "short", ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
 };
 const tagsOf = (text) => [...new Set(String(text).split(",").map((t) => t.trim()).filter(Boolean))];
+const untitled = (t) => t || "Untitled";
 
 function banner(text) {
   const b = h("div", { class: "banner", role: "alert" }, text);
@@ -62,25 +70,24 @@ function dialog(title, body, yes) {
     d.showModal();
   });
 }
-// What the owner had open and chose, kept between visits.
-const remember = () => talqava.storage.set("notes", { notebook: s.notebook, tag: s.tag, open: s.open, writing: s.writing }).catch(() => {});
+// What the owner had open and chose on each screen, kept between visits.
+const remember = () => talqava.storage.set(s.screen, { folder: s.folder, tag: s.tag, open: s.open }).catch(() => {});
 
 // ---------- saving as the owner types ----------
 async function flush() {
   clearTimeout(timer);
-  if (pending == null || !note) return;
+  if (pending == null || !file) return;
   const text = pending;
   pending = null;
   setStatus("Saving…");
   try {
-    const saved = await talqava.files.save(note.id, text, note.rev);
-    // What came back may hold an agent's change merged in; the box is only replaced when nothing was typed meanwhile.
-    note = { ...saved, markdown: pending ?? saved.markdown };
-    const box = $main.querySelector("textarea.body");
-    if (pending == null && box && box.value !== saved.markdown) box.value = saved.markdown;
+    const saved = await talqava.files.save(file.id, text, file.rev);
+    // An agent's change made meanwhile comes back merged in; it is shown only when nothing was typed since.
+    file = { ...file, ...saved, markdown: pending ?? saved.markdown };
+    if (pending == null && editor && saved.markdown !== text) editor.setMarkdown(saved.markdown);
     const i = list.files.findIndex((f) => f.id === saved.id);
-    if (i >= 0) list.files[i] = { ...list.files[i], summary: saved.summary, updatedAt: saved.updatedAt };
-    setStatus("Saved");
+    if (i >= 0) list.files[i] = { ...list.files[i], summary: saved.summary, updatedAt: saved.updatedAt, updatedBy: saved.updatedBy };
+    setStatus(pending == null ? "Saved" : "Editing");
     drawSide();
   } catch (err) {
     pending = text;
@@ -88,9 +95,9 @@ async function flush() {
     banner(err.message);
   }
 }
-function typed(text) {
-  pending = text;
-  if (note) note.markdown = text;
+function typed() {
+  if (!editor) return;
+  pending = editor.markdown();
   setStatus("Editing");
   clearTimeout(timer);
   timer = setTimeout(flush, 800);
@@ -102,73 +109,74 @@ const setStatus = (text) => {
 window.addEventListener("pagehide", () => flush());
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());
 
-// ---------- the list of notes ----------
+// ---------- the list ----------
 async function load() {
   try {
-    list = await talqava.files.list("note");
+    list = await talqava.files.list("");
   } catch (err) {
     fill($side);
     return fill($main, h("div", { class: "banner" }, err.message));
   }
-  if (s.notebook && !list.notebooks.includes(s.notebook)) s.notebook = null;
+  if (s.folder && !groupsOf(mine()).includes(s.folder)) s.folder = null;
   if (s.tag && !list.tags.includes(s.tag)) s.tag = null;
   drawSide();
 }
+const mine = () => list.files.filter((f) => f.kind === here().kind);
+const groupsOf = (files) => [...new Set(files.map((f) => f.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
 function shown() {
   const needle = s.q.trim().toLowerCase();
-  return list.files.filter((n) => (!s.notebook || n.folder === s.notebook) && (!s.tag || n.tags.includes(s.tag)) && (!needle || `${n.title} ${n.summary} ${n.tags.join(" ")} ${n.folder} ${n.attached ?? ""}`.toLowerCase().includes(needle)));
+  return mine().filter((n) => (!s.folder || n.folder === s.folder) && (!s.tag || n.tags.includes(s.tag)) && (!needle || `${n.title} ${n.summary} ${n.tags.join(" ")} ${n.folder} ${n.attached ?? ""}`.toLowerCase().includes(needle)));
 }
 
 function drawSide() {
-  const notes = list.files;
-  const tags = [...new Set(notes.flatMap((n) => n.tags))].sort();
-  const here = shown();
-  const q = h("input", { type: "search", class: "search", value: s.q, placeholder: "Search notes", "aria-label": "Search notes" });
+  const sc = here();
+  const files = mine();
+  const groups = groupsOf(files);
+  const tags = s.screen === "notes" ? [...new Set(files.flatMap((n) => n.tags))].sort() : [];
+  const showing = shown();
+  const q = h("input", { type: "search", class: "search", value: s.q, placeholder: `Search ${sc.many}`, "aria-label": `Search ${sc.many}` });
   q.addEventListener("input", () => {
     s.q = q.value;
     drawSide();
+    if (!s.open) drawHome();
     const again = $side.querySelector("input[type=search]");
     again.focus();
     again.setSelectionRange(again.value.length, again.value.length);
   });
-  const pick = (label, on, set, n) => h("button", { class: `plain pick ${on ? "on" : ""}`, "aria-pressed": String(on), onclick: () => (set(), remember(), drawSide()) }, h("span", { class: "grow" }, label), h("span", { class: "note small" }, String(n)));
+  const pick = (label, on, set, n) => h("button", { class: `plain pick ${on ? "on" : ""}`, "aria-pressed": String(on), onclick: () => (set(), remember(), drawSide(), !s.open && drawHome()) }, h("span", { class: "grow" }, label), h("span", { class: "note small" }, String(n)));
+  const card = (n) =>
+    h(
+      "button",
+      { class: `plain filecard ${s.open === n.id ? "on" : ""}`, "aria-current": s.open === n.id ? "true" : null, onclick: () => openFile(n.id) },
+      h("span", { class: "row" }, h("b", { class: "grow" }, n.pinned ? "📌 " : "", untitled(n.title)), n.suggestions ? h("span", { class: "count", title: "Changes from your team, waiting for you" }, String(n.suggestions)) : null),
+      s.screen === "notes" && n.summary ? h("span", { class: "sum" }, n.summary.slice(0, 110)) : null,
+      h("span", { class: "note small" }, `${day(n.updatedAt)}${n.folder ? `, ${n.folder}` : ""}, ${n.private ? "private" : s.screen === "notes" ? "shared with agents" : n.readers.toLowerCase()}`),
+    );
   fill(
     $side,
-    h("div", { class: "row sidehead" }, h("button", { class: `plain home ${s.open ? "" : "on"}`, onclick: () => openNote(null) }, "Notes"), h("button", { class: "small", onclick: () => newNote() }, "+ Note")),
-    h("button", { class: "plain small clip", onclick: clip }, "Save a web page as a note"),
+    h("div", { class: "row sidehead" }, h("button", { class: `plain home ${s.open ? "" : "on"}`, onclick: () => openFile(null) }, sc.name), h("button", { class: "small", onclick: () => newFile() }, s.screen === "notes" ? "+ Note" : "+ Document")),
+    s.screen === "notes" ? h("button", { class: "plain small clip", onclick: clip }, "Save a web page as a note") : null,
     q,
-    h("div", { class: "label" }, "Notebooks"),
-    pick("All notes", !s.notebook, () => (s.notebook = null), notes.length),
-    list.notebooks.map((name) => pick(name, s.notebook === name, () => (s.notebook = name), notes.filter((n) => n.folder === name).length)),
-    tags.length ? [h("div", { class: "label" }, "Tags"), h("div", { class: "row wrap tags" }, tags.map((t) => h("button", { class: `chip ${s.tag === t ? "on" : ""}`, "aria-pressed": String(s.tag === t), onclick: () => ((s.tag = s.tag === t ? null : t), remember(), drawSide()) }, t)))] : null,
-    h("div", { class: "label" }, count(here.length, "note", "notes")),
-    h(
-      "div",
-      { class: "cards" },
-      here.map((n) =>
-        h(
-          "button",
-          { class: `plain notecard ${s.open === n.id ? "on" : ""}`, "aria-current": s.open === n.id ? "true" : null, onclick: () => openNote(n.id) },
-          h("b", {}, n.pinned ? "📌 " : "", n.title || "Untitled"),
-          n.summary ? h("span", { class: "sum" }, n.summary.slice(0, 110)) : null,
-          h("span", { class: "note small" }, `${day(n.updatedAt)}${n.folder ? `, ${n.folder}` : ""}${n.private ? ", private" : ", shared with agents"}`),
-        ),
-      ),
-    ),
-    notes.length ? null : h("p", { class: "note small calm" }, "No notes yet."),
+    h("div", { class: "label" }, sc.groups),
+    pick(`All ${sc.many}`, !s.folder, () => (s.folder = null), files.length),
+    groups.map((name) => pick(name, s.folder === name, () => (s.folder = name), files.filter((n) => n.folder === name).length)),
+    tags.length ? [h("div", { class: "label" }, "Tags"), h("div", { class: "row wrap tags" }, tags.map((t) => h("button", { class: `chip ${s.tag === t ? "on" : ""}`, "aria-pressed": String(s.tag === t), onclick: () => ((s.tag = s.tag === t ? null : t), remember(), drawSide(), !s.open && drawHome()) }, t)))] : null,
+    h("div", { class: "label" }, count(showing.length, sc.one, sc.many)),
+    h("div", { class: "cards" }, showing.map(card)),
+    files.length ? null : h("p", { class: "note small calm" }, `No ${sc.many} yet.`),
   );
   document.body.classList.toggle("reading", Boolean(s.open));
 }
 
-// ---------- making, opening and removing notes ----------
-async function newNote() {
+// ---------- making, opening and removing ----------
+async function newFile() {
   await flush();
-  const made = await act(() => talqava.files.add({ kind: "note", title: "", folder: s.notebook ?? "", tags: s.tag ? [s.tag] : [] }));
+  const made = await act(() => talqava.files.add({ kind: here().kind, title: "", folder: s.folder ?? "", tags: s.tag ? [s.tag] : [] }));
   if (!made) return;
   list.files.unshift(made);
-  await openNote(made.id, made);
-  $main.querySelector("input.title")?.select();
+  await openFile(made.id, made);
+  $main.querySelector("input.title")?.focus();
 }
 
 async function clip() {
@@ -179,18 +187,20 @@ async function clip() {
   const made = await act(() => talqava.files.clip(got), "Saved as a note. It is private until you share it.");
   if (!made) return;
   await load();
-  await openNote(made.id, made);
+  await openFile(made.id, made);
 }
 
-async function openNote(id, got = null) {
+async function openFile(id, got = null) {
   await flush();
+  editor?.destroy();
+  editor = null;
   s.open = id;
-  note = null;
+  file = null;
   remember();
   drawSide();
   if (!id) return drawHome();
   try {
-    note = got ?? (await talqava.files.get(id));
+    file = got ?? (await talqava.files.get(id));
   } catch (err) {
     s.open = null;
     remember();
@@ -198,18 +208,18 @@ async function openNote(id, got = null) {
     drawHome();
     return banner(err.message);
   }
-  if (s.open === id) drawNote();
+  if (s.open === id) drawFile();
 }
 
-async function removeNote() {
-  if (!note) return;
-  if (!(await talqava.ui.confirm(`Remove “${note.title || "Untitled"}”?`, "It goes to Deleted in Files, where you can bring it back for 30 days.", "Remove"))) return;
+async function removeFile() {
+  if (!file) return;
+  if (!(await talqava.ui.confirm(`Remove “${untitled(file.title)}”?`, "It goes to Deleted in Files, where you can bring it back for 30 days.", "Remove"))) return;
   pending = null;
   clearTimeout(timer);
-  const id = note.id;
+  const id = file.id;
   if (await act(() => talqava.files.remove(id), "Removed. It is in Deleted for 30 days.")) {
     list.files = list.files.filter((f) => f.id !== id);
-    await openNote(null);
+    await openFile(null);
     load();
   }
 }
@@ -217,139 +227,197 @@ async function removeNote() {
 const change = (patch) =>
   act(async () => {
     await flush();
-    const id = note.id;
+    const id = file.id;
     const saved = await talqava.files.update(id, patch);
     await load();
-    if (note?.id !== id) return;
-    note = { ...note, ...saved, markdown: note.markdown };
-    // Drawn again with what was saved; the field the owner moved on to keeps its place.
-    const on = document.activeElement?.getAttribute("aria-label");
-    drawNote();
-    if (on) $main.querySelector(`[aria-label="${CSS.escape(on)}"]`)?.focus();
+    if (file?.id !== id) return;
+    file = { ...file, ...saved, markdown: file.markdown };
+    drawHead();
   });
+
+const full = (id = file?.id) => flush().then(() => id && talqava.ui.openFile(id));
 
 // ---------- the screens ----------
 function drawHome() {
+  const sc = here();
+  editor?.destroy();
+  editor = null;
+  if (s.screen === "notes") {
+    return fill(
+      $main,
+      h("div", { class: "intro" }, h("h1", {}, "Notes"), h("p", { class: "lead" }, "Quick notes, meeting notes and ideas. A note is private: no agent can find or read it, and it is never sent to an AI model, until you choose who can see it.")),
+      h("div", { class: "row" }, h("button", { class: "primary", onclick: () => newFile() }, "+ New note")),
+      h("div", { class: "card quiet" }, h("b", {}, "What a note can become"), h("ul", {}, h("li", {}, "A task: open the note's ⋯ menu and hand it to your team."), h("li", {}, "A document, when it grows into a letter or proposal."), h("li", {}, "A Workspace page, when it becomes a procedure agents should follow."))),
+    );
+  }
+  const docs = shown();
+  const waiting = mine().filter((f) => f.suggestions);
+  let ask = null;
+  if (s.hasTeam) {
+    const what = h("input", { placeholder: "e.g. A one-page proposal for a new customer, using our price list", "aria-label": "What should the document say" });
+    const send = () => {
+      const text = what.value.trim();
+      if (!text) return banner("Say what the document should be.");
+      talqava.team.ask({ name: `Write: ${text}`.slice(0, 80), text: `Write this document: ${text}\n\nBefore you write, look in the workspace for pages that apply (prices, procedures, rules) and follow them. Save the finished document with the workspace tool: action "file", kind "document", with a clear title. Say in your report where it is.` }).then(() => (what.value = ""), (err) => banner(err.message));
+    };
+    what.addEventListener("keydown", (e) => e.key === "Enter" && send());
+    ask = h("div", { class: "card quiet" }, h("b", {}, "Have your team write one"), h("p", { class: "note" }, "Say what it should be. You see the task and send it."), h("div", { class: "row askrow" }, what, h("button", { onclick: send }, "Ask")));
+  }
   fill(
     $main,
-    h("div", { class: "intro" }, h("h1", {}, "Notes"), h("p", { class: "lead" }, "Quick notes, meeting notes and ideas. A note is private: no agent can find or read it, and it is never sent to an AI model, until you choose who can see it.")),
-    h("div", { class: "row" }, h("button", { class: "primary", onclick: () => newNote() }, "+ New note")),
-    h("div", { class: "card quiet" }, h("b", {}, "What a note can become"), h("ul", {}, h("li", {}, "A task: open the note in the full editor and give it to an agent."), h("li", {}, "A document, when it grows into a letter or proposal."), h("li", {}, "A Workspace page, when it becomes a procedure agents should follow."))),
+    h("div", { class: "intro" }, h("h1", {}, sc.name), h("p", { class: "lead" }, "Letters, proposals, reports and policies. A document you write is open to your agents unless you choose otherwise, and what they change waits for your yes.")),
+    h("div", { class: "row" }, h("button", { class: "primary", onclick: () => newFile() }, "+ New document")),
+    waiting.length ? h("div", { class: "card quiet waiting" }, h("b", {}, `${count(waiting.length, "document has", "documents have")} changes from your team waiting.`), h("div", { class: "row wrap" }, waiting.map((f) => h("button", { class: "small", onclick: () => full(f.id) }, untitled(f.title))))) : null,
+    ask,
+    docs.length
+      ? h(
+          "div",
+          { class: "card table" },
+          h(
+            "table",
+            {},
+            h("thead", {}, h("tr", {}, ["Name", "Folder", "Last change", "Who can read it"].map((t) => h("th", { scope: "col" }, t)))),
+            h("tbody", {}, docs.map((f) => h("tr", {}, h("td", {}, h("button", { class: "plain link", onclick: () => openFile(f.id) }, untitled(f.title)), f.protected ? h("span", { class: "tag" }, "protected") : null), h("td", {}, f.folder || "—"), h("td", {}, `${f.updatedBy}, ${day(f.updatedAt)}`), h("td", {}, f.readers)))),
+          ),
+        )
+      : mine().length
+        ? h("p", { class: "note" }, "No documents match.")
+        : null,
   );
 }
 
-function drawNote() {
-  const n = note;
+// The row above an open file, and its name, folder and tags. Drawn again after a change; the writing is left alone.
+function drawHead() {
+  const n = file;
+  const sc = here();
+  const head = $main.querySelector(".filehead");
+  if (!head) return;
   const title = h("input", { class: "title", value: n.title === "Untitled" ? "" : n.title, placeholder: "Untitled", maxlength: 200, "aria-label": "Title" });
   title.addEventListener("change", () => change({ title: title.value }));
-  const notebook = h("input", { value: n.folder, list: "notebooks", placeholder: "No notebook", maxlength: 80, "aria-label": "Notebook" });
-  notebook.addEventListener("change", () => change({ folder: notebook.value.trim() }));
-  const tags = h("input", { value: n.tags.join(", "), placeholder: "Tags, with commas between", "aria-label": "Tags" });
-  tags.addEventListener("change", () => change({ tags: tagsOf(tags.value) }));
-  const body = h("textarea", { class: "body", placeholder: "Write here. # for a heading, - for a list, [ ] for a to-do.", "aria-label": "The note" });
-  body.value = n.markdown;
-  body.addEventListener("input", () => typed(body.value));
-  body.addEventListener("blur", () => flush());
-  const full = () => flush().then(() => talqava.ui.openFile(n.id));
+  title.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), editor?.focus("start")));
+  const folder = h("input", { value: n.folder, list: "groups", placeholder: sc.none, maxlength: 80, "aria-label": sc.group });
+  folder.addEventListener("change", () => change({ folder: folder.value.trim() }));
+  const tags = s.screen === "notes" ? h("input", { value: n.tags.join(", "), placeholder: "Tags, with commas between", "aria-label": "Tags" }) : null;
+  tags?.addEventListener("change", () => change({ tags: tagsOf(tags.value) }));
+  const handTo = s.hasTeam
+    ? h("button", { class: "plain", onclick: () => talqava.team.ask({ name: untitled(n.title).slice(0, 120), text: s.screen === "notes" ? `Here is my note “${untitled(n.title)}”:\n\n${(editor?.markdown() ?? n.markdown).slice(0, 3500)}\n\n` : `This is about the document “${untitled(n.title)}” in Files. Read it first, then ` }).catch((err) => banner(err.message)) }, s.screen === "notes" ? "Hand it to your team" : "Ask your team about it")
+    : null;
   const menu = h(
     "details",
     { class: "menu" },
-    h("summary", { "aria-label": `More for ${n.title}`, title: "More" }, "⋯"),
-    h("div", { class: "menulist" }, h("button", { class: "plain", onclick: full }, "Who can see it, comments and history"), h("button", { class: "plain danger", onclick: removeNote }, "Remove note")),
+    h("summary", { "aria-label": "More", title: "More" }, "⋯"),
+    h("div", { class: "menulist" }, h("button", { class: "plain", onclick: () => full() }, s.screen === "notes" ? "Who can see it, comments and history" : "Sharing, changes, history and Word"), handTo, h("button", { class: "plain danger", onclick: removeFile }, `Remove ${sc.one}`)),
   );
-  const mode = (writing) => h("button", { class: `chip ${s.writing === writing ? "on" : ""}`, "aria-pressed": String(s.writing === writing), onclick: () => (flush(), (s.writing = writing), remember(), drawNote()) }, writing ? "Write" : "Read");
-  const extras = [n.files.length ? count(n.files.length, "attachment", "attachments") : "", n.comments ? count(n.comments, "comment", "comments") : "", n.suggestions ? count(n.suggestions, "suggested change", "suggested changes") : ""].filter(Boolean);
+  const on = document.activeElement?.getAttribute("aria-label");
   fill(
-    $main,
+    head,
     h(
       "div",
       { class: "row notehead" },
-      h("button", { class: "plain small back", onclick: () => openNote(null) }, "← Notes"),
-      h("span", { class: `tag ${n.private ? "" : "shared"}`, title: n.private ? "No agent can find or read this note." : "Agents you chose can read this note." }, n.private ? "Private" : "Shared with agents"),
+      h("button", { class: "plain small back", onclick: () => openFile(null) }, `← ${sc.name}`),
+      h("span", { class: `tag ${n.private ? "" : "shared"}`, title: n.private ? "No agent can find or read it." : "Agents you chose can read it." }, n.private ? "Private" : s.screen === "notes" ? "Shared with agents" : n.readers),
+      n.protected ? h("span", { class: "tag" }, "Protected") : null,
       h("span", { class: "status note small", role: "status" }, ""),
       h("span", { class: "grow" }),
-      h("button", { class: `plain small ${n.pinned ? "on" : ""}`, "aria-pressed": String(n.pinned), onclick: () => change({ pinned: !n.pinned }) }, n.pinned ? "Pinned" : "Pin"),
+      s.screen === "notes" ? h("button", { class: `plain small ${n.pinned ? "on" : ""}`, "aria-pressed": String(n.pinned), onclick: () => change({ pinned: !n.pinned }) }, n.pinned ? "Pinned" : "Pin") : null,
       menu,
     ),
+    n.suggestions ? h("div", { class: "card quiet waiting row wrap" }, h("span", { class: "grow" }, `${count(n.suggestions, "change", "changes")} from your team waiting for your yes.`), h("button", { class: "small", onclick: () => full() }, "See the changes")) : null,
     title,
-    h("div", { class: "row two" }, h("label", {}, "Notebook", notebook), h("label", {}, "Tags", tags)),
-    h("datalist", { id: "notebooks" }, list.notebooks.map((x) => h("option", { value: x }))),
-    h("div", { class: "row modes", role: "group", "aria-label": "Write or read" }, mode(true), mode(false)),
-    s.writing ? body : h("div", { class: "read" }, n.markdown.trim() ? markdown(n.markdown) : h("p", { class: "note" }, "Nothing written yet.")),
-    extras.length || !n.private ? h("p", { class: "note small foot" }, extras.length ? `${extras.join(", ")}. ` : "", h("button", { class: "plain link", onclick: full }, "Open in the full editor")) : null,
+    h("div", { class: "row two" }, h("label", {}, sc.group, folder), tags ? h("label", {}, "Tags", tags) : null),
+    h("datalist", { id: "groups" }, groupsOf(mine()).map((x) => h("option", { value: x }))),
   );
+  if (on) head.querySelector(`[aria-label="${CSS.escape(on)}"]`)?.focus();
+}
+
+function drawFile() {
+  const n = file;
+  editor?.destroy();
+  editor = null;
+  const head = h("div", { class: "filehead" });
+  const surface = h("div", { class: "wseditor" });
+  const menu = h("div", { class: "slashmenu", role: "listbox", hidden: true });
+  const extras = [n.files.length ? count(n.files.length, "attachment", "attachments") : "", n.comments ? count(n.comments, "comment", "comments") : ""].filter(Boolean);
+  fill(
+    $main,
+    head,
+    toolbar(),
+    h("div", { class: "paper" }, surface),
+    menu,
+    extras.length ? h("p", { class: "note small foot" }, `${extras.join(", ")}. `, h("button", { class: "plain link", onclick: () => full() }, "Open in the full editor")) : null,
+  );
+  drawHead();
+  editor = window.TalqavaEditor.createEditor(surface, {
+    markdown: n.markdown,
+    placeholder: s.screen === "notes" ? "Write here, type / for headings, lists and to-dos, or [[ to link a file" : "Write here, type / for headings, lists and tables, or [[ to link a file",
+    onChange: typed,
+    onSlash: (q, at) => slashMenu(menu, q, at),
+    onSlashEnd: () => (menu.hidden = true),
+    onLink: (q, at) => linkMenu(menu, q, at),
+    onLinkEnd: () => (menu.hidden = true),
+  });
+  // A link to another of the owner's files opens it with a Ctrl or ⌘ click; this sealed page can follow no other address.
+  surface.addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[href]");
+    if (!a) return;
+    e.preventDefault();
+    const page = /^#page\/([\w-]+)$/.exec(a.getAttribute("href"));
+    if (page && (e.metaKey || e.ctrlKey)) talqava.ui.openFile(page[1]);
+  });
   document.body.classList.add("reading");
 }
 
-// ---------- reading a note: Markdown, drawn without ever putting text in as HTML ----------
-function inline(text) {
-  const out = [];
-  const re = /(\*\*([^*]+)\*\*|\*([^*]+)\*|_([^_]+)_|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\))/g;
-  let at = 0;
-  for (const m of text.matchAll(re)) {
-    if (m.index > at) out.push(text.slice(at, m.index));
-    if (m[2]) out.push(h("strong", {}, m[2]));
-    else if (m[3] || m[4]) out.push(h("em", {}, m[3] || m[4]));
-    else if (m[5]) out.push(h("code", {}, m[5]));
-    else {
-      // A link to another of the owner's pages opens it in Office; any other address is shown, since this page can go nowhere.
-      const page = /^#page\/([\w-]+)$/.exec(m[7]);
-      out.push(page ? h("button", { class: "plain link", onclick: () => talqava.ui.openFile(page[1]) }, m[6]) : h("span", { class: "link", title: m[7] }, m[6]));
-    }
-    at = m.index + m[0].length;
-  }
-  if (at < text.length) out.push(text.slice(at));
-  return out;
+// ---------- writing: the toolbar and the "/" and "[[" menus ----------
+function toolbar() {
+  const b = (label, run) => h("button", { class: "plain tool", onmousedown: (e) => e.preventDefault(), onclick: run }, label);
+  const block = (id) => () => editor?.block(id);
+  return h(
+    "div",
+    { class: "row wrap toolbar", role: "toolbar", "aria-label": "Formatting" },
+    b("Text", block("text")),
+    b("Heading", block("h2")),
+    b("Smaller heading", block("h3")),
+    h("span", { class: "sep" }),
+    b("Bold", () => editor?.format("bold")),
+    b("Italic", () => editor?.format("italic")),
+    h("span", { class: "sep" }),
+    b("List", block("bullets")),
+    b("Numbered list", block("numbers")),
+    b("Checklist", block("checklist")),
+    s.screen === "docs" ? b("Table", block("table")) : null,
+    b("Link", async () => {
+      const box = h("input", { type: "url", placeholder: "https://", "aria-label": "Address" });
+      const got = await dialog("Link", h("div", { class: "form" }, h("label", {}, "The address. Leave it empty to take a link off.", box)), ["Set link", () => box.value.trim()]);
+      if (got != null) editor?.format("link", got);
+    }),
+  );
 }
-function markdown(md) {
-  const out = [];
-  const lines = md.replace(/\r/g, "").split("\n");
-  let listEl = null;
-  let para = [];
-  const endPara = () => (para.length && out.push(h("p", {}, inline(para.join(" ")))), (para = []));
-  const endList = () => (listEl = null);
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^```/.test(line)) {
-      endPara(), endList();
-      const code = [];
-      while (++i < lines.length && !/^```/.test(lines[i])) code.push(lines[i]);
-      out.push(h("pre", {}, h("code", {}, code.join("\n"))));
-      continue;
-    }
-    const head = /^(#{1,4})\s+(.*)$/.exec(line);
-    const item = /^\s*(?:[-*+]|(\d+)[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/.exec(line);
-    if (head) {
-      endPara(), endList();
-      out.push(h(`h${Math.min(head[1].length + 1, 5)}`, {}, inline(head[2])));
-    } else if (item) {
-      endPara();
-      const tag = item[1] ? "ol" : "ul";
-      if (!listEl || listEl.tagName.toLowerCase() !== tag) out.push((listEl = h(tag, {})));
-      listEl.append(h("li", { class: item[2] ? "todo" : null }, item[2] ? h("input", { type: "checkbox", checked: item[2] !== " ", disabled: true, "aria-label": item[2] !== " " ? "Done" : "Not done" }) : null, inline(item[3])));
-    } else if (/^>\s?/.test(line)) {
-      endPara(), endList();
-      out.push(h("blockquote", {}, inline(line.replace(/^>\s?/, ""))));
-    } else if (/^(-{3,}|\*{3,})$/.test(line.trim())) {
-      endPara(), endList();
-      out.push(h("hr"));
-    } else if (!line.trim()) {
-      endPara(), endList();
-    } else {
-      endList();
-      para.push(line.trim());
-    }
-  }
-  endPara();
-  return out;
+
+function placeMenu(menu, at) {
+  menu.hidden = false;
+  menu.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - 290))}px`;
+  menu.style.top = `${at.bottom + 6 + window.scrollY}px`;
+}
+function slashMenu(menu, q, at) {
+  const blocks = window.TalqavaEditor.BLOCKS.filter((b) => (s.screen === "docs" || b.id !== "table") && (!q || b.words.includes(q) || b.label.toLowerCase().includes(q)));
+  if (!blocks.length) return (menu.hidden = true);
+  fill(menu, blocks.map((b) => h("button", { class: "plain item", role: "option", onmousedown: (e) => e.preventDefault(), onclick: () => editor?.block(b.id) }, h("b", {}, b.label), h("span", { class: "note small" }, b.hint))));
+  placeMenu(menu, at);
+}
+function linkMenu(menu, q, at) {
+  const found = list.files.filter((f) => f.id !== file?.id && untitled(f.title).toLowerCase().includes(q)).slice(0, 8);
+  fill(menu, found.length ? found.map((f) => h("button", { class: "plain item", role: "option", onmousedown: (e) => e.preventDefault(), onclick: () => editor?.linkPage(f.id, untitled(f.title)) }, h("b", {}, untitled(f.title)), h("span", { class: "note small" }, f.kind === "note" ? "Note" : "Document"))) : h("p", { class: "note small calm" }, "No document or note by that name."));
+  placeMenu(menu, at);
 }
 
 // ---------- start ----------
 talqava.ready.then(async (info) => {
-  s.screen = info.screen || "notes";
-  const kept = await talqava.storage.get("notes").catch(() => null);
-  if (kept && typeof kept === "object") Object.assign(s, { notebook: kept.notebook ?? null, tag: kept.tag ?? null, open: kept.open ?? null, writing: kept.writing !== false });
+  s.screen = Object.hasOwn(SCREENS, info.screen) ? info.screen : "notes";
+  s.hasTeam = Boolean(info.hasTeam);
+  document.title = here().name;
+  $side.setAttribute("aria-label", here().name);
+  const kept = await talqava.storage.get(s.screen).catch(() => null);
+  if (kept && typeof kept === "object") Object.assign(s, { folder: kept.folder ?? null, tag: kept.tag ?? null, open: kept.open ?? null });
   await load();
-  const open = s.open && list.files.some((f) => f.id === s.open) ? s.open : null;
-  await openNote(open);
+  await openFile(s.open && mine().some((f) => f.id === s.open) ? s.open : null);
 });

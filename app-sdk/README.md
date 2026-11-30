@@ -49,6 +49,7 @@ my-app/
 | `permissions` | What it may ask Office for (below). An app that needs none lists `[]`. |
 | `screens` | `"frame"`: the app's own page, in a sealed frame. `"office"` is only for Talqava's own apps whose screens are still drawn by Office. |
 | `entry` | The page Office opens, for `"frame"`. An `"office"` app may name one too, for the screens that have already moved into it. |
+| `frames` | For an `"office"` app with an `entry`: which of Office's screens it now draws itself (`notes`, `docs`, `library`, `workspace`). |
 | `office` | The oldest Talqava Office it works with. |
 
 Check a manifest with `npx talqava-app check my-app`.
