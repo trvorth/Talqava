@@ -1,5 +1,6 @@
 {
   "projectId": "6b0c9eb9003662dc21cf",
+  "endpoint": "https://nyc.cloud.appwrite.io/v1",
   "projectName": "Talqava",
   "settings": {
     "auth": {
@@ -253,7 +254,8 @@
         },
         {
           "key": "state",
-          "type": "enum",
+          "type": "string",
+          "format": "enum",
           "elements": [
             "pending",
             "stored"
@@ -262,7 +264,8 @@
         },
         {
           "key": "kind",
-          "type": "enum",
+          "type": "string",
+          "format": "enum",
           "elements": [
             "files",
             "contacts",
