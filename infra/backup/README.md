@@ -38,6 +38,11 @@ whole Region or the AWS project itself; that needs a second provider.
 The steps stop if the vault is missing or belongs to anyone else, so nothing
 can be sent to a stranger's bucket of the same name.
 
+## Getting things back
+
+The restore tools and the step-by-step for each kind of loss, plus the
+quarterly drill, are in [restore/RESTORE.md](restore/RESTORE.md).
+
 ## How long things are kept, once it is all running
 
 - Copies of files: deleted files leave the vault about 31 days later.
