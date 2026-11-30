@@ -25,6 +25,7 @@ function fakeSite() {
   const code = "123456";
   let signedIn = true;
   let failDelete = false;
+  let failUploads = 0;
   let labels: string[] = [];
   const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
   const err = (status: number, type: string) => json(status, { message: type, code: status, type });
@@ -57,6 +58,7 @@ function fakeSite() {
     if (route === "/functions/support/executions") return json(201, { status: "completed", responseStatusCode: 201, responseBody: "{}" });
     if (route === "/storage/buckets/backups/files" && method === "GET") return json(200, { total: kept.length, files: kept.map(({ data, ...f }) => ({ ...f, chunksTotal: 1, chunksUploaded: 1 })) });
     if (route === "/storage/buckets/backups/files" && method === "POST") {
+      if (failUploads-- > 0) return err(504, "general_timeout");
       const form = init.body as FormData;
       const piece = Buffer.from(await (form.get("file") as Blob).arrayBuffer());
       const id = String(form.get("fileId"));
@@ -72,7 +74,7 @@ function fakeSite() {
       }
       if (!data.subarray(0, 17).equals(Buffer.from("TALQAVA-BACKUP-1\n"))) return err(400, "storage_file_type_unsupported");
       assert.deepEqual(form.getAll("permissions[]"), ['read("user:user1")', 'delete("user:user1")'], "only the owner may read or remove it");
-      kept.push({ $id: id, name: (form.get("file") as File).name, sizeOriginal: data.length, signature: crypto.createHash("md5").update(data).digest("hex"), $createdAt: new Date().toISOString(), data });
+      kept.push({ $id: id, name: (form.get("file") as File).name, sizeOriginal: data.length, signature: range ? "multipart-etag-4" : crypto.createHash("md5").update(data).digest("hex"), $createdAt: new Date().toISOString(), data });
       // The service keeps the newest arrivals, as its function does.
       while (kept.length > 3) kept.shift();
       return json(201, { $id: id });
@@ -86,7 +88,7 @@ function fakeSite() {
     }
     return err(404, "general_route_not_found");
   }) as typeof fetch;
-  return { get, asked, kept, code, secret, prefs: () => prefs, revoke: () => (signedIn = false), failDelete: (on: boolean) => (failDelete = on), label: (l: string[]) => (labels = l) };
+  return { get, asked, kept, code, secret, prefs: () => prefs, revoke: () => (signedIn = false), failDelete: (on: boolean) => (failDelete = on), label: (l: string[]) => (labels = l), failUploads: (n: number) => (failUploads = n) };
 }
 
 /** Signs in on the pretend service, the way the owner does: email, then the code. */
@@ -166,7 +168,7 @@ test("a backup goes off-site exactly as it is on disk, encrypted, and comes back
   assert.equal(B.testRestore("correct horse battery staple").files > 0, true);
 
   // Damaged on the way: nothing is saved.
-  site.kept[0].signature = "0".repeat(32);
+  site.kept[0].data = Buffer.concat([site.kept[0].data.subarray(0, -1), Buffer.from([site.kept[0].data.at(-1)! ^ 1])]);
   fs.rmSync(made.file);
   await assert.rejects(A.fetchBackup(site.kept[0].$id, site.get), /damaged on the way/);
   assert.equal(fs.existsSync(made.file), false);
@@ -185,6 +187,11 @@ test("a large backup goes in 5 MB pieces, and only the newest 3 are kept", async
   assert.equal(pieces[0].headers["content-range"], `bytes 0-${5 * 1024 * 1024 - 1}/${big.length}`);
   assert.equal(pieces[1].headers["x-appwrite-id"], (pieces[0].body as FormData).get("fileId"));
   assert.ok(site.kept.at(-1)!.data.equals(big), "put back together exactly");
+  assert.equal((await A.sendBackup("talqava-2026-11-20-02-00.tqbackup", site.get)).already, true, "known by its own checksum, not the service's");
+  fs.rmSync(path.join(dir, "talqava-2026-11-20-02-00.tqbackup"));
+  assert.equal((await A.fetchBackup(site.kept.at(-1)!.$id, site.get)).name, "talqava-2026-11-20-02-00.tqbackup", "a large one comes back, under its own name");
+  assert.ok(fs.readFileSync(path.join(dir, "talqava-2026-11-20-02-00.tqbackup")).equals(big));
+  site.failUploads(2);
   for (const day of ["21", "22", "23"]) {
     fs.writeFileSync(path.join(dir, `talqava-2026-11-${day}-02-00.tqbackup`), Buffer.concat([Buffer.from("TALQAVA-BACKUP-1\n"), Buffer.from(day)]));
     await A.sendBackup(`talqava-2026-11-${day}-02-00.tqbackup`, site.get);

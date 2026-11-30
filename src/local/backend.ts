@@ -79,9 +79,12 @@ export interface PieceAddress {
 
 export class BackendError extends Error {
   kind: "unreachable" | "signed-out" | "refused";
-  constructor(kind: BackendError["kind"], message: string) {
+  /** The service's own status number, when it answered. */
+  status?: number;
+  constructor(kind: BackendError["kind"], message: string, status?: number) {
     super(message);
     this.kind = kind;
+    this.status = status;
   }
 }
 

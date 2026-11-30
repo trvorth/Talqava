@@ -4,6 +4,7 @@
 // TALQAVA_ACCOUNT_PROJECT point at another project set up the same way. The project makes sure
 // each account sees only its own files and stays within its plan.
 import crypto from "node:crypto";
+import os from "node:os";
 import { setting } from "../core/index.ts";
 import { BackendError, type Backend, type Fetch, type PieceAddress, type Plan, type Session, type SpaceUsage } from "./backend.ts";
 
@@ -28,6 +29,16 @@ const off = () => !/^https?:\/\//.test(url());
 const cookie = () => `a_session_${project()}`;
 const label = () => (url() === HOME_URL && project() === HOME_PROJECT ? "Talqava's accounts service" : off() ? "Talqava's accounts service" : new URL(url()).host);
 
+/**
+ * Says which app and system is asking, in the form the service recognises, so its sign-in email can name the system
+ * instead of "UNKNOWN". The app's name is not one it knows, so it leaves that out.
+ */
+const AGENT = `Mozilla/5.0 (${process.platform === "darwin" ? "Macintosh; Intel Mac OS X 10_15_7" : process.platform === "win32" ? "Windows NT 10.0; Win64; x64" : `X11; Linux ${os.arch()}`}) Talqava`;
+
+/** The service keeps no checksum of a whole file that came in pieces, so a backup's own goes in its name there. */
+const nameThere = (name: string, checksum: string) => `${name.replace(/\.tqbackup$/, "")}.${checksum}.tqbackup`;
+const nameHere = (name: string) => ((m) => (m ? { name: `${m[1]}.tqbackup`, checksum: m[2] } : null))(/^(.+)\.([0-9a-f]{64})\.tqbackup$/.exec(name));
+
 /** Plain sentences for the service's refusals, by its error type. */
 const SAID: Record<string, string> = {
   user_invalid_token: "That code is not right, or it has run out. Check the email, or ask for a new code.",
@@ -50,7 +61,7 @@ interface Asking {
 
 async function call(method: string, route: string, opts: Asking, get: Fetch = fetch): Promise<Response> {
   if (!opts.at && off()) throw new BackendError("refused", "Talqava accounts are turned off on this computer.");
-  const headers: Record<string, string> = { accept: "application/json", "x-appwrite-project": project(), ...opts.headers };
+  const headers: Record<string, string> = { accept: "application/json", "user-agent": AGENT, "x-appwrite-project": project(), ...opts.headers };
   if (opts.session) {
     headers.cookie = `${cookie()}=${encodeURIComponent(opts.session.token)}`;
     headers["x-fallback-cookies"] = JSON.stringify({ [cookie()]: opts.session.token });
@@ -65,7 +76,7 @@ async function call(method: string, route: string, opts: Asking, get: Fetch = fe
   if (res.ok) return res;
   if (res.status === 401 && opts.session) throw new BackendError("signed-out", "You were signed out of your Talqava account. Sign in again in Settings.");
   const said = (await res.json().catch(() => null)) as { type?: string } | null;
-  throw new BackendError("refused", (said?.type && SAID[said.type]) || (res.status === 429 && SAID.general_rate_limit_exceeded) || `${label()} answered with an error (${res.status}). Try again later.`);
+  throw new BackendError("refused", (said?.type && SAID[said.type]) || (res.status === 429 && SAID.general_rate_limit_exceeded) || `${label()} answered with an error (${res.status}). Try again later.`, res.status);
 }
 const ask = async <T>(method: string, route: string, opts: Asking, get?: Fetch) => (await (await call(method, route, opts, get)).json()) as T;
 
@@ -196,27 +207,41 @@ export const appwrite: Backend = {
     return (await store<{ removed: string[] }>(session, { op: "remove", space, ids }, get)).removed;
   },
 
-  checksum: (raw) => crypto.createHash("md5").update(raw).digest("hex"),
+  checksum: (raw) => crypto.createHash("sha256").update(raw).digest("hex"),
   async listBackups(session, get) {
-    const got = await ask<{ files: { $id: string; name: string; signature: string; sizeOriginal: number; $createdAt: string; chunksTotal?: number; chunksUploaded?: number }[] }>("GET", `${FILES}?queries[]=${encodeURIComponent(JSON.stringify({ method: "limit", values: [100] }))}`, { session }, get);
+    const got = await ask<{ files: { $id: string; name: string; sizeOriginal: number; $createdAt: string; chunksTotal?: number; chunksUploaded?: number }[] }>("GET", `${FILES}?queries[]=${encodeURIComponent(JSON.stringify({ method: "limit", values: [100] }))}`, { session }, get);
     // Pieces of an upload that never finished are left out.
-    return got.files.filter((f) => !f.chunksTotal || f.chunksUploaded === f.chunksTotal).map((f) => ({ id: f.$id, name: f.name, bytes: f.sizeOriginal, checksum: f.signature, receivedAt: f.$createdAt }));
+    return got.files.filter((f) => !f.chunksTotal || f.chunksUploaded === f.chunksTotal).map((f) => ({ id: f.$id, ...(nameHere(f.name) ?? { name: f.name, checksum: "" }), bytes: f.sizeOriginal, receivedAt: f.$createdAt }));
   },
   async uploadBackup(session, name, raw, get) {
     const owner = `user:${session.userId ?? (await getAccount(session, get)).userId}`;
     const fileId = crypto.randomBytes(10).toString("hex");
+    const there = nameThere(name, appwrite.checksum(raw));
     for (let start = 0; start < raw.length; start += CHUNK) {
       const end = Math.min(start + CHUNK, raw.length);
-      const form = new FormData();
-      form.append("fileId", fileId);
-      // Readable and removable only by its owner.
-      form.append("permissions[]", `read("${owner}")`);
-      form.append("permissions[]", `delete("${owner}")`);
-      form.append("file", new Blob([new Uint8Array(raw.subarray(start, end))], { type: "application/octet-stream" }), name);
-      const headers: Record<string, string> = {};
-      if (raw.length > CHUNK) headers["content-range"] = `bytes ${start}-${end - 1}/${raw.length}`;
-      if (start > 0) headers["x-appwrite-id"] = fileId;
-      await call("POST", FILES, { session, form, headers, timeout: 5 * 60_000 }, get);
+      const send = async () => {
+        const form = new FormData();
+        form.append("fileId", fileId);
+        // Readable and removable only by its owner.
+        form.append("permissions[]", `read("${owner}")`);
+        form.append("permissions[]", `delete("${owner}")`);
+        form.append("file", new Blob([new Uint8Array(raw.subarray(start, end))], { type: "application/octet-stream" }), there);
+        const headers: Record<string, string> = {};
+        if (raw.length > CHUNK) headers["content-range"] = `bytes ${start}-${end - 1}/${raw.length}`;
+        if (start > 0) headers["x-appwrite-id"] = fileId;
+        await call("POST", FILES, { session, form, headers, timeout: 5 * 60_000 }, get);
+      };
+      // The service sometimes gives up on a piece (a 504, seen live). It is sent again, unless it arrived after all.
+      for (let tries = 1; ; tries++) {
+        try {
+          await send();
+          break;
+        } catch (err) {
+          if (!(err instanceof BackendError) || (err.status ?? 0) < 500 || tries >= 3) throw err;
+          const kept = await ask<{ chunksTotal: number; chunksUploaded: number }>("GET", `${FILES}/${fileId}`, { session }, get).catch(() => null);
+          if (kept && (kept.chunksUploaded === kept.chunksTotal || kept.chunksUploaded * CHUNK >= end)) break;
+        }
+      }
     }
   },
   async downloadBackup(session, id, get) {
