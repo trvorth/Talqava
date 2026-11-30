@@ -127,6 +127,8 @@ export interface Config {
   watches?: { id: string; connection: string; trigger: string; param: string; bot: string; org: string; instructions: string; on: boolean; seen: string[]; addedAt: string; last?: { at: string; started: number; problem?: string } }[];
   /** Encrypted backups: a key made from the owner's passphrase, where they go, and when the last one was made and tested (see backup.ts). */
   backup?: { salt?: string; key?: string; folder?: string; nightly?: boolean; lastAt?: string; lastFiles?: number; lastTestedAt?: string };
+  /** The optional Talqava account (see account.ts): its token, who it is, and whether nightly backups are also sent off-site. */
+  account?: { token: string; email: string; name?: string; signedInAt: string; offsite?: boolean; lastSentAt?: string; lastSentName?: string };
   /** Single sign-on through the company's identity provider (see sso.ts). */
   /** Directory sync (see scim.ts): the hash of the token the company's identity provider signs in with. */
   scim?: { tokenHash: string; role: string; createdAt: string; lastUsedAt?: string; groups?: { id: string; name: string; externalId?: string; members: string[] }[]; groupRoles?: Record<string, string> };
@@ -165,6 +167,10 @@ export interface Config {
   githubClientId?: string;
   /** The last few hundred runs of repeating jobs, newest last: which one, when, what it made, and what went wrong if it did. */
   jobRuns?: { job: string; name: string; at: string; taskId?: string; conversationId?: string; problem?: string; skipped?: boolean }[];
+  /** The Terms of Use agreed to on this computer: the date on those terms, when, and by whom. Asked again when the date changes. */
+  termsAgreed?: { effective: string; at: string; by: string; sentAt?: string };
+  /** A random number made once for this copy of Talqava, sent with the record of agreeing to the terms so a copy can be told apart from another. Says nothing about who uses it. */
+  installId?: string;
   sessionSecret: string;
 }
 

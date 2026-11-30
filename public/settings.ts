@@ -8,6 +8,8 @@ import { usesCard } from "/tasks.js";
 
 import { showLegal } from "/workspace.js";
 
+import { accountSection } from "/account.js";
+
 import { shortWhen, when } from "/words.js";
 
 /**
@@ -278,6 +280,13 @@ export function aiModelsSection(col) {
   refresh();
 }
 
+/** The palettes in palettes.css: id, name, and the page ground in light and in dark (for the chip's two-tone dot). */
+const PALETTES: [string, string, string, string][] = [
+  ["talqava", "Talqava", "#f7f9f8", "#0a0a0a"],
+  ["slate", "Slate", "#f3f5f9", "#131519"],
+  ["paper", "Paper", "#f3f1ec", "#161513"],
+  ["graphite", "Graphite", "#ffffff", "#000000"],
+];
 const SETTINGS_TABS: [string, string][] = [["general", "General"], ["agents", "How agents work"], ["more", "More"]];
 /** How carefully agents think, by the names an owner would use. */
 const EFFORT_WORDS: Record<string, [string, string]> = {
@@ -331,6 +340,17 @@ export function settingsView() {
         }),
       );
     drawTheme();
+    // The palette of greys under the light or dark look; each chip shows its day and night grounds.
+    const paletteRow = h("div", { class: "row wrap simplechips", role: "radiogroup", "aria-label": "Palette" });
+    const drawPalette = () =>
+      fill(
+        paletteRow,
+        PALETTES.map(([id, label, day, night]) => {
+          const on = (window.talqavaTheme?.palette ?? "talqava") === id;
+          return h("button", { class: `chip palettechip ${on ? "on" : ""}`, role: "radio", "aria-checked": String(on), onclick: () => (window.talqavaTheme?.setPalette(id), drawPalette()) }, h("span", { class: "palettedot", style: `--day: ${day}; --night: ${night}`, "aria-hidden": "true" }), label);
+        }),
+      );
+    drawPalette();
     // The accent is a per-person choice, kept in this browser, so it changes at once.
     const accentRow = h("div", { class: "setaccent" });
     const drawAccent = () => fill(accentRow, swatches(currentAccent(), (name) => (applyAccent(name), drawAccent()), "Accent colour"));
@@ -362,7 +382,7 @@ export function settingsView() {
     );
     col.append(
       h("h2", { class: "simplelabel" }, "How Talqava looks"),
-      h("div", { class: "simplecard" }, line("Light or dark", "Light is how Talqava starts.", themeRow), line("Accent colour", "The colour of buttons and highlights.", accentRow)),
+      h("div", { class: "simplecard" }, line("Light or dark", "Light is how Talqava starts.", themeRow), line("Palette", "The greys behind everything: Talqava's own, cool Slate, warm Paper, or high-contrast Graphite.", paletteRow), line("Accent colour", "The colour of buttons and highlights.", accentRow)),
       h("h2", { class: "simplelabel" }, "Your assistant"),
       h(
         "div",
@@ -371,6 +391,8 @@ export function settingsView() {
         line("The AI model your team uses", `${c.model.slice(c.model.indexOf("/") + 1)}${provider ? `, ${provider}` : ""}.`, h("span", { class: "row" }, checkButton, h("button", { class: "small", onclick: () => ((ui.integration = "ai-models"), go("integrations")) }, "Change in Connections"))),
       ),
       checkBox,
+      h("h2", { class: "simplelabel" }, "Talqava account (optional)"),
+      accountSection(),
       h("h2", { class: "simplelabel" }, "Kept somewhere else"),
       h("div", { class: "simplecard" }, line("Spending limits, approvals and privacy", "One place for each, so there is never a second setting that disagrees.", h("button", { class: "small", onclick: () => ((ui.securityTab = "agents"), go("security")) }, "Open Security"))),
     );
@@ -423,9 +445,10 @@ export function settingsView() {
       ),
     ),
     h("h2", { class: "simplelabel" }, "About and legal"),
-    h("p", { class: "note" }, "Talqava is open-source software under the MIT licence, developed by GR Investments LLC. It runs on your computer and sends nothing to us: your data goes only to the services you connect, such as your AI model provider."),
+    h("p", { class: "note" }, "Talqava is open-source software under the MIT licence, developed by GR Investments LLC. It runs on your computer and sends your data only to the services you connect, such as your AI model provider. Without a Talqava account, the one thing sent to us is a record, with nothing about you in it, that the Terms of Use were agreed to."),
     h("p", { class: "note small" }, TRADEMARKS),
     h("p", { class: "note small" }, "Files your agents work on are kept in ", h("code", {}, c.workspace), ". Everything else Talqava knows is in ", h("code", {}, c.dataDir), "."),
+    c.terms?.accepted ? h("p", { class: "note small termsagreed" }, `✓ ${c.terms.agreedBy || "The owner"} agreed to the Terms of Use${c.terms.effective ? ` dated ${c.terms.effective}` : ""} on ${new Date(c.terms.agreedAt).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })}.`) : null,
     legal,
   );
 }

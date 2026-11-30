@@ -18,7 +18,7 @@ const LIMITS: Record<string, number> = {
   "public/app.ts": 1_850,
   // The Files screens came out of app.ts whole; they are next to be split by kind of file.
   "public/workspace.ts": 3_000,
-  "src/local/server.ts": 1_650,
+  "src/local/server.ts": 1_626,
 };
 
 test("the largest files only get smaller", () => {
@@ -50,7 +50,7 @@ test("no style is kept for a class that no code uses", () => {
   const code = [...walk("public"), ...walk("src")].filter((f) => /\.(ts|js|html)$/.test(f)).map(read).join("\n");
   // A class built from pieces, like "st-" followed by a status, is used by every name that starts that way.
   const built = new Set([...code.matchAll(/([A-Za-z][\w-]*-)\$\{/g)].map((m) => m[1]));
-  const css = ["style.css", "theme.css", "shell.css"].map((f) => read(path.join("public", f))).join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{[^{}]*\}/g, "{}");
+  const css = ["style.css", "theme.css", "shell.css", "palettes.css"].map((f) => read(path.join("public", f))).join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{[^{}]*\}/g, "{}");
   const classes = new Set([...css.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const unused = [...classes].filter((c) => !new RegExp(`(?<![\\w-])${escape(c)}(?![\\w-])`).test(code) && ![...built].some((p) => c.startsWith(p))).sort();

@@ -8,7 +8,9 @@ import { botView } from "/agent.js";
 import { projectView, projectsView } from "/projects.js";
 import { createTask, openTask, refreshTasks, tasksView } from "/tasks.js";
 import { chatView, connect, conversationPane, renderChatList, sessionsView, submit } from "/sessions.js";
+import { showTerms } from "/terms.js";
 import { docsView, guideFor, notesView, officeView, openPage, securityView, setupView, setupWanted, sheetsView, showGuide, showWelcome, slidesView, workspaceView } from "/workspace.js";
+import { helpView } from "/help.js";
 import { integrationsView } from "/connections.js";
 import { settingsView } from "/settings.js";
 import { teamView } from "/organization.js";
@@ -77,7 +79,7 @@ export function h(tag, props = {}, ...children) {
 // The mark: a white bar (the layer Talqava adds on top) over a green cursor (work under way), on a black tile.
 // The wordmark: TALQAVA drawn as strokes as thick as the bar. Both follow the brand guide; colours are fixed.
 const LOGO_WORD = "M0 4H40M20 0V56M58 56V16A12 12 0 0 1 70 4H78A12 12 0 0 1 90 16V56M58 32H90M112 0V52H148M178 4H186A12 12 0 0 1 198 16V40A12 12 0 0 1 186 52H178A12 12 0 0 1 166 40V16A12 12 0 0 1 178 4ZM188 42L202 56M220 56V16A12 12 0 0 1 232 4H240A12 12 0 0 1 252 16V56M220 32H252M274 0V28L290 48L306 28V0M328 56V16A12 12 0 0 1 340 4H348A12 12 0 0 1 360 16V56M328 32H360";
-function brandLogo({ mark = 26, word = 12, cursor = true }: any = {}) {
+export function brandLogo({ mark = 26, word = 12, cursor = true }: any = {}) {
   const node = h("span", { class: "logo", "aria-hidden": "true" });
   node.innerHTML =
     `<svg class="logo-mark" viewBox="0 0 64 64" width="${mark}" height="${mark}"><rect width="64" height="64" rx="16" fill="#0A0A0A"/><rect x="0.5" y="0.5" width="63" height="63" rx="15.5" fill="none" stroke="#2A2A2A"/><rect x="14" y="16" width="36" height="8" fill="#F2F2F2"/><rect x="27" y="28" width="10" height="20" fill="#00D26A"/></svg>` +
@@ -236,6 +238,8 @@ export async function boot() {
   }
   document.title = "Talqava Office";
   if (state.me?.mustSetUpSecondStep) state.view = "security";
+  // The Terms of Use are agreed to before anything else: once, and again when they change.
+  if (state.config.terms && !state.config.terms.accepted && !state.me?.mustSetUpSecondStep) return showTerms(state.config.terms, boot);
   if (!state.config.projects.includes(state.project)) state.project = "";
   await Promise.all([loadCrew(), loadQuests(), refreshList(), loadTemplates(), loadSpaces(), loadOrgs(), loadProblems()]);
   // A first run (no AI model, or nobody on the team yet) opens as a short set-up chat, until it is finished or skipped.
@@ -523,6 +527,7 @@ function renderRail() {
     h(
       "div",
       { class: "railgroup railend" },
+      item("help", "Help", v === "help", "guide", "", () => showGuide(null)),
       inbox,
       account,
     ),
@@ -639,7 +644,7 @@ export function renderBody() {
   state.source = null;
   ui.log = null;
   ui.body.className = "body";
-  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView };
+  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView, help: helpView };
   (views[state.view] || homeView)();
 }
 

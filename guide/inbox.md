@@ -1,120 +1,59 @@
 # Inbox
 
-The Inbox is your short list of decisions. Anything that needs your yes waits here, and you answer it right in the list. Reports from your team sit beside it, to read when you want. The number next to **Inbox** in the menu counts what is waiting on you.
+The Inbox is your short list of decisions. Anything that needs your yes waits here, and you answer it in the list.
+
+## In short
+
+- **Waiting for you** is the only tab that needs you. When its number is gone, you are up to date.
+- **Updates** are reports to read when you like. Nothing there needs you.
+- Putting a message away, or deleting it, never deletes the task.
 
 ## What you'll see
 
-**Three tabs across the top:**
+- **Waiting for you**: one card per decision, newest first. Each says what kind it is, the question in plain words, who is asking, and the buttons.
+- **Updates**: reports and progress, grouped by day. **Mark all as read** reads them all.
+- **Dealt with**: what you put away.
+- **Search**, on the right, looks across all three.
 
-- **Waiting for you**: everything that needs your decision: steps to allow, plans to approve, questions an agent asked before starting, finished work to accept or send back, code changes to review, suggested page changes, proposed positions, reminders, problems and budget stops. Each one is a card with its buttons on it. The green number is how many there are.
-- **Updates**: reports and progress from your team. The grey number is how many you have not read. Nothing here needs you.
-- **Dealt with**: what you have put away.
+The labels on cards are **Needs your yes**, **A plan to approve**, **A question**, **Finished work** and **Needs fixing**.
 
-**Search**, on the right, looks across all three.
+## Answer an approval
 
-Under the heading, one sentence says how much is waiting and since when. The label on each card is one of a few: **Needs your yes**, **A plan to approve**, **A question**, **Finished work**, or **Needs fixing** for a task that could not finish, a limit reached or a service that stopped. **Updates** are listed under the day they arrived (**Today**, **Yesterday**, **Earlier this week**, **Older**), and **Mark all as read** reads them all.
+1. Find the card labelled **Needs your yes**.
+2. Press **Allow** or **Don't allow**. **Show the details** opens the full step first.
 
-**Waiting for you** shows one card for each decision: a small label saying what kind it is, the question in plain words, who is asking and for which task, then the buttons. The newest is at the top. When nothing is waiting, the page says so and lists what your team is working on.
+## Approve a plan, answer a question, or accept work
 
-**Updates** and **Dealt with** show a list on the left. Click a message to read it on the right: the agent's full report, the cost, and a box to reply. Clicking it marks it read; a message you have not read is in bold with a green dot. At the top of an open message: **Mark unread**, **Delete** and **Dealt with**.
+- **A plan to approve**: read the steps and the estimate. Press **Approve the plan**, or write what should change and press **Ask for changes**.
+- **A question**: write your answer and press **Send and start**. If the agent lacks an ability, such as searching the web, **Allow and start** switches it on and starts the task.
+- **Finished work**: read the report. Press **Accept**, or write what should change and press **Send back with this note**.
 
-## Key ideas
+## Read and reply to an update
 
-**Agents go by their job titles.** In the Inbox an agent is shown by its job title, such as "Bookkeeper", the same as everywhere else. You can give any of them a person's name instead with **Rename**; its job title then shows underneath.
+1. Open **Updates** and click a line. The report opens on the right.
+2. To ask for more, write in the reply box and press **Send** (⌘↵). The agent carries on, using its budget.
+3. **Mark as dealt with** moves it to **Dealt with**. **Move back** brings it back.
 
-**What arrives as a message.**
-- A report from each task you gave, written by the agent.
-- **Approval needed**: an agent wants to take a step that needs your OK.
-- **Ready for your review**: a code task changed files.
-- **Could not finish** or **Did not pass its check**: something went wrong.
-- **Stopped at its budget**: the task used its budget.
-- A monthly budget message, when an agent or all your agents together have reached it.
-- **Suggested change**: an agent wants to edit a page in your Workspace.
-- **Proposal**: a lead suggests adding a new position to your organization.
-- A note when a chat is waiting for your approval.
-- A **briefing** you switched on, such as the morning news or the Monday plan. It arrives under **Updates**, marked **Briefing**, with **Pause** and **Edit** at its top. See [Repeating jobs](schedules.md).
-- **Daily check-in from your leads**: once a day, for every group, what moved since yesterday morning, what is stuck or waiting on you, and what is next, each with a link to its task. It is built from your tasks, so it costs nothing. Switch it off under **Settings → Leads' daily check-in**.
-- **… is not working**: an AI service you connected stopped working, with what is wrong.
+## Other cards you may see
 
-Work handed between agents doesn't send you separate messages. Its progress shows inside the message for the task you gave, for example "2 of 3 parts done". A part only writes to you on its own when it needs your approval or a review.
+- **Suggested change**: an agent wants to edit a Workspace page. **Accept** or **Decline**.
+- **Proposed position**: a lead suggests a new role. **Approve** or **Decline**, with a reason if you like.
+- **Stopped at its budget**: reply "continue", or press **Raise my budget**.
+- **Daily check-in from your leads**: what moved, what is stuck, and what is next. It costs nothing. Switch it off under **Settings**.
+- **… is not working**: a service you connected stopped working, and why.
 
-**Replying continues the work.** Replying to a finished task asks the agent to carry on, using its budget. You can't reply while it is still working.
+## Delete a card
 
-**Marking a message as dealt with, or deleting it, never deletes the task.** **Mark as dealt with** moves the message to the **Dealt with** tab. **Delete** removes it from the Inbox; an **Undo** button shows for a few seconds, and deleted messages are removed for good after 30 days. Either way the task and its work stay on the Tasks page.
-
-## How to…
-
-**Give a new task**
-1. Open **New** in the menu and ask there. The Inbox is for answers, not for starting work.
-
-**Answer an approval**
-1. On **Waiting for you**, find the card labelled **Needs your yes**. It says what the agent wants to do, in plain words.
-2. Click **Allow** or **Don't allow**, or **Open the task** to see more first. **Show the details** opens the full step.
-
-**Read an update**
-1. Open **Updates** and click a line. The report opens on the right and is marked read.
-2. Press **Mark as dealt with** to move it to the **Dealt with** tab, **Delete** to remove it, or **Mark unread** to keep it bold for later.
-
-**Reply to an agent**
-1. Open a finished task's message under **Updates**.
-2. Write in the reply box and click **Send**, or press ⌘↵. The agent continues the task.
-
-**Continue a task that stopped at its budget**
-1. On its card under **Waiting for you**, reply "continue".
-
-**Accept a suggested page change**
-1. On the **Suggested change** card, read what would be added and removed.
-2. Click **Accept**, **Decline**, or **Open the page**. Nothing changes until you accept.
-
-**Answer a proposal for a new position**
-1. On the **Proposed position** card, read why the lead wants it.
-2. Click **Approve** or **Decline**. If you decline, you can say why, and the lead won't propose it again.
-
-**Raise a budget**
-1. On the budget card, click **Raise my budget** (for one agent) or **Change the budget** (for all agents).
-
-**See the cost or open the full task**
-1. In the message, click **See the receipt** or **Open the task**.
-
-**Delete a card under Waiting on you**
-1. Press **Delete** at the bottom of the card. It leaves the Inbox, and **Undo** shows for a few seconds.
-2. The task is kept and still shows under **Tasks**, where it goes on waiting for your answer. For a card that asks to allow a step, Delete also answers **Don't allow**, so the agent is told and carries on without that step. Undo brings the card back, but not the step.
-
-**Archive a problem**
-1. A card for something that failed, with nothing left to decide, has **Mark as dealt with** at the bottom. It moves the card to the **Dealt with** tab; the task is kept.
-
-**Bring something back from Archive**
-1. Open **Dealt with**, click the message, and press **Move back**.
-
-**Rename an agent**
-1. Open one of its messages under **Updates** and click **Rename** next to its name.
-2. Type a name and click **Save**. **Use job title** goes back to its job title.
-
-### Approve a plan, answer a question, or accept work, from the Inbox
-
-1. Open **Waiting for you**.
-2. **Plan to approve:** read the steps and the estimate, then press **Approve the plan**, or write what should change and press **Ask for changes**.
-3. **Needs your answer before starting:** read what the agent needs, write your answer and press **Send and start**. When what is missing is an ability the agent does not have, such as searching the web, the message says so and shows **Allow and start**: one press switches that ability on for the agent (the same as ticking it on the agent's page under **Agents**) and starts the task. Running commands, changing files and using a browser are never offered this way; you give those on the agent's page.
-4. **To review:** read the report, then press **Accept**, or write what should change and press **Send back with this note**.
-
-## Tips
-
-- **Waiting for you** is the only tab that needs you. If its number is gone, you are up to date.
-- Search looks across all three tabs.
-- Press **Mark as dealt with** on updates you have read to keep the list short. They stay findable under **Dealt with**.
+Press **Delete** at the bottom of the card. **Undo** shows for a few seconds. The task stays under **Tasks**. Deleting a card that asks to allow a step also answers **Don't allow**.
 
 ## If something goes wrong
 
-- **A message says the agent "left no report"**: open the task and look at the **Conversation** tab to see what it did.
-- **"Could not finish"**: the reason is in a red banner. Fix it, then retry the task from the Tasks page, or reply to ask the agent to try again.
-- **Parts of a task stopped**: the message says how many and whether the task reached its budget. The receipt shows which parts and what each cost. Reply "continue", or raise the limit for one task under Security › What agents may do.
-- **"Task #12 is waiting its turn"** after giving a task: the agent is busy. It starts when it is free, highest priority first.
+- **"Left no report."** Open the task and look at its **Conversation** tab.
+- **"Could not finish."** The reason is in a red banner. Fix it, then retry the task or reply to ask again.
+- **"Waiting its turn."** The agent is busy. It starts when free, highest priority first.
 
 ## Related guides
 
 - [Tasks and goals](tasks.md)
-- [Agents](work-in-progress.md)
 - [Chat](chat.md)
-- [Organization](organization.md)
-- [Settings and AI models](settings.md)
-- [Getting started](getting-started.md)
+- [Agents](work-in-progress.md)

@@ -216,10 +216,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
   // Links to other sites open in the person's own browser.
   /// The window takes the page's look: its background (seen in the strip at the top, and before the page draws) and
-  /// whether its buttons and menus are drawn for a light or a dark surface.
-  func look(_ theme: String) {
-    let dark = theme == "dark"
-    window?.backgroundColor = dark ? NSColor(calibratedRed: 0.039, green: 0.039, blue: 0.039, alpha: 1) : NSColor(calibratedRed: 0.969, green: 0.976, blue: 0.973, alpha: 1)
+  /// whether its buttons and menus are drawn for a light or a dark surface. The page sends "light" or "dark",
+  /// followed by the hex colour of its ground when it has one (each palette has its own), as in "dark #161513".
+  func look(_ message: String) {
+    let parts = message.split(separator: " ")
+    let dark = parts.first == "dark"
+    var ground = dark ? NSColor(calibratedRed: 0.039, green: 0.039, blue: 0.039, alpha: 1) : NSColor(calibratedRed: 0.969, green: 0.976, blue: 0.973, alpha: 1)
+    if parts.count > 1, parts[1].hasPrefix("#"), parts[1].count == 7, let rgb = UInt32(parts[1].dropFirst(), radix: 16) {
+      ground = NSColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+    }
+    window?.backgroundColor = ground
     window?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
   }
 

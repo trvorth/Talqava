@@ -24,8 +24,14 @@
       "/words.js": [
         "./public/words.ts"
       ],
+      "/terms.js": [
+        "./public/terms.ts"
+      ],
       "/apps.js": [
         "./public/apps.ts"
+      ],
+      "/catalogue.js": [
+        "./public/catalogue.ts"
       ],
       "/app.js": [
         "./public/app.ts"
@@ -53,6 +59,9 @@
       ],
       "/goals.js": [
         "./public/goals.ts"
+      ],
+      "/account.js": [
+        "./public/account.ts"
       ],
       "/settings.js": [
         "./public/settings.ts"
@@ -116,6 +125,9 @@
       ],
       "/conn-lines.js": [
         "./public/conn-lines.ts"
+      ],
+      "/help.js": [
+        "./public/help.ts"
       ]
     },
     "noUnusedLocals": true,

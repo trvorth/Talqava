@@ -10,6 +10,7 @@ import { loadPageSuggestions } from "/mailbox.js";
 import { speechReady, toPlainSound, writeOut } from "/speech.js";
 import { packPreview } from "/marketplace.js";
 import { renderMarkdown } from "/markdown.js";
+import { showGuide } from "/help.js";
 import { ago, officeDay, shortWhen, when } from "/words.js";
 import { fileSort, fileWords, filesSummary } from "/app-lines.js";
 import { addMenu } from "/files-add.js";
@@ -2802,47 +2803,8 @@ async function drawTables(box, pageId) {
 const GUIDES_BY_VIEW = { sessions: "chat", people: "work-in-progress", chat: "chat", inbox: "inbox", tasks: "tasks", projects: "projects", project: "projects", home: "work-in-progress", quest: "work-in-progress", bot: "work-in-progress", jobs: "schedules", team: "organization", market: "marketplace", marketbot: "marketplace", workspace: "workspace", start: "getting-started", apps: "apps", contacts: "contacts", office: "office", slides: "office", docs: "office", notes: "office", security: "security", sheets: "office", library: "library", memory: "memory", skills: "skills", audit: "audit-log", integrations: "integrations", settings: "settings" };
 export const guideFor = (view) => (view === "integrations" && ui.integration === "ai-models" ? "ai-models" : GUIDES_BY_VIEW[view] ?? null);
 
-/** Shows a user guide in a reader beside the page. Links between guides open in the reader; the list of guides is on the left. */
-export async function showGuide(id) {
-  let doc;
-  let list: any[] = [];
-  try {
-    [doc, list] = await Promise.all([api("GET", `guide/${encodeURIComponent(id)}`), api("GET", "guide").catch(() => [])]);
-  } catch (err) {
-    return attempt(() => Promise.reject(err));
-  }
-  document.querySelector("dialog.guidedialog")?.remove();
-  const body = h("div", { class: "md guidedoc" }, renderMarkdown(doc.markdown.replace(/^#\s+[^\n]*\n+/, "")));
-  body.addEventListener("click", (e) => {
-    const a = e.target.closest("a[href]");
-    if (!a) return;
-    const href = a.dataset.doc ?? a.getAttribute("href");
-    if (a.dataset.doc) e.preventDefault();
-    const other = href.match(/^(?:\.\/)?([a-z-]+)\.md(?:#.*)?$/);
-    if (other) return showGuide(other[1]);
-    // A guide that points at a policy opens it in the policy reader.
-    const legal = { "TERMS.md": "terms", "PRIVACY.md": "privacy", "ACCEPTABLE_USE.md": "acceptable-use", LICENSE: "license", "SECURITY.md": "security", "THIRD_PARTY_NOTICES.md": "notices" }[href.split("/").pop().split("#")[0]];
-    if (legal) return close(), showLegal(legal);
-    if (/^https?:/.test(href)) a.target = "_blank";
-  });
-  const nav = h(
-    "nav",
-    { class: "guidenav", "aria-label": "All guides" },
-    list.map((g) => h("button", { class: `plain${g.id === doc.id ? " on" : ""}`, "aria-current": g.id === doc.id ? "page" : null, onclick: () => showGuide(g.id) }, g.title)),
-  );
-  const close = () => (dialog.close(), dialog.remove());
-  const dialog = h(
-    "dialog",
-    { class: "guidedialog" },
-    h("div", { class: "row guidehead" }, h("span", { class: "guidekicker" }, "User guide"), h("h2", { class: "grow" }, doc.title), h("button", { class: "plain small", "aria-label": "Close", onclick: close }, "✕")),
-    h("div", { class: "guidecols" }, nav, body),
-  );
-  dialog.addEventListener("cancel", () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
-  body.scrollTop = 0;
-}
-window.talqavaShowGuide = showGuide;
+// The guide is a page of its own, Help; any page can open it at the guide that explains it.
+export { showGuide };
 // For the desktop app's menu bar item: start a new session from anywhere.
 window.talqavaNewSession = () => go("chat");
 // A link to one of Talqava's own documents never leaves the page; the reader showing it opens it.

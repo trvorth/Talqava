@@ -4,7 +4,18 @@ What changed in Talqava, newest first. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
+### Added
+
 - **Your AI keys are kept encrypted.** The keys you paste under Connections › AI models (your own Anthropic, OpenAI or other key, billed to you by that service) are no longer written to the settings file as they are. Each is encrypted, and the key that opens them is kept in your Mac's Keychain (or the computer's password store on Linux). Keys saved before are encrypted the next time Talqava starts. Encrypted backups still hold them, so a backup restored on another computer keeps working.
+- **Help is a page of its own.** The user guide used to open in a small window over the app. Now **Help** is on the strip at the left and opens a full page: the guides in six groups on the left, the guide in the middle at a width that is easy to read, and its headings on the right. A search box at the top (press **/**) finds any part of any guide as you type, with the words marked. Every guide was rewritten short: each starts with the answer and an **In short** box, then numbered steps. New guides cover the terms screen, the optional account, backups and the off-site copy, and Look and themes.
+- **Palettes.** Settings, General has a new **Palette** choice beside Light or dark: **Talqava** (the standard greys), **Slate** (cool blue-grey), **Paper** (a warm page by day, warm graphite at night) or **Graphite** (pure white and true black). Each works in light and dark, keeps the green, and every text colour passes the WCAG AA contrast minimum. In the Mac app the window's top strip takes the palette's colour too.
+- **Agents from the public catalogue.** Add someone has a new section, **From the catalogue**: agents other owners have shared at [github.com/Talqava/catalogue](https://github.com/Talqava/catalogue), each tested there before it is listed. Nothing is fetched until you press **Show the catalogue**. Before an agent is added you see its instructions in full, and Talqava Office checks its file again on your computer: it must be the file the catalogue tested, ask before changing anything, have a spending limit, and use no commands, stored keys, browser or connections.
+- **Agreeing to the terms.** The first time Talqava opens, it asks you to agree to the Terms of Use on a page that uses the whole window: the main points at the top, then the terms, the Privacy Policy and the Acceptable Use Policy in full, with I agree always in view. You are asked again only when the terms change. The answer is saved in your settings (Settings, About and legal shows when you agreed) and recorded in the activity log. A short record with nothing about you in it (a random number for this copy, the date of the terms, when, and the version) is sent to talqava.com so we can show the terms were agreed to; if you are offline it goes later.
+
+### Changed
+
+- **Warning colour in light mode** is a little darker, so amber text is easier to read (4.8:1 contrast, up from 4.1:1).
+- **Terms of Use.** The terms now say plainly that Talqava comes as it is with no obligation of support, fixes or updates; that every charge from your AI provider and other services is yours, including when a limit in Talqava fails to stop the spending; that what your agents do is your responsibility; and that agents and add-ons written by others are not guaranteed by us. The warranty and liability sections are fuller.
 
 ## 0.1.0 (preview), 29 November 2026
 

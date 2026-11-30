@@ -9,6 +9,7 @@ import { chatWith } from "/sessions.js";
 import { officeTemplateCard, openPage, workspaceView } from "/workspace.js";
 import { governanceBox } from "/organization.js";
 import { money } from "/words.js";
+import { catalogueSection } from "/catalogue.js";
 
 // Free, ready-made bots, each built for one job. A bot's instructions are shown
 // in full before it is added; adding saves a copy as the person's own bot.
@@ -280,6 +281,8 @@ export async function marketView() {
     search,
     grid,
     more,
+    // Agents other owners shared in the public catalogue. Nothing is fetched until the owner asks to see it.
+    catalogueSection(() => state.view === "market" && marketView()),
   );
   draw();
 }

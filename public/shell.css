@@ -436,10 +436,10 @@ details.agentmore > * + * { margin-top: 10px; }
    the code face is for code, and for figures that line up in a column.
    ===================================================================== */
 .label, .acctlabel, .modelgroup, .sidelabel, .memnote .mlabel, .listlabel, .grouplabel, .dhead, .repoline, .receipt h3, .rtotals span, .rmark,
-.frow.fheadrow, .posrow.head, .whychain .whykind, .taskpri, .guidekicker, .briefmark, .inboxkind, .autotable th, .briefstate {
+.frow.fheadrow, .posrow.head, .whychain .whykind, .taskpri, .briefmark, .inboxkind, .autotable th, .briefstate {
   text-transform: none; letter-spacing: 0; font-family: var(--sans);
 }
-.label, .acctlabel, .modelgroup, .sidelabel, .listlabel, .grouplabel, .guidekicker { font-size: 13px; font-weight: 600; }
+.label, .acctlabel, .modelgroup, .sidelabel, .listlabel, .grouplabel { font-size: 13px; font-weight: 600; }
 .autotable th, .dhead, .frow.fheadrow, .posrow.head, .receipt h3 { font-size: 13px; font-weight: 600; }
 /* Words that were set in the code face only for the look of it. */
 .chip, .pill, .tabs button, .member .type, .member .status, .qcard .now, .qcard .foot, .logitem .meta, .portrait .type, .approval strong,
@@ -846,3 +846,103 @@ button.small, .center select, .center input[type="number"], .center input[type="
 .secbackuptop:empty { display: none; }
 .secbody .pickgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 760px) { .secbody .pickgrid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Add someone: the public catalogue, under the short list */
+.cataloguebox { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.cataloguebox h2 { margin: 0; font-size: 18px; }
+.cataloguebox .card p { margin: 0 0 12px; }
+
+/* ---------- Help: the user guide as a page of its own ----------
+   Guides on the left, one guide in the middle at a width that reads well (about 70 characters a line), its headings
+   on the right. Every colour is a token, so each palette, light and dark, carries over. */
+.body.helpbody { grid-template-columns: minmax(0, 1fr); }
+.helppage { display: flex; flex-direction: column; min-height: 0; }
+.helphead { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 14px 32px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.helphead .helptitle { display: flex; align-items: baseline; gap: 10px; padding: 0; min-height: 44px; }
+.helphead .helptitle:hover { background: none; }
+.helpname { font: 700 22px/28px var(--round); letter-spacing: -0.01em; color: var(--text); }
+.helpsub { font-size: 14px; color: var(--muted); }
+.helpfind { flex: 1 1 320px; max-width: 560px; margin-left: auto; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px 0 14px; border: 1px solid var(--line2); border-radius: 12px; background: var(--field); color: var(--muted); }
+.helpfind:focus-within { border-color: var(--accent-ink, var(--accent)); }
+.helpfind input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; font: 400 16px/1 var(--round); color: var(--text); }
+.helpfind input:focus { border: 0; box-shadow: none; }
+.helpfind input::placeholder { color: var(--muted); }
+.helpfind kbd { font: 500 12px/1 var(--mono); padding: 3px 7px; border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 5px; background: var(--raised); color: var(--muted); }
+.helpcols { display: flex; flex-wrap: wrap; align-items: flex-start; flex: 1; }
+.helpnav { position: sticky; top: 75px; max-height: calc(100vh - 150px); overflow-y: auto; flex: 1 1 220px; max-width: 270px; display: flex; flex-direction: column; gap: 18px; padding: 24px 14px 48px 24px; }
+.helpgroup { display: flex; flex-direction: column; gap: 1px; }
+.helpgrouplabel { font: 600 11.5px/16px var(--round); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0 12px 6px; }
+.helpnav .helpnavitem { display: block; width: 100%; min-height: 36px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: left; font: 400 15px/20px var(--round); color: var(--soft); }
+.helpnav .helpnavitem:hover { background: var(--surface-hover); color: var(--text); }
+.helpnav .helpnavitem.on { background: var(--surface-selected); color: var(--text); font-weight: 600; }
+.helpmain { flex: 999 1 520px; min-width: 0; padding: 32px 40px 96px; border-left: 1px solid var(--line); font-family: var(--round); }
+.helpmain h1 { margin: 0 0 10px; font: 700 34px/42px var(--round); letter-spacing: -0.02em; color: var(--text); }
+.helpmain section h2 { margin: 0 0 14px; font: 600 18px/24px var(--round); }
+.helplead { margin: 0 0 28px; font-size: 19px; line-height: 30px; color: var(--soft); max-width: 62ch; }
+.helphome { max-width: 960px; display: flex; flex-direction: column; gap: 36px; }
+.helphome .helplead { margin: 0; }
+.helphome h1 { margin-bottom: 8px; }
+.helpcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.helpmain .helpcard { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; height: auto; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-align: left; font-family: var(--round); }
+.helpmain .helpcard:hover { border-color: var(--line2); background: var(--raised); }
+.helpcard b { font-size: 16px; line-height: 22px; color: var(--text); }
+.helpcard > span:last-child { font-size: 14px; line-height: 21px; color: var(--soft); }
+.helpnew { font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-ink, var(--accent)); }
+.helpasked { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.helpmain .helprow { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 52px; padding: 12px 6px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font: 400 16px/24px var(--round); color: var(--text); }
+.helpmain .helprow:hover { background: var(--surface-hover); }
+.helpwhere { font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; }
+.helpresults { max-width: 760px; display: flex; flex-direction: column; }
+.helpresults h1 { font-size: 22px; line-height: 30px; margin-bottom: 8px; }
+.helpmain .helpresult { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; height: auto; padding: 16px 6px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font-family: var(--round); }
+.helpmain .helpresult:hover { background: var(--surface-hover); }
+.helpresult b { font-size: 17px; line-height: 24px; color: var(--text); }
+.helpsnip { font-size: 15px; line-height: 23px; color: var(--soft); }
+.helpmain mark { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--text); border-radius: 2px; padding: 0; }
+.helparticle { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 48px; }
+.helptext { flex: 999 1 460px; min-width: 0; max-width: 70ch; }
+.helpcrumb { font-size: 13.5px; color: var(--muted); margin-bottom: 10px; }
+.helpcrumb .plain.link { font-size: 13.5px; text-decoration: none; }
+.helpdoc { font-size: 16.5px; line-height: 1.7; color: var(--text); }
+.helpdoc p { margin: 0 0 14px; }
+.helpdoc h2 { margin: 40px 0 12px; font: 600 22px/30px var(--round); letter-spacing: -0.01em; scroll-margin-top: 96px; }
+.helpdoc h3 { margin: 28px 0 8px; font: 600 17.5px/26px var(--round); scroll-margin-top: 96px; }
+.helpdoc ul, .helpdoc ol { margin: 0 0 16px; padding-left: 22px; }
+.helpdoc li { margin: 6px 0; }
+.helpdoc li::marker { color: var(--muted); }
+/* Numbered steps: each number in a small round badge. */
+.helpdoc ol { list-style: none; padding-left: 0; counter-reset: step; }
+.helpdoc ol > li { counter-increment: step; position: relative; padding-left: 42px; min-height: 28px; margin: 12px 0; }
+.helpdoc ol > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line2); background: var(--raised); display: grid; place-items: center; font: 600 13px/1 var(--round); color: var(--text); }
+.helpdoc code { font-size: 14px; }
+.helpdoc table { margin: 0 0 16px; font-size: 15px; line-height: 1.5; }
+.helpdoc th, .helpdoc td { padding: 8px 12px; vertical-align: top; }
+.helpdoc th { background: var(--raised); }
+.helpshort { margin: 0 0 32px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.helpshort h2 { margin: 0 0 8px; font: 600 12px/16px var(--round); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.helpshort ul { margin: 0; }
+.helpshort li { margin: 4px 0; }
+.helprelated { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.helprelated h2 { margin: 0; font: 500 14px/20px var(--round); color: var(--muted); }
+.helprelated ul { display: contents; list-style: none; }
+.helprelated li { margin: 0; padding: 0; }
+.helprelated a { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 14px; border: 1px solid var(--line2); border-radius: 999px; font-size: 14px; color: var(--text); text-decoration: none; }
+.helprelated a:hover { background: var(--surface-hover); }
+.helptoc { position: sticky; top: 100px; flex: 1 1 180px; max-width: 230px; padding-top: 6px; }
+.helptoc .helpgrouplabel { padding: 0 0 10px; }
+.helptoc .helptocitem { display: block; width: 100%; height: auto; min-height: 0; padding: 5px 0 5px 12px; border: 0; border-left: 2px solid var(--line); border-radius: 0; background: none; text-align: left; font: 400 13.5px/18px var(--round); color: var(--muted); }
+.helptoc .helptocitem:hover { color: var(--text); background: none; }
+.helptoc .helptocitem.on { border-left-color: var(--accent); color: var(--text); font-weight: 600; }
+@media (max-width: 1100px) { .helptoc { display: none; } }
+@media (max-width: 760px) {
+  .helphead { padding: 10px 16px; }
+  .helpfind { flex-basis: 100%; max-width: none; margin-left: 0; }
+  .helpfind kbd { display: none; }
+  .helpnav { position: static; max-height: none; flex: 1 1 100%; max-width: none; flex-direction: row; gap: 4px; overflow-x: auto; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .helpgroup { flex-direction: row; gap: 4px; }
+  .helpgroup .helpgrouplabel { display: none; }
+  .helpnav .helpnavitem { white-space: nowrap; width: auto; }
+  .helpmain { padding: 24px 16px 64px; border-left: 0; }
+  .helpmain h1 { font-size: 28px; line-height: 36px; }
+  .helplead { font-size: 17px; line-height: 27px; }
+}
