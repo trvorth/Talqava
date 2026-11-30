@@ -43,8 +43,8 @@ test("keys are sealed on disk, open in use, and never shown to the browser", () 
   for (const k of [ANTHROPIC, OPENAI, SPARE]) assert.equal(text.includes(k), false, "no key is written as it is");
   const raw = JSON.parse(text);
   assert.ok(vault.isSealed(raw.apiKey));
-  assert.ok(vault.isSealed(raw.providers.find((p) => p.id === "openai").apiKey));
-  assert.ok(vault.isSealed(raw.providers.find((p) => p.id === "openai").moreKeys[0]));
+  assert.ok(vault.isSealed(raw.providers.find((p: { id: string }) => p.id === "openai").apiKey));
+  assert.ok(vault.isSealed(raw.providers.find((p: { id: string }) => p.id === "openai").moreKeys[0]));
 
   const cfg = store.getConfig();
   assert.equal(cfg.apiKey, ANTHROPIC);
@@ -83,7 +83,7 @@ test("a backup holds the keys open inside its encryption, and leaves the vault k
   assert.equal(files.has("vault.key"), false);
   const inside = JSON.parse(files.get("config.json")!().toString("utf8"));
   assert.equal(inside.apiKey, ANTHROPIC, "a backup restored on another computer still has its keys");
-  assert.equal(inside.providers.find((p) => p.id === "openai").apiKey, OPENAI);
+  assert.equal(inside.providers.find((p: { id: string }) => p.id === "openai").apiKey, OPENAI);
 });
 
 test("a key that cannot be opened reads as missing, is reported, and is never lost by saving", () => {
@@ -106,7 +106,7 @@ test("a key that cannot be opened reads as missing, is reported, and is never lo
   const after = JSON.parse(onDisk());
   assert.equal(after.agentName, "Alex");
   assert.equal(after.apiKey, before.apiKey, "the sealed key is written back as it was");
-  assert.deepEqual(after.providers.find((p) => p.id === "openai"), before.providers.find((p) => p.id === "openai"));
+  assert.deepEqual(after.providers.find((p: { id: string }) => p.id === "openai"), before.providers.find((p: { id: string }) => p.id === "openai"));
 
   // With the vault key back, everything opens again.
   fs.writeFileSync(keyFile, kept, { mode: 0o600 });
