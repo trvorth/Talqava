@@ -11,12 +11,12 @@ import { DATA, readJson, writeJson } from "../store.ts";
 import { orgs } from "../orgs.ts";
 import type { Org } from "../orgs.ts";
 import { loadCrew } from "../crew.ts";
-import type { CloudBackend } from "./backend.ts";
+import type { CloudBackend, CloudRole } from "./backend.ts";
 import { ROLE_RULES } from "./backend.ts";
 import type { Identity } from "./crypto.ts";
 import { lockIdentity, newIdentity, unlockIdentity, verificationCode } from "./crypto.ts";
 import type { KeyRing, Me } from "./keys.ts";
-import { admitWaiting, createOrganization, loadRing } from "./keys.ts";
+import { admitWaiting, createOrganization, handOver, loadRing, recoverWithCode, removeMember, renewRecoveryKit, setRecovery } from "./keys.ts";
 import { SyncEngine, fileStore } from "./sync.ts";
 
 // ---------- where the keys are kept on this computer ----------
@@ -292,4 +292,100 @@ export function unlink(localOrg: string) {
   saveLinks(all);
   engines.delete(localOrg);
   fs.rmSync(path.join(dir(), `sync-${link.cloud}.json`), { force: true });
+}
+
+// ---------- what the Settings page shows, and the people in a shared organization ----------
+export interface SharingState {
+  available: boolean;
+  signedIn: boolean;
+  keys: { onAccount: boolean; onThisComputer: boolean; code: string | null } | null;
+  /** The active local organization, and whether it is shared. */
+  org: { id: string; name: string; shared: boolean };
+  /** When it is shared: this person's role, the plan, the people, and the recovery setting. */
+  cloud: null | {
+    id: string;
+    role: CloudRole;
+    plan: string;
+    seats: number;
+    recovery: boolean;
+    hasRecoveryKit: boolean;
+    people: { userId: string; name: string; email: string; role: CloudRole; joined: boolean; waiting: boolean; you: boolean }[];
+  };
+  /** Shared organizations this person belongs to that this computer has not linked yet. */
+  joinable: { id: string; name: string; role: CloudRole }[];
+}
+
+export async function sharingState(): Promise<SharingState> {
+  const active = orgs.active();
+  const org = { id: active.id, name: active.name, shared: Boolean(linkOf(active.id)) };
+  const empty = { keys: null, org, cloud: null, joinable: [] };
+  if (!context) return { available: false, signedIn: false, ...empty };
+  const who = context.signedIn();
+  if (!who) return { available: true, signedIn: false, ...empty };
+  const keys = await keyStatus();
+  const c = need();
+  const mine = await c.backend.listOrganizations(c.session);
+  const linked = new Set(Object.values(links()).map((l) => l.cloud));
+  const joinable = mine.filter((o) => !linked.has(o.id)).map((o) => ({ id: o.id, name: o.name, role: o.role }));
+  const link = linkOf(active.id);
+  const info = link ? mine.find((o) => o.id === link.cloud) : undefined;
+  if (!link || !info) return { available: true, signedIn: true, keys, org, cloud: null, joinable };
+  const [members, holders] = await Promise.all([c.backend.listMembers(c.session, link.cloud), c.backend.listKeyHolders(c.session, link.cloud)]);
+  const has = new Set(holders.filter((h) => h.ring === "org" && h.version === info.keyVersion).map((h) => h.holder));
+  return {
+    available: true,
+    signedIn: true,
+    keys,
+    org,
+    joinable,
+    cloud: {
+      id: info.id,
+      role: info.role,
+      plan: info.plan,
+      seats: info.seats,
+      recovery: info.recovery,
+      hasRecoveryKit: Boolean(info.ownerRecovery),
+      people: members.map((m) => ({ userId: m.userId, name: m.name, email: m.email, role: m.role, joined: m.joined, waiting: m.joined && !has.has(m.userId), you: m.userId === c.userId })),
+    },
+  };
+}
+
+const cloudOf = (localOrg: string) => {
+  const link = linkOf(localOrg);
+  if (!link) throw new Error("This organization is not shared.");
+  return link.cloud;
+};
+const ROLE_NAMES = new Set(["admin", "manager", "member", "auditor"]);
+const roleFrom = (role: unknown): Exclude<CloudRole, "owner"> => {
+  if (!ROLE_NAMES.has(String(role))) throw new Error("Choose a role: administrator, manager, member or auditor.");
+  return String(role) as Exclude<CloudRole, "owner">;
+};
+
+export async function invitePerson(localOrg: string, email: unknown, role: unknown) {
+  const address = String(email ?? "").trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) throw new Error("Type the person's email address.");
+  const me = meNow();
+  return me.backend.invite(me.session, cloudOf(localOrg), address, roleFrom(role));
+}
+export async function changeRole(localOrg: string, userId: string, role: unknown) {
+  const me = meNow();
+  await me.backend.setRole(me.session, cloudOf(localOrg), userId, roleFrom(role));
+}
+export async function removePerson(localOrg: string, userId: string) {
+  await removeMember(meNow(), cloudOf(localOrg), userId);
+}
+export async function handOrganizationTo(localOrg: string, userId: string) {
+  await handOver(meNow(), cloudOf(localOrg), userId);
+}
+/** Makes a new printed recovery key; the code is shown once. */
+export async function newRecoveryKit(localOrg: string): Promise<{ recoveryCode: string }> {
+  return { recoveryCode: await renewRecoveryKit(meNow(), cloudOf(localOrg)) };
+}
+export async function recoverOrganization(localOrg: string, code: unknown): Promise<{ recoveryCode: string }> {
+  const { recoveryCode } = await recoverWithCode(meNow(), cloudOf(localOrg), String(code ?? ""));
+  return { recoveryCode };
+}
+export async function setTalqavaRecovery(localOrg: string, on: unknown) {
+  if (typeof on !== "boolean") throw new Error("Say whether Talqava recovery is on or off.");
+  await setRecovery(meNow(), cloudOf(localOrg), on);
 }

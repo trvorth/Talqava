@@ -13,6 +13,8 @@ design". This file is the short version for people working on the code.
 | `src/local/cloud/backend.ts` | The `CloudBackend` interface the one backend adapter implements. No provider names. |
 | `src/local/cloud/recovery.ts` | The public half of Talqava's recovery key (not made yet) and the words shown about it. |
 | `scripts/recovery-key.ts` | Makes Talqava's recovery key on an offline computer, and releases an organization's keys after a verified request. |
+| `src/local/cloud/link.ts` | Links the app's organizations to shared ones: keys in the keychain, sharing, joining, the org chart synced both ways, people, handover, recovery. |
+| `src/local/routes/sharing.ts`, `public/sharing.ts` | Settings › General › Work together. |
 | `test/local/cloud-memory.ts` | An in-memory `CloudBackend` for tests, enforcing the same rules the real one must. |
 
 The backend never receives a secret key or a readable record. It sees public keys, roles, who belongs where, sealed
@@ -43,7 +45,9 @@ This is `ROLE_RULES` and `mayPush()` in `backend.ts`. Also:
 
 ## Not built yet
 
-- The adapter's implementation of `CloudBackend` (the accounts work owns the adapter and the backend setup).
-- Wiring the engine into the app's own files: `orgs.json`, the organization database, people and settings screens.
+- The adapter's implementation of `CloudBackend` (the accounts work owns the adapter and the backend setup), and the
+  one call that hands it to `useCloud()` with the signed-in session. Until then Work together says "Not available".
+- Syncing more than the org chart: agents (crew files), the organization database (library, pages, memory), tasks.
+- Invites by email: they wait for an email service for talqava.com.
 - The web app and the Windows build.
 - Talqava's recovery key itself: it is made once, offline, with Ricky, using `scripts/recovery-key.ts new`.

@@ -14,7 +14,7 @@ import { integrationsRoutes } from "./routes/integrations.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
 import { contactsRoutes } from "./routes/contacts.ts";
 import { goalsRoutes } from "./routes/goals.ts";
-import { accountRoutes, nightly } from "./routes/account.ts";
+import { accountRoutes, nightly, sharingRoutes } from "./routes/account.ts";
 import { workRoutes } from "./routes/work.ts";
 import { libraryRoutes } from "./routes/library.ts";
 import { pictureReader, soundOf } from "./media.ts";
@@ -1297,7 +1297,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     }
   }
 
-  if ((parts[0] === "marketplace" && (await marketplaceRoutes(asked))) || (parts[0] === "account" && (await accountRoutes(asked)))) return;
+  if ((parts[0] === "marketplace" && (await marketplaceRoutes(asked))) || (parts[0] === "account" && (await accountRoutes(asked))) || (parts[0] === "sharing" && (await sharingRoutes(asked)))) return;
 
   if (parts[0] === "crew" && req.method === "GET") {
     const project = projectOrNull(url.searchParams.get("project"));

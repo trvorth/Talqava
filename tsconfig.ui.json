@@ -63,6 +63,9 @@
       "/account.js": [
         "./public/account.ts"
       ],
+      "/sharing.js": [
+        "./public/sharing.ts"
+      ],
       "/settings.js": [
         "./public/settings.ts"
       ],

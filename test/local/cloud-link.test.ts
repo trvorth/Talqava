@@ -88,3 +88,28 @@ test("keys, sharing, and the chart going both ways", async () => {
   assert.ok(O.orgs.list().orgs.some((o) => o.id === local.id));
   L.useCloud(null);
 });
+
+test("what Settings shows: not available, signed out, keys, then the shared organization and its people", async () => {
+  L.useCloud(null);
+  assert.equal((await L.sharingState()).available, false);
+  const world = new MemoryCloud();
+  const ann = world.addUser("ann@example.com");
+  let signedIn: string | null = null;
+  L.useCloud({ backend: world.backend(), signedIn: () => (signedIn ? { session: signedIn, userId: signedIn } : null), keys: L.fileKeyStore(path.join(dir, "keychain-ann")), device: "ann-mac" });
+  assert.deepEqual(await L.sharingState().then((s) => [s.available, s.signedIn]), [true, false]);
+  signedIn = ann;
+  assert.equal((await L.sharingState()).keys?.onAccount, false);
+  await L.setUpKeys("ann's long passphrase");
+  const local = O.orgs.create("Ann's shop");
+  O.orgs.setActive(local.id);
+  await L.shareOrganization(local.id);
+  world.pay(L.linkOf(local.id)!.cloud, 3);
+  await assert.rejects(L.invitePerson(local.id, "not an email", "member"), /email address/);
+  await assert.rejects(L.invitePerson(local.id, "bo@example.com", "owner"), /Choose a role/);
+  await L.invitePerson(local.id, "bo@example.com", "member");
+  const s = await L.sharingState();
+  assert.equal(s.cloud?.role, "owner");
+  assert.equal(s.cloud?.recovery, true);
+  assert.deepEqual(s.cloud?.people.map((p) => [p.email, p.role, p.joined, p.you]), [["ann@example.com", "owner", true, true], ["bo@example.com", "member", false, false]]);
+  L.useCloud(null);
+});

@@ -7,6 +7,8 @@ import { accountDetails, accountState, cancelSignIn, checkSignIn, deleteAccount,
 import type { Asked } from "./asked.ts";
 
 export { nightly } from "../account.ts";
+// Sharing organizations needs the account, so its answers are reached through here (see sharing.ts).
+export { sharingRoutes } from "./sharing.ts";
 
 export async function accountRoutes({ req, res, parts, body, send, attempt }: Asked): Promise<boolean> {
   const [, what, id, act] = parts;
