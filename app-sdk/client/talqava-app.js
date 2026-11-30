@@ -79,6 +79,9 @@
       update: (id, patch) => call("files.update", id, patch),
       remove: (id) => call("files.remove", id),
       clip: (url) => call("files.clip", url),
+      /** Ready-made sets of workspace pages, and adding one. */
+      templates: () => call("files.templates"),
+      addTemplate: (id) => call("files.addTemplate", id),
     },
     /** Files from the computer, in the library. Opening one in the computer's own apps, and who may use it, stay with Office (ui.openFile("library:<id>")). */
     library: {

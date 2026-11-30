@@ -284,17 +284,17 @@ const str = (v: unknown, most = 200) => (typeof v === "string" ? v.slice(0, most
 
 // What an app is told about a file: enough to list, find and edit it. Who may see it is changed in Office itself.
 const readers = ({ access: a }: { access: Access }) => (a.private ? "Private" : a.everyone ? "Every agent" : [...a.departments, ...(a.agents.length ? [`${a.agents.length} agent${a.agents.length === 1 ? "" : "s"}`] : [])].join(", ") || "Every agent");
-const fileInfo = (p: PageInfo) => ({ id: p.id, kind: p.kind, title: p.title, summary: p.summary, folder: p.folder, tags: p.tags, pinned: p.pinned, remindAt: p.remindAt, private: p.access.private, readers: readers(p), protected: p.protected, attached: p.attached, comments: p.comments, suggestions: p.suggestions, createdAt: p.createdAt, updatedAt: p.updatedAt, updatedBy: p.updatedBy });
+const fileInfo = (p: PageInfo) => ({ id: p.id, kind: p.kind, title: p.title, summary: p.summary, folder: p.folder, tags: p.tags, pinned: p.pinned, remindAt: p.remindAt, private: p.access.private, readers: readers(p), protected: p.protected, parent: p.parent, icon: p.icon, position: p.position, attached: p.attached, comments: p.comments, suggestions: p.suggestions, createdAt: p.createdAt, updatedAt: p.updatedAt, updatedBy: p.updatedBy });
 const fileText = (p: Page) => ({ ...fileInfo(p), markdown: p.markdown, rev: p.rev, files: p.files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size })) });
 // The library: files from the computer. Opening one in the computer's own apps, and who may use it, stay with Office.
 const libFile = (d: LibraryDoc) => ({ id: d.id, path: d.path, name: d.name, type: d.type, size: d.size, modified: d.modified, readable: d.readable, problem: d.problem, private: d.access.private, readers: readers(d), level: d.level });
 const libFolder = (f: LibraryFolder) => ({ path: f.path, name: f.name, files: f.files, folders: f.folders, private: f.access.private, readers: readers(f) });
 const libItems = (v: unknown) => (Array.isArray(v) ? v : []).slice(0, 500).map((i: any) => ({ kind: i?.kind === "folder" ? ("folder" as const) : ("file" as const), path: str(i?.path, 1000) }));
-/** The kinds of file an app may make. Sheets, slides and workspace pages come as their screens move. */
-const MAKES = new Set(["note", "doc"]);
+/** The kinds of file an app may make. Sheets and slides come as their screens move. */
+const MAKES = new Set(["note", "doc", "page"]);
 const filePatch = (p: unknown) => {
   const x = (p ?? {}) as Record<string, unknown>;
-  return Object.fromEntries((["title", "folder", "tags", "pinned", "remindAt"] as const).filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
+  return Object.fromEntries((["title", "folder", "tags", "pinned", "remindAt", "parent", "icon", "position"] as const).filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
 };
 
 /** Each call an app can make, and the permission it needs. Calls on the app's own store need none. */
@@ -315,7 +315,10 @@ const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: 
   "files.list": {
     needs: "files.read",
     run: (_, [kind]) => {
-      const o = workspace.office(orgs.active());
+      const org = orgs.active();
+      // Workspace pages are the Workspace's tree, in its order; the rest are Office's files, newest first.
+      if (kind === "page") return { files: workspace.tree(org).filter((p) => p.kind === "page").map(fileInfo), folders: [], notebooks: [], tags: [] };
+      const o = workspace.office(org);
       return { files: o.files.filter((f) => !kind || f.kind === kind).map(fileInfo), folders: o.folders, notebooks: o.notebooks, tags: o.tags };
     },
   },
@@ -324,13 +327,15 @@ const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: 
     needs: "files.write",
     run: (_, [f]) => {
       const x = (f ?? {}) as Record<string, unknown>;
-      if (!MAKES.has(String(x.kind))) throw new AppError(400, "An app can make a note or a document.");
-      return fileText(workspace.create(orgs.active(), null, { kind: x.kind, title: x.title, folder: x.folder, tags: x.tags, markdown: x.markdown }));
+      if (!MAKES.has(String(x.kind))) throw new AppError(400, "An app can make a note, a document or a workspace page.");
+      return fileText(workspace.create(orgs.active(), null, { kind: x.kind, title: x.title, folder: x.folder, tags: x.tags, markdown: x.markdown, ...(x.kind === "page" ? { parent: x.parent, icon: x.icon } : {}) }));
     },
   },
   "files.save": { needs: "files.write", run: (_, [fid, markdown, baseRev]) => fileText(workspace.save(orgs.active(), str(fid), typeof markdown === "string" ? markdown : "", baseRev ?? undefined)) },
   "files.update": { needs: "files.write", run: (_, [fid, p]) => fileText(workspace.update(orgs.active(), str(fid), filePatch(p))) },
   "files.remove": { needs: "files.write", run: (_, [fid]) => (workspace.archive(orgs.active(), str(fid)), { ok: true }) },
+  "files.templates": { needs: "files.read", run: () => workspace.templates() },
+  "files.addTemplate": { needs: "files.write", run: (_, [tid]) => fileText(workspace.addTemplate(orgs.active(), str(tid, 80))) },
   "files.clip": { needs: "files.write", run: async (_, [url]) => fileText(await workspace.clip(orgs.active(), str(url, 2000))) },
   "library.list": {
     needs: "files.read",

@@ -112,11 +112,13 @@ await talqava.sales.add({ title, stage, value, person, closeBy, note });
 await talqava.sales.update(id, { ... });
 await talqava.sales.remove(id);
 
-await talqava.files.list(kind);             // { files, folders, notebooks, tags }; kind "note", "doc" or "" for all
+await talqava.files.list(kind);             // { files, folders, notebooks, tags }; kind "note", "doc", "page" (the Workspace, in its order) or "" for documents and notes
 await talqava.files.get(id);                 // one file, with its markdown and rev
-await talqava.files.add({ kind, title, folder, tags, markdown }); // kind "note" or "doc"; a note starts private
+await talqava.files.add({ kind, title, folder, tags, markdown, parent }); // kind "note", "doc" or "page"; a note starts private
 await talqava.files.save(id, markdown, rev); // saved over rev; an agent's change made meanwhile is merged in
-await talqava.files.update(id, { title, folder, tags, pinned, remindAt });
+await talqava.files.update(id, { title, folder, tags, pinned, remindAt, parent, icon });
+await talqava.files.templates();             // ready-made sets of workspace pages
+await talqava.files.addTemplate(id);
 await talqava.files.remove(id);              // to Deleted, for 30 days
 await talqava.files.clip(url);               // Office reads the web page and keeps it as a private note
 

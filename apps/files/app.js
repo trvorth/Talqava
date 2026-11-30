@@ -1,6 +1,6 @@
 // Talqava Files: documents, notes, pages and the files you bring in. Its screens are moving out of Office one kind of
-// file at a time; this page holds the ones that have moved (Notes, Documents and the Library, so far), and Office
-// draws the rest.
+// file at a time; this page holds the ones that have moved (Notes, Documents, the Library and the Workspace), and
+// Office draws the rest (All files, Sheets and Slides).
 //
 // Documents and notes are kept by Office (talqava.files), so removing this app keeps them. A note is private until the
 // owner shares it: no agent can find or read it. Who may see a file, changes agents suggest, comments, attachments,
@@ -13,7 +13,9 @@ const $main = document.getElementById("main");
 const SCREENS = {
   notes: { kind: "note", name: "Notes", one: "note", many: "notes", group: "Notebook", groups: "Notebooks", none: "No notebook" },
   docs: { kind: "doc", name: "Documents", one: "document", many: "documents", group: "Folder", groups: "Folders", none: "No folder" },
+  workspace: { kind: "page", name: "Workspace", one: "page", many: "pages" },
 };
+const closed = new Set(); // pages whose pages inside are hidden in the tree
 const s = { screen: "notes", folder: null, tag: null, q: "", open: null, hasTeam: false };
 let list = { files: [], folders: [], notebooks: [], tags: [] };
 let file = null; // the open file, with its text
@@ -113,7 +115,7 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 // ---------- the list ----------
 async function load() {
   try {
-    list = await talqava.files.list("");
+    list = await talqava.files.list(s.screen === "workspace" ? "page" : "");
   } catch (err) {
     fill($side);
     return fill($main, h("div", { class: "banner" }, err.message));
@@ -131,6 +133,7 @@ function shown() {
 }
 
 function drawSide() {
+  if (s.screen === "workspace") return drawTree();
   const sc = here();
   const files = mine();
   const groups = groupsOf(files);
@@ -170,11 +173,52 @@ function drawSide() {
   document.body.classList.toggle("reading", Boolean(s.open));
 }
 
+// The Workspace's pages, as the tree they are: a page can hold pages.
+function drawTree() {
+  const pages = mine();
+  const kids = new Map();
+  for (const p of pages) (kids.get(p.parent) ?? kids.set(p.parent, []).get(p.parent)).push(p);
+  const needle = s.q.trim().toLowerCase();
+  const q = h("input", { type: "search", class: "search", value: s.q, placeholder: "Find a page", "aria-label": "Find a page" });
+  q.addEventListener("input", () => {
+    s.q = q.value;
+    drawTree();
+    const again = $side.querySelector("input[type=search]");
+    again.focus();
+    again.setSelectionRange(again.value.length, again.value.length);
+  });
+  const row = (p, depth) => {
+    const inside = kids.get(p.id) ?? [];
+    const shut = closed.has(p.id) && !needle;
+    return h(
+      "li",
+      {},
+      h(
+        "div",
+        { class: `treerow ${s.open === p.id ? "on" : ""}`, style: `--depth: ${depth}` },
+        inside.length ? h("button", { class: "plain caret", "aria-expanded": String(!shut), "aria-label": `${shut ? "Show" : "Hide"} the pages in ${untitled(p.title)}`, onclick: () => (shut ? closed.delete(p.id) : closed.add(p.id), drawTree()) }, shut ? "▸" : "▾") : h("span", { class: "caret" }),
+        h("button", { class: "plain treelink", "aria-current": s.open === p.id ? "true" : null, title: p.summary || p.title, onclick: () => openFile(p.id) }, h("span", { "aria-hidden": "true" }, p.icon || "📄"), h("span", { class: "grow" }, untitled(p.title)), p.suggestions ? h("span", { class: "count", title: "Changes from your team, waiting for you" }, String(p.suggestions)) : null),
+        h("button", { class: "plain addin", "aria-label": `Add a page inside ${untitled(p.title)}`, title: "Add a page inside", onclick: () => newFile({ parent: p.id }) }, "+"),
+      ),
+      inside.length && !shut ? h("ul", { class: "tree" }, inside.map((c) => row(c, depth + 1))) : null,
+    );
+  };
+  const found = needle ? pages.filter((p) => `${p.title} ${p.summary}`.toLowerCase().includes(needle)) : null;
+  fill(
+    $side,
+    h("div", { class: "row sidehead" }, h("button", { class: `plain home ${s.open ? "" : "on"}`, onclick: () => openFile(null) }, "Workspace"), h("button", { class: "small", onclick: () => newFile() }, "+ Page")),
+    q,
+    found ? [h("div", { class: "label" }, count(found.length, "page", "pages")), h("ul", { class: "tree" }, found.map((p) => row(p, 0)))] : pages.length ? h("ul", { class: "tree" }, (kids.get(null) ?? []).map((p) => row(p, 0))) : h("p", { class: "note small calm" }, "No pages yet. Add one, or start from a template."),
+  );
+  document.body.classList.toggle("reading", Boolean(s.open));
+}
+
 // ---------- making, opening and removing ----------
-async function newFile() {
+async function newFile(extra = {}) {
   await flush();
-  const made = await act(() => talqava.files.add({ kind: here().kind, title: "", folder: s.folder ?? "", tags: s.tag ? [s.tag] : [] }));
+  const made = await act(() => talqava.files.add(s.screen === "workspace" ? { kind: "page", title: "", ...extra } : { kind: here().kind, title: "", folder: s.folder ?? "", tags: s.tag ? [s.tag] : [] }));
   if (!made) return;
+  if (made.parent) closed.delete(made.parent);
   list.files.unshift(made);
   await openFile(made.id, made);
   $main.querySelector("input.title")?.focus();
@@ -251,6 +295,7 @@ function drawHome() {
       h("div", { class: "card quiet" }, h("b", {}, "What a note can become"), h("ul", {}, h("li", {}, "A task: open the note's ⋯ menu and hand it to your team."), h("li", {}, "A document, when it grows into a letter or proposal."), h("li", {}, "A Workspace page, when it becomes a procedure agents should follow."))),
     );
   }
+  if (s.screen === "workspace") return drawWorkspaceHome();
   const docs = shown();
   const waiting = mine().filter((f) => f.suggestions);
   let ask = null;
@@ -287,6 +332,38 @@ function drawHome() {
   );
 }
 
+async function drawWorkspaceHome() {
+  const pages = mine();
+  const waiting = pages.filter((p) => p.suggestions);
+  const recent = [...pages].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
+  const sets = h("div", { class: "grid" }, h("p", { class: "note" }, "Loading…"));
+  fill(
+    $main,
+    h("div", { class: "intro" }, h("h1", {}, "Workspace"), h("p", { class: "lead" }, "Pages your agents work from: how your business runs, procedures, checklists and decisions. Agents read them before they start, follow them, and suggest changes for you to accept.")),
+    h("div", { class: "row" }, h("button", { class: "primary", onclick: () => newFile() }, "+ New page")),
+    waiting.length ? h("div", { class: "card quiet waiting" }, h("b", {}, `${count(waiting.length, "page has", "pages have")} changes from your team waiting.`), h("div", { class: "row wrap" }, waiting.map((p) => h("button", { class: "small", onclick: () => full(p.id) }, untitled(p.title))))) : null,
+    recent.length ? [h("div", { class: "label" }, "Recently changed"), h("div", { class: "grid" }, recent.map((p) => h("button", { class: "card quiet tile", onclick: () => openFile(p.id) }, h("span", { class: "bigicon", "aria-hidden": "true" }, p.icon || "📄"), h("b", {}, untitled(p.title)), h("span", { class: "note small" }, `${p.updatedBy}, ${day(p.updatedAt)}`))))] : null,
+    h("div", { class: "label" }, "Start from a template"),
+    h("p", { class: "note" }, "Ready-made pages written for a small business. Add them, then change them to match how you work."),
+    sets,
+  );
+  const templates = await talqava.files.templates().catch((err) => (banner(err.message), []));
+  if (s.screen !== "workspace" || s.open) return;
+  fill(
+    sets,
+    templates.map((t) =>
+      h(
+        "div",
+        { class: "card quiet tile" },
+        h("b", {}, t.name),
+        h("span", { class: "note small" }, t.summary),
+        h("span", { class: "note small" }, `${count(t.pages.length, "page", "pages")}: ${t.pages.slice(0, 4).join(", ")}${t.pages.length > 4 ? "…" : ""}`),
+        h("button", { class: "small", onclick: async () => { const top = await act(() => talqava.files.addTemplate(t.id), `Added “${t.name}”.`); if (top) await load(), openFile(top.id, top); } }, "Add these pages"),
+      ),
+    ),
+  );
+}
+
 // The row above an open file, and its name, folder and tags. Drawn again after a change; the writing is left alone.
 function drawHead() {
   const n = file;
@@ -296,18 +373,18 @@ function drawHead() {
   const title = h("input", { class: "title", value: n.title === "Untitled" ? "" : n.title, placeholder: "Untitled", maxlength: 200, "aria-label": "Title" });
   title.addEventListener("change", () => change({ title: title.value }));
   title.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), editor?.focus("start")));
-  const folder = h("input", { value: n.folder, list: "groups", placeholder: sc.none, maxlength: 80, "aria-label": sc.group });
-  folder.addEventListener("change", () => change({ folder: folder.value.trim() }));
+  const folder = s.screen === "workspace" ? insideOf(n) : h("input", { value: n.folder, list: "groups", placeholder: sc.none, maxlength: 80, "aria-label": sc.group });
+  if (s.screen !== "workspace") folder.addEventListener("change", () => change({ folder: folder.value.trim() }));
   const tags = s.screen === "notes" ? h("input", { value: n.tags.join(", "), placeholder: "Tags, with commas between", "aria-label": "Tags" }) : null;
   tags?.addEventListener("change", () => change({ tags: tagsOf(tags.value) }));
   const handTo = s.hasTeam
-    ? h("button", { class: "plain", onclick: () => talqava.team.ask({ name: untitled(n.title).slice(0, 120), text: s.screen === "notes" ? `Here is my note “${untitled(n.title)}”:\n\n${(editor?.markdown() ?? n.markdown).slice(0, 3500)}\n\n` : `This is about the document “${untitled(n.title)}” in Files. Read it first, then ` }).catch((err) => banner(err.message)) }, s.screen === "notes" ? "Hand it to your team" : "Ask your team about it")
+    ? h("button", { class: "plain", onclick: () => talqava.team.ask({ name: untitled(n.title).slice(0, 120), text: s.screen === "notes" ? `Here is my note “${untitled(n.title)}”:\n\n${(editor?.markdown() ?? n.markdown).slice(0, 3500)}\n\n` : `This is about the ${s.screen === "workspace" ? "workspace page" : "document"} “${untitled(n.title)}” in Files. Read it first, then ` }).catch((err) => banner(err.message)) }, s.screen === "notes" ? "Hand it to your team" : "Ask your team about it")
     : null;
   const menu = h(
     "details",
     { class: "menu" },
     h("summary", { "aria-label": "More", title: "More" }, "⋯"),
-    h("div", { class: "menulist" }, h("button", { class: "plain", onclick: () => full() }, s.screen === "notes" ? "Who can see it, comments and history" : "Sharing, changes, history and Word"), handTo, h("button", { class: "plain danger", onclick: removeFile }, `Remove ${sc.one}`)),
+    h("div", { class: "menulist" }, h("button", { class: "plain", onclick: () => full() }, s.screen === "notes" ? "Who can see it, comments and history" : s.screen === "workspace" ? "Sharing, what agents may change, and history" : "Sharing, changes, history and Word"), handTo, h("button", { class: "plain danger", onclick: removeFile }, `Remove ${sc.one}`)),
   );
   const on = document.activeElement?.getAttribute("aria-label");
   fill(
@@ -316,6 +393,7 @@ function drawHead() {
       "div",
       { class: "row notehead" },
       h("button", { class: "plain small back", onclick: () => openFile(null) }, `← ${sc.name}`),
+      n.icon && s.screen === "workspace" ? h("span", { "aria-hidden": "true" }, n.icon) : null,
       h("span", { class: `tag ${n.private ? "" : "shared"}`, title: n.private ? "No agent can find or read it." : "Agents you chose can read it." }, n.private ? "Private" : s.screen === "notes" ? "Shared with agents" : n.readers),
       n.protected ? h("span", { class: "tag" }, "Protected") : null,
       h("span", { class: "status note small", role: "status" }, ""),
@@ -325,10 +403,24 @@ function drawHead() {
     ),
     n.suggestions ? h("div", { class: "card quiet waiting row wrap" }, h("span", { class: "grow" }, `${count(n.suggestions, "change", "changes")} from your team waiting for your yes.`), h("button", { class: "small", onclick: () => full() }, "See the changes")) : null,
     title,
-    h("div", { class: "row two" }, h("label", {}, sc.group, folder), tags ? h("label", {}, "Tags", tags) : null),
+    h("div", { class: "row two" }, h("label", {}, s.screen === "workspace" ? "Inside" : sc.group, folder), tags ? h("label", {}, "Tags", tags) : null),
     h("datalist", { id: "groups" }, groupsOf(mine()).map((x) => h("option", { value: x }))),
   );
   if (on) head.querySelector(`[aria-label="${CSS.escape(on)}"]`)?.focus();
+}
+
+// Where a workspace page sits: at the top, or inside another page (never inside itself or a page within it).
+function insideOf(n) {
+  const pages = mine();
+  const below = new Set([n.id]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of pages) if (p.parent && below.has(p.parent) && !below.has(p.id)) below.add(p.id), (grew = true);
+  }
+  const box = h("select", { "aria-label": "Inside" }, h("option", { value: "" }, "At the top of the Workspace"), pages.filter((p) => !below.has(p.id)).map((p) => h("option", { value: p.id }, untitled(p.title))));
+  box.value = n.parent ?? "";
+  box.addEventListener("change", () => change({ parent: box.value || null }));
+  return box;
 }
 
 function drawFile() {
@@ -350,7 +442,7 @@ function drawFile() {
   drawHead();
   editor = window.TalqavaEditor.createEditor(surface, {
     markdown: n.markdown,
-    placeholder: s.screen === "notes" ? "Write here, type / for headings, lists and to-dos, or [[ to link a file" : "Write here, type / for headings, lists and tables, or [[ to link a file",
+    placeholder: s.screen === "notes" ? "Write here, type / for headings, lists and to-dos, or [[ to link a file" : s.screen === "workspace" ? "Write here, type / for headings, lists and tables, or [[ to link a page" : "Write here, type / for headings, lists and tables, or [[ to link a file",
     onChange: typed,
     onSlash: (q, at) => slashMenu(menu, q, at),
     onSlashEnd: () => (menu.hidden = true),
@@ -385,7 +477,7 @@ function toolbar() {
     b("List", block("bullets")),
     b("Numbered list", block("numbers")),
     b("Checklist", block("checklist")),
-    s.screen === "docs" ? b("Table", block("table")) : null,
+    s.screen !== "notes" ? b("Table", block("table")) : null,
     b("Link", async () => {
       const box = h("input", { type: "url", placeholder: "https://", "aria-label": "Address" });
       const got = await dialog("Link", h("div", { class: "form" }, h("label", {}, "The address. Leave it empty to take a link off.", box)), ["Set link", () => box.value.trim()]);
@@ -400,14 +492,14 @@ function placeMenu(menu, at) {
   menu.style.top = `${at.bottom + 6 + window.scrollY}px`;
 }
 function slashMenu(menu, q, at) {
-  const blocks = window.TalqavaEditor.BLOCKS.filter((b) => (s.screen === "docs" || b.id !== "table") && (!q || b.words.includes(q) || b.label.toLowerCase().includes(q)));
+  const blocks = window.TalqavaEditor.BLOCKS.filter((b) => (s.screen !== "notes" || b.id !== "table") && (!q || b.words.includes(q) || b.label.toLowerCase().includes(q)));
   if (!blocks.length) return (menu.hidden = true);
   fill(menu, blocks.map((b) => h("button", { class: "plain item", role: "option", onmousedown: (e) => e.preventDefault(), onclick: () => editor?.block(b.id) }, h("b", {}, b.label), h("span", { class: "note small" }, b.hint))));
   placeMenu(menu, at);
 }
 function linkMenu(menu, q, at) {
   const found = list.files.filter((f) => f.id !== file?.id && untitled(f.title).toLowerCase().includes(q)).slice(0, 8);
-  fill(menu, found.length ? found.map((f) => h("button", { class: "plain item", role: "option", onmousedown: (e) => e.preventDefault(), onclick: () => editor?.linkPage(f.id, untitled(f.title)) }, h("b", {}, untitled(f.title)), h("span", { class: "note small" }, f.kind === "note" ? "Note" : "Document"))) : h("p", { class: "note small calm" }, "No document or note by that name."));
+  fill(menu, found.length ? found.map((f) => h("button", { class: "plain item", role: "option", onmousedown: (e) => e.preventDefault(), onclick: () => editor?.linkPage(f.id, untitled(f.title)) }, h("b", {}, untitled(f.title)), h("span", { class: "note small" }, f.kind === "note" ? "Note" : f.kind === "page" ? "Workspace page" : "Document"))) : h("p", { class: "note small calm" }, "No document or note by that name."));
   placeMenu(menu, at);
 }
 

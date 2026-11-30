@@ -265,7 +265,7 @@ test("Files draws Notes and Documents in its own frame: notes stay private, outl
   assert.equal(r.changed.pinned, true);
   assert.equal(r.changed.private, true, "who may see a note is not the app's to change");
   assert.equal(r.changed.kind, "note");
-  assert.equal(r.sheet, "An app can make a note or a document.");
+  assert.equal(r.sheet, "An app can make a note, a document or a workspace page.");
   assert.equal(r.doc.kind, "doc");
   assert.equal(r.doc.private, false, "a document starts open to agents, as in Office");
   assert.equal(r.doc.readers, "Every agent");
@@ -309,4 +309,28 @@ test("Files draws the Library: folders, moving and deleting through Office, and 
   assert.equal(r.after.deleted, 1, "a deleted folder waits in Deleted");
   assert.match(r.launch, /has no "library.launch"/, "opening a file on this computer is the owner's, in Office");
   assert.match(r.other, /did not ask to see your documents/);
+});
+
+test("Files draws the Workspace: pages inside pages, ready-made sets, and nothing an app can do to who may see them", () => {
+  const r = inOffice(
+    freshData(),
+    `
+    await apps.addApp("files");
+    const sets = await apps.appCall("files", "files.templates", []);
+    const top = await apps.appCall("files", "files.addTemplate", [sets[0].id]);
+    const page = await apps.appCall("files", "files.add", [{ kind: "page", title: "Phone", parent: top.id }]);
+    const moved = await apps.appCall("files", "files.update", [page.id, { parent: null, access: { private: true }, protected: true }]);
+    const pages = (await apps.appCall("files", "files.list", ["page"])).files;
+    const docs = (await apps.appCall("files", "files.list", [""])).files;
+    return { sets: sets.length, top, page, moved, pages: pages.map((p) => [p.title, Boolean(p.parent)]), docs: docs.length };
+  `,
+  );
+  assert.ok(r.sets >= 1);
+  assert.equal(r.top.kind, "page");
+  assert.equal(r.page.parent, r.top.id);
+  assert.equal(r.moved.parent, null, "a page moves to the top");
+  assert.equal(r.moved.private, false, "who may see a page is not the app's to change");
+  assert.equal(r.moved.protected, false, "nor whether agents may change it");
+  assert.ok(r.pages.some(([t, inside]: [string, boolean]) => t === "Phone" && !inside));
+  assert.equal(r.docs, 0, "workspace pages are not listed with documents and notes");
 });

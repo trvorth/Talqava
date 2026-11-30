@@ -42,6 +42,7 @@ export async function openPage(id) {
 const wsReload = () => (ui.ws?.host === "docs" ? docsView() : ui.ws?.host === "notes" ? notesView() : ui.ws?.host === "sheets" ? sheetsView() : ui.ws?.host === "slides" ? slidesView() : workspaceView());
 
 export async function workspaceView() {
+  if (inFiles("workspace")) return;
   ui.ws ??= { collapsed: new Set<any>() };
   ui.ws.host = "workspace";
   ui.wsFlush?.();
@@ -420,7 +421,7 @@ async function renderWsPage(col, id) {
         "article",
         { class: `wsdoc ${page.kind === "doc" ? "paper" : ""}` },
         office ? h("nav", { class: "wstrail note small", "aria-label": "Where this is" }, h("button", { class: "plain link", onclick: () => ((ui.ws.open = null), wsReload()) }, page.kind === "doc" ? "Documents" : "Notes"), page.folder ? ` › ${page.folder}` : "") : null,
-        trail.length ? h("nav", { class: "wstrail note small", "aria-label": "Where this page is" }, trail.map((t) => [h("button", { class: "plain link", onclick: () => openPage(t.id) }, t.title), " › "])) : null,
+        !office && page.kind === "page" ? h("nav", { class: "wstrail note small", "aria-label": "Where this page is" }, h("button", { class: "plain link", onclick: () => openPage(null) }, "Workspace"), " › ", trail.map((t) => [h("button", { class: "plain link", onclick: () => openPage(t.id) }, t.title), " › "])) : null,
         h("div", { class: "wshead" }, iconBtn, title),
         h("p", { class: "note small wsmeta" }, `Edited by ${page.updatedBy}, ${when(page.updatedAt)}${page.protected ? ", protected" : ""}`),
         conflict,
@@ -1789,7 +1790,7 @@ async function renderSheet(col, id) {
  * in Office's own library (to open it on this computer or say who may use it), or the Files app added
  * is from before that screen moved. Says whether it did.
  */
-export function inFiles(screen: "notes" | "docs" | "library") {
+export function inFiles(screen: "notes" | "docs" | "library" | "workspace") {
   const filesApp = APPS.find((a) => a.id === "files" && a.added && a.entry && a.frames?.includes(screen));
   if (!filesApp || (screen === "library" ? ui.libFull : ui.ws?.open && ui.ws.host === screen)) return false;
   appFrameView(filesApp, screen);

@@ -162,3 +162,21 @@ button.plain.link { padding: 0; font-size: inherit; }
 .drop { text-align: center; padding: 36px 18px; border-style: dashed; }
 body.dropping .main { outline: 2px dashed var(--accent, #00d26a); outline-offset: -8px; border-radius: var(--r-l, 12px); }
 select { font: inherit; color: inherit; width: 100%; background: var(--field, #fff); border: 1px solid var(--line2, #c9d1cc); border-radius: var(--r-m, 8px); padding: 7px 11px; }
+
+/* The Workspace: a tree of pages */
+.tree { list-style: none; margin: 0; padding: 0; }
+.treerow { display: flex; align-items: center; gap: 2px; padding-left: calc(var(--depth, 0) * 14px); border-radius: var(--r-m, 8px); }
+.treerow.on { background: color-mix(in srgb, var(--accent, #00d26a) 12%, transparent); }
+.caret { width: 22px; flex: none; padding: 4px 0; text-align: center; font-size: 11px; color: var(--muted, #687069); }
+.treelink { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; text-align: left; padding: 6px 4px; color: var(--text, #1b1f1c); }
+.treelink:hover { color: var(--text, #1b1f1c); }
+.treelink .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addin { opacity: 0; padding: 2px 8px; font-size: 16px; }
+.treerow:hover .addin, .treerow:focus-within .addin { opacity: 1; }
+@media (hover: none) { .addin { opacity: 1; } }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.grid .card { margin: 0; }
+.tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; }
+button.tile { min-height: 0; padding: 14px 16px; font-weight: 400; }
+.tile button { margin-top: 6px; }
+.bigicon { font-size: 22px; }
