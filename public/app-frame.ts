@@ -101,6 +101,12 @@ async function answerHere(app: any, name: string, args: any[]) {
   }
   return undefined;
 }
+/** Calls that remove something for good. Office asks the owner itself, so an app can never skip the question. */
+function forever(app: any, name: string, args: any[]): [string, string] | null {
+  if (name === "library.purge") return args[0] === "all" ? ["Empty Deleted?", `${app.name} wants to remove everything in your library's Deleted for good. This cannot be undone.`] : ["Remove for good?", `${app.name} wants to remove a file or folder from your library's Deleted for good. This cannot be undone.`];
+  if (name === "contacts.forget") return [`Remove this ${args[0] === "company" ? "company" : "person"} for good?`, `${app.name} wants to remove them from Recently removed for good. This cannot be undone.`];
+  return null;
+}
 const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "ui.save", "library.upload", "library.raw", "library.download", "team.ask"]);
 
 /** Opens an added app in the page body. screen says which of its screens, for an app with several (Files). */
@@ -120,6 +126,8 @@ export function appFrameView(app: any, screen = "") {
     if (typeof m.id !== "number" || typeof m.call !== "string") return;
     const args = Array.isArray(m.args) ? m.args : [];
     try {
+      const ask = forever(app, m.call, args);
+      if (ask && !(await libDialog(ask[0], h("p", {}, ask[1]), [["Remove for good", true, true]]))) throw new Error("Not removed.");
       const value = HERE.has(m.call) ? await answerHere(app, m.call, args) : (await api("POST", `apps/${app.id}/call`, { call: m.call, args })).value;
       post({ talqava: 1, id: m.id, ok: true, value: value ?? null });
     } catch (err) {

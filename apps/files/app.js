@@ -910,7 +910,7 @@ async function drawDeleted() {
   fill(
     $main,
     h("div", { class: "intro" }, h("h1", {}, "Deleted"), h("p", { class: "lead" }, "Files and folders you deleted, kept for 30 days. Put one back, or remove it for good.")),
-    list.length ? h("div", { class: "row end" }, h("button", { class: "small danger", onclick: async () => (await talqava.ui.confirm("Empty Deleted?", `${count(list.length, "item", "items")} will be removed for good. This cannot be undone.`, "Remove for good")) && (await act(() => talqava.library.purge("all"), "Deleted is empty.")) && libLoad() }, "Empty Deleted")) : null,
+    list.length ? h("div", { class: "row end" }, h("button", { class: "small danger", onclick: async () => (await act(() => talqava.library.purge("all"), "Deleted is empty.")) && libLoad() }, "Empty Deleted")) : null,
     list.length
       ? h(
           "div",
@@ -920,7 +920,7 @@ async function drawDeleted() {
               "div",
               { class: "frow" },
               h("span", { class: "plain fmain" }, t.kind === "folder" ? h("span", { class: "fkind folder", "aria-hidden": "true" }, "▸") : badge(t.name.includes(".") ? t.name.split(".").pop() : ""), h("span", { class: "words" }, h("b", {}, t.name), h("span", { class: "note small" }, `${size(t.size)} · deleted ${day(t.at)} · from ${parentOf(t.from) || "the Library"}`))),
-              h("span", { class: "row" }, h("button", { class: "small", onclick: async () => (await act(() => talqava.library.restore(t.id), `Put back “${t.name}”.`)) && libLoad() }, "Put back"), h("button", { class: "plain small danger", onclick: async () => (await talqava.ui.confirm(`Remove “${t.name}” for good?`, "This cannot be undone.", "Remove for good")) && (await act(() => talqava.library.purge(t.id))) && libLoad() }, "Remove")),
+              h("span", { class: "row" }, h("button", { class: "small", onclick: async () => (await act(() => talqava.library.restore(t.id), `Put back “${t.name}”.`)) && libLoad() }, "Put back"), h("button", { class: "plain small danger", onclick: async () => (await act(() => talqava.library.purge(t.id))) && libLoad() }, "Remove")),
             ),
           ),
         )
