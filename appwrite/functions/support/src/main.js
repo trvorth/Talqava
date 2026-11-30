@@ -1,4 +1,5 @@
-// What someone signed in may ask of the service: a message to support, or deleting their own account (src/local/account.ts).
+// What someone signed in may ask of the service: a message to support, deleting their own account (src/local/account.ts),
+// or cloud storage on Amazon S3 (storage.js; Appwrite Free allows two functions, so storage lives here).
 // It also runs by itself: when a backup arrives or goes, to keep each account within its plan (keepToPlan), and
 // when one arrives, to remove uploads that never finished, anyone's (clearUnfinished). On a paid Appwrite plan it can
 // do that on a schedule as well.
@@ -7,6 +8,7 @@
 // So the only account this can delete is the caller's own (the owner's decision, 29 November 2026). Backups are
 // removed with the caller's own sign-in too. The key's permission over files is for those two alone.
 import { Account, Client, ID, Messaging, Query, Storage, TablesDB, Users } from "node-appwrite";
+import { removePersonSpace, storage as cloudStorage } from "./storage.js";
 
 const DB = "talqava";
 const BUCKET = "backups";
@@ -44,6 +46,7 @@ export default async ({ req, res, log, error }) => {
     return signIn();
   }
   if (got.action === "delete-account") return deleteAccount({ res, error }, me, got, asCaller, asService);
+  if (got.action === "storage") return cloudStorage({ res, error }, me, got, asService);
   return support({ res, log, error }, me, got, asService);
 };
 
@@ -80,6 +83,8 @@ async function deleteAccount({ res, error }, me, got, asCaller, asService) {
       for (const file of files) await storage.deleteFile({ bucketId: BUCKET, fileId: file.$id });
     }
     await db.deleteRows({ databaseId: DB, tableId: "backups", queries: [Query.equal("userId", me.$id)] });
+    // Everything the person keeps on Amazon S3: their whole folder there, and its rows here.
+    await removePersonSpace(me, asService);
     await db.deleteRows({ databaseId: DB, tableId: "support", queries: [Query.equal("userId", me.$id)] });
     // The records that the terms were agreed to are kept, but no longer filed under anyone.
     await db.updateRows({ databaseId: DB, tableId: "terms", data: { userId: null }, queries: [Query.equal("userId", me.$id)] });
