@@ -93,6 +93,14 @@ export interface Backend {
   sendSupportMessage(session: Session, message: { subject: string; message: string; appVersion: string }, get?: Fetch): Promise<void>;
   /** Sends the record to the service at an address, with the session when there is one. Says whether it was kept. */
   recordTermsAcceptance(record: TermsAcceptance, at: string, session?: Session, get?: Fetch): Promise<boolean>;
+
+  /**
+   * The app catalog: the signed list of apps that can be added to Office, and each app's signed package, by the file
+   * name the catalog gives. Anyone may read them, with no account. What comes back is checked by its signature
+   * (src/local/apps.ts), so the service is trusted only to hand the files over.
+   */
+  getAppCatalog(get?: Fetch): Promise<Buffer>;
+  getAppPackage(file: string, get?: Fetch): Promise<Buffer>;
 }
 
 /** The provider in use. */

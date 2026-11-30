@@ -166,8 +166,10 @@ const MANAGER_AREAS = new Set(["orgs", "marketplace", "jobs", "goals", "crew", "
  * Whether a role may make a request. Reading is open to every role, except that only owners, administrators,
  * managers and auditors read the activity log and the list of people. An auditor changes nothing.
  */
-export function mayDo(role: Role, method: string, area: string, sub = ""): boolean {
+export function mayDo(role: Role, method: string, area: string, sub = "", part = ""): boolean {
   if (area === "me" || area === "login" || area === "logout") return true;
+  // Adding and removing apps is for owners and administrators; using an added app is for anyone who may change things.
+  if (area === "apps" && method !== "GET" && part !== "call") return role === "owner" || role === "admin";
   if (role === "owner" || role === "admin") return true;
   const reading = method === "GET";
   if (area === "people") return reading && (role === "auditor" || (role === "manager" && sub !== "sessions"));

@@ -1,0 +1,47 @@
+{
+  "name": "@talqava/app-sdk",
+  "version": "0.1.0",
+  "description": "Build apps for Talqava Office: the app contract, the in-page bridge to Office, and the talqava-app command that checks, packs and signs apps.",
+  "keywords": [
+    "talqava",
+    "talqava-office",
+    "apps",
+    "sdk"
+  ],
+  "homepage": "https://github.com/Talqava/app-sdk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Talqava/app-sdk.git"
+  },
+  "license": "MIT",
+  "author": "GR Investments LLC",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "talqava-app": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": "./client/talqava-app.js"
+  },
+  "files": [
+    "dist",
+    "client",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}

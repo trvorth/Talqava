@@ -40,6 +40,23 @@
       "compression": "none",
       "encryption": true,
       "antivirus": false
+    },
+    {
+      "$id": "apps",
+      "name": "App catalog",
+      "$permissions": [
+        "read(\"any\")"
+      ],
+      "fileSecurity": false,
+      "enabled": true,
+      "maximumFileSize": 20971520,
+      "allowedFileExtensions": [
+        "json",
+        "tqapp"
+      ],
+      "compression": "none",
+      "encryption": false,
+      "antivirus": false
     }
   ],
   "tablesDB": [

@@ -1,0 +1,18 @@
+{
+  "id": "contacts",
+  "name": "Contacts",
+  "full": "Talqava Contacts",
+  "version": "1.0.0",
+  "about": "Your customers, leads and suppliers, and the notes about them.",
+  "glyph": "contacts",
+  "maker": "Talqava",
+  "licence": "MIT",
+  "source": "https://github.com/Talqava/apps",
+  "keeps": "Names, email addresses, phone numbers, companies and notes, on this computer.",
+  "uses": "Nothing outside this computer.",
+  "team": "Your agents may look people up. Adding someone, changing them or writing a note waits for your yes.",
+  "permissions": ["contacts.read", "contacts.write", "team.ask"],
+  "screens": "frame",
+  "entry": "index.html",
+  "office": "0.1.0"
+}

@@ -1,0 +1,138 @@
+# @talqava/app-sdk
+
+Build apps for [Talqava Office](https://talqava.com). This is the app contract: what an app is, what it may ask Office for, and the tools to check, pack and sign one.
+
+Talqava Office comes with no apps. The owner adds each one from the **app catalog**, after Office shows what the app keeps, what it may use, what it may do and who made it. An app can be removed at any time, and nothing it holds is lost.
+
+> This toolkit lives in `app-sdk/` of [Talqava/Talqava](https://github.com/Talqava/Talqava) until it moves to its own repository, [Talqava/app-sdk](https://github.com/Talqava/app-sdk), and is published to npm as `@talqava/app-sdk`.
+
+## An app is a folder
+
+```
+my-app/
+  talqava-app.json   what the app is and what it may do
+  index.html         its page
+  app.js             its code
+  app.css            its look
+```
+
+### talqava-app.json
+
+```json
+{
+  "id": "contacts",
+  "name": "Contacts",
+  "full": "Talqava Contacts",
+  "version": "1.0.0",
+  "about": "Your customers, leads and suppliers, and the notes about them.",
+  "glyph": "contacts",
+  "maker": "Talqava",
+  "licence": "MIT",
+  "source": "https://github.com/Talqava/apps",
+  "keeps": "Names, email addresses, phone numbers, companies and notes, on this computer.",
+  "uses": "Nothing outside this computer.",
+  "team": "Your agents may look people up. Adding someone, changing them or writing a note waits for your yes.",
+  "permissions": ["contacts.read", "contacts.write", "team.ask"],
+  "screens": "frame",
+  "entry": "index.html",
+  "office": "0.1.0"
+}
+```
+
+| Field | What it is |
+| --- | --- |
+| `id` | 2 to 31 lower case letters, digits and dashes, starting with a letter. Never changes. |
+| `version` | `major.minor.patch`. A higher version replaces a lower one, and the app's data is kept. |
+| `name`, `full`, `about` | How the app is named and described on the Apps page. Plain words. |
+| `keeps`, `uses`, `team` | Shown before the app is added: what it keeps, what outside this computer it uses, and what the owner's agents may do with it. |
+| `maker`, `licence`, `source` | Who made it, its licence, and where its code can be read (https). |
+| `permissions` | What it may ask Office for (below). An app that needs none lists `[]`. |
+| `screens` | `"frame"`: the app's own page, in a sealed frame. `"office"` is only for Talqava's own apps whose screens are still drawn by Office. |
+| `entry` | The page Office opens, for `"frame"`. |
+| `office` | The oldest Talqava Office it works with. |
+
+Check a manifest with `npx talqava-app check my-app`.
+
+## Permissions
+
+An app may do only what it lists, and Office refuses anything else, whatever the app's code asks.
+
+| Permission | What the owner is told |
+| --- | --- |
+| `contacts.read` | See the people and companies in Contacts |
+| `contacts.write` | Add, change and remove people and companies in Contacts, and write notes about them |
+| `files.read` | See your documents, notes, pages and files |
+| `files.write` | Make and change documents, notes, pages and files |
+| `team.ask` | Hand work to your team. You see the task and say yes before it starts |
+
+Every app also has a small store of its own (`talqava.storage`, up to 1 MB), kept by Office and kept when the app is removed.
+
+When a new version asks for more permissions, Office says what before it updates.
+
+## The sealed frame
+
+An app's page runs in a frame that is sandboxed (scripts only: no same origin, no pop-ups, no forms, no top-level navigation) and whose page rules let it reach no address at all: no `fetch`, no images or fonts from anywhere, no other scripts. Office's server also refuses any request from it. So an app's page:
+
+- talks to Office only through `talqava-app.js` (below);
+- puts its images inline (`data:` addresses) and uses the system's fonts;
+- loads its own scripts and styles with `<script src="app.js">` and `<link rel="stylesheet" href="app.css">`, which Office puts inline when it opens the page. Scripts are allowed by their SHA-256, so only the signed package's own scripts run;
+- does not use `onclick="…"` attributes or `eval`: use `addEventListener`;
+- cannot use `alert`, `confirm` or `prompt`: use `talqava.ui.confirm`, or a `<dialog>` of its own;
+- sets text with `textContent` (or the `h()` helper in [Contacts](../apps/contacts/app.js)), never `innerHTML` with data in it.
+
+## talqava-app.js
+
+`talqava-app pack` puts this file in every package. Load it before your own script:
+
+```html
+<script src="talqava-app.js"></script>
+<script src="app.js"></script>
+```
+
+It defines `window.talqava`. Every call gives back a promise, and is refused with a plain sentence when the app's permissions do not allow it.
+
+```js
+const me = await talqava.ready; // { app, version, permissions, hasTeam }
+
+await talqava.contacts.list(q);              // { people, companies }
+await talqava.contacts.person(id);           // { person, notes }
+await talqava.contacts.addPerson({ name, email, phone, company, role });
+await talqava.contacts.updatePerson(id, { ... });
+await talqava.contacts.removePerson(id);
+await talqava.contacts.addNote(id, text);
+await talqava.contacts.importCsv(csvText);
+await talqava.contacts.updateCompany(id, { name, website });
+await talqava.contacts.removeCompany(id);
+
+await talqava.storage.get(key);
+await talqava.storage.set(key, value);       // any JSON value
+await talqava.storage.remove(key);
+
+await talqava.ui.toast("Saved.");
+await talqava.ui.confirm("Remove Dana?", "Their notes go too.", "Remove"); // true or false
+await talqava.ui.open("apps");              // one of Office's own pages
+await talqava.team.ask({ name, text });     // fills in a new task; the owner sends it, or not
+
+talqava.onTheme((scheme) => { /* "light" or "dark" */ });
+```
+
+### Office's colours
+
+Office gives the page its colours as CSS variables on `:root`, and keeps them current when the owner changes light, dark or the palette: `--bg`, `--panel`, `--raised`, `--field`, `--line`, `--line2`, `--text`, `--soft`, `--muted`, `--accent`, `--accent-ink`, `--accent-glow`, `--on-accent`, `--warn`, `--bad`, `--bad-ink`, `--r-s`, `--r-m`, `--r-l`. Leave the page's background transparent and Office's shows through.
+
+## Packing and signing
+
+```bash
+npx talqava-app check my-app
+npx talqava-app pack my-app --key key.json --out dist
+npx talqava-app catalog dist --key key.json        # dist/catalog.json, listing every .tqapp in dist
+npx talqava-app keygen my-key key.json             # a new signing key
+```
+
+A package (`<id>-<version>.tqapp`) is JSON: the manifest and every file, signed with Ed25519. The catalog lists each package with its SHA-256, and is signed too. Office accepts only what is signed by a key it trusts, and checks an added app's signature again every time it opens it.
+
+For now only Talqava signs apps for the catalog; apps from other makers come later.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

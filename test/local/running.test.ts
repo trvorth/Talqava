@@ -98,7 +98,10 @@ test("Contacts over the web: add, find, change, note, bring in a list, remove", 
 });
 
 test("apps: only known ones can be added, and removing one keeps its records", async () => {
-  const added = await (await call("PUT", "settings", { apps: ["contacts", "nonsense"] })).json();
+  assert.equal((await call("POST", "apps/nonsense", {})).status, 404);
+  assert.equal((await call("POST", "apps/contacts", {})).status, 200);
+  // Settings can take an app away, never add one: that goes through the signed catalog.
+  const added = await (await call("PUT", "settings", { apps: ["contacts", "nonsense", "files"] })).json();
   assert.deepEqual(added.apps, ["contacts"]);
   const removed = await (await call("PUT", "settings", { apps: [] })).json();
   assert.deepEqual(removed.apps, []);

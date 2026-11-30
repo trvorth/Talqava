@@ -483,15 +483,9 @@ h2.simplelabel.needs, .simplelabel.needs { color: var(--warn); }
 .appspage h2.simplelabel { margin-top: 6px; }
 
 /* Contacts, and an app waiting to be added. */
-.contactshead { align-items: center; gap: 10px; }
-.contactshead h1 { margin: 0; }
-.contactsearch { width: 100%; }
-.contactname { margin: 0; font: 600 21px/1.3 var(--display, var(--sans)); letter-spacing: -0.015em; }
 .simpletile.initials { font-size: 13px; font-weight: 600; color: var(--soft); }
 .simplewhen { flex: none; padding-right: 4px; }
 .addapp .taskfacts { grid-template-columns: 120px minmax(0, 1fr); align-items: start; }
-.contactspage { display: flex; flex-direction: column; gap: 14px; }
-.contactspage .simplechips { margin: 0; }
 
 /* The two bars at the top are the same on every page: the search bar, then (where a place has parts) one row of tabs.
    Neither may be squeezed by the page under it, which is what clipped the selected tab. */
@@ -769,6 +763,11 @@ button.small, .center select, .center input[type="number"], .center input[type="
 .appcard.soon b { color: var(--soft); }
 .appicon.dim { background: var(--raised); border-color: var(--line); color: var(--muted); }
 .appgrid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.appmay { margin: 0; padding-left: 18px; }
+.appmay li { margin: 2px 0; }
+/* An app's own screens: a sealed frame that fills the page. */
+.body.appframebody { grid-template-columns: minmax(0, 1fr); }
+.body.appframebody > .appframe { width: 100%; height: 100%; border: 0; display: block; background: transparent; color-scheme: normal; }
 /* Files: one button to add, rows with a picture for each sort of file. */
 .fileshead { align-items: flex-start; gap: 16px; }
 .fileshead .lead { margin: 0; }
@@ -786,7 +785,6 @@ button.small, .center select, .center input[type="number"], .center input[type="
 .fileicon.picture::after { top: 16px; box-shadow: none; height: 8px; border-radius: 2px; }
 .fileslist > input[type="search"] { margin-bottom: 10px; width: 100%; height: 40px; }
 .officehomepage.dropping { outline: 2px dashed var(--accent); outline-offset: 8px; border-radius: 12px; }
-.contactshead .lead { margin: 0; }
 .appspage .lead { margin-bottom: 12px; }
 
 /* An open file: the page is the writing. The list of other files is closed to begin with. */

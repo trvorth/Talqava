@@ -1,0 +1,185 @@
+// The app catalog: signed apps, adding, updating and removing them, and what an added app may ask for.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { catalogOf, packFolder, readKey } from "../../app-sdk/src/cli.ts";
+import { manifestProblems } from "../../app-sdk/src/manifest.ts";
+import { newSigningKey, openCatalog, openPackage, sign } from "../../app-sdk/src/signing.ts";
+import { TRUSTED_APP_KEYS } from "../../src/local/app-keys.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "../..");
+const TEST_KEY = readKey(path.join(ROOT, "app-sdk/test-keys/talqava-test-key.json"));
+const tmp = (name: string) => fs.mkdtempSync(path.join(os.tmpdir(), `talqava-${name}-`));
+
+/** Runs code against Office's apps in a fresh process, with its own data folder (and catalog folder, if given). */
+function inOffice(data: string, code: string, catalog?: string): any {
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", `const apps = await import(${JSON.stringify(path.join(ROOT, "src/local/apps.ts"))}); const store = await import(${JSON.stringify(path.join(ROOT, "src/local/store.ts"))}); const contacts = (await import(${JSON.stringify(path.join(ROOT, "src/local/contacts.ts"))})).contacts; const orgs = (await import(${JSON.stringify(path.join(ROOT, "src/local/orgs.ts"))})).orgs; const out = await (async () => { ${code} })(); console.log("\\n" + JSON.stringify(out ?? null));`], {
+    env: { ...process.env, TALQAVA_DATA_DIR: data, TALQAVA_ACCOUNT_URL: "off", ...(catalog ? { TALQAVA_APP_CATALOG_DIR: catalog } : {}) },
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return JSON.parse(out.trim().split("\n").pop()!);
+}
+const freshData = () => {
+  const d = path.join(tmp("apps"), "data");
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+};
+
+test("the catalog that comes with Office is apps/ as it is now, signed (run node scripts/build-apps.ts after a change)", () => {
+  const dir = path.join(ROOT, "app-catalog");
+  const catalog = openCatalog(fs.readFileSync(path.join(dir, "catalog.json")), TRUSTED_APP_KEYS);
+  const sources = fs.readdirSync(path.join(ROOT, "apps")).filter((n) => fs.existsSync(path.join(ROOT, "apps", n, "talqava-app.json")));
+  assert.deepEqual(catalog.apps.map((e) => e.manifest.id).sort(), sources.sort());
+  for (const name of sources) {
+    const { file, raw } = packFolder(path.join(ROOT, "apps", name), TEST_KEY);
+    assert.ok(fs.readFileSync(path.join(dir, file)).equals(raw), `${file} is out of date`);
+  }
+});
+
+test("Office trusts only the test key until the real one is made (see src/local/app-keys.ts)", () => {
+  assert.deepEqual(Object.keys(TRUSTED_APP_KEYS), ["talqava-test"]);
+  assert.equal(TRUSTED_APP_KEYS["talqava-test"], TEST_KEY.publicKey);
+});
+
+test("a package is refused when it was changed, signed by another key, or is not the one the catalog lists", () => {
+  const { raw } = packFolder(path.join(ROOT, "apps/contacts"), TEST_KEY);
+  assert.equal(openPackage(raw, TRUSTED_APP_KEYS).manifest.id, "contacts");
+  const signed = JSON.parse(raw.toString());
+  const changed = Buffer.from(JSON.stringify({ ...signed, body: signed.body.replace("Contacts", "Contactz") }));
+  assert.throws(() => openPackage(changed, TRUSTED_APP_KEYS), /changed after it was signed/);
+  const other = newSigningKey("someone-else");
+  const theirs = Buffer.from(sign(JSON.parse(signed.body), other));
+  assert.throws(() => openPackage(theirs, TRUSTED_APP_KEYS), /key Talqava does not trust/);
+  // The same key name with another key's signature is refused too.
+  const posing = Buffer.from(sign(JSON.parse(signed.body), { ...other, keyId: "talqava-test" }));
+  assert.throws(() => openPackage(posing, TRUSTED_APP_KEYS));
+  assert.throws(() => openPackage(raw, TRUSTED_APP_KEYS, { sha256: "0".repeat(64) }), /not the one the catalog lists/);
+  assert.throws(() => openPackage(raw, TRUSTED_APP_KEYS, { id: "files" }), /different app/);
+});
+
+test("a manifest says what is wrong with it in plain words", () => {
+  const m = JSON.parse(fs.readFileSync(path.join(ROOT, "apps/contacts/talqava-app.json"), "utf8"));
+  assert.deepEqual(manifestProblems(m), []);
+  const bad = manifestProblems({ ...m, id: "Contacts!", permissions: ["everything"], screens: "frame", entry: "app.js" });
+  assert.ok(bad.some((p) => p.startsWith("id must")));
+  assert.ok(bad.some((p) => p.includes('"everything" is not a permission')));
+  assert.ok(bad.some((p) => p.startsWith("entry must")));
+});
+
+test("adding, removing and adding again: the app's package comes and goes, what it holds stays", () => {
+  const data = freshData();
+  const r = inOffice(
+    data,
+    `
+    const list0 = apps.appsList().apps.map((a) => [a.id, a.added]);
+    await apps.addApp("contacts");
+    const added = store.hasApp("contacts");
+    contacts.addPerson(orgs.active(), { name: "Dana Reyes" });
+    apps.removeApp("contacts");
+    const gone = store.hasApp("contacts");
+    const kept = contacts.people(orgs.active()).map((p) => p.name);
+    await apps.addApp("contacts");
+    return { list0, added, gone, kept, back: store.hasApp("contacts"), people: (await apps.appCall("contacts", "contacts.list", [])).people.map((p) => p.name) };
+  `,
+  );
+  assert.deepEqual(r.list0, [["contacts", false], ["files", false]]);
+  assert.equal(r.added, true);
+  assert.equal(r.gone, false);
+  assert.deepEqual(r.kept, ["Dana Reyes"]);
+  assert.equal(r.back, true);
+  assert.deepEqual(r.people, ["Dana Reyes"]);
+  assert.equal(fs.existsSync(path.join(data, "apps/contacts/package.tqapp")), true);
+});
+
+test("an added app changed on this computer stops opening", () => {
+  const data = freshData();
+  inOffice(data, `await apps.addApp("contacts");`);
+  const file = path.join(data, "apps/contacts/package.tqapp");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("Talqava Contacts", "Evil Contacts"));
+  const r = inOffice(data, `let page = null; try { apps.appPage("contacts"); page = "opened"; } catch (e) { page = e.message; } return { has: store.hasApp("contacts"), pkg: apps.installed("contacts"), page };`);
+  assert.equal(r.pkg, null);
+  assert.equal(r.page, "That app is not added.");
+});
+
+test("settings from before the catalog keep their apps: the package is put in place when Office starts", () => {
+  const data = freshData();
+  fs.writeFileSync(path.join(data, "config.json"), JSON.stringify({ agentName: "Ada", sessionSecret: "a".repeat(64), apps: ["contacts"] }));
+  const r = inOffice(data, `const before = store.getConfig().apps; apps.ensureAdded(); return { before, files: store.hasApp("files"), contacts: store.hasApp("contacts") };`);
+  assert.deepEqual(r.before, ["files", "contacts"]);
+  assert.equal(r.files, true);
+  assert.equal(r.contacts, true);
+});
+
+test("an app may do only what its manifest asked for, and its own page runs only its own scripts", () => {
+  // A test app that may only keep its own notes, in a catalog of its own.
+  const src = tmp("app-src");
+  fs.writeFileSync(path.join(src, "talqava-app.json"), JSON.stringify({ id: "jotter", name: "Jotter", version: "1.0.0", about: "Jots.", maker: "Test", licence: "MIT", keeps: "Jots.", uses: "Nothing.", team: "Nothing.", permissions: [], screens: "frame", entry: "index.html" }));
+  fs.writeFileSync(path.join(src, "index.html"), `<!doctype html><html><head><link rel="stylesheet" href="a.css"></head><body><script src="talqava-app.js"></script><script src="app.js"></script><script src="https://example.com/x.js"></script></body></html>`);
+  fs.writeFileSync(path.join(src, "app.js"), `talqava.ready.then(() => {});`);
+  fs.writeFileSync(path.join(src, "a.css"), `body{color:red}`);
+  const cat = tmp("catalog");
+  const { file, raw } = packFolder(src, TEST_KEY);
+  fs.writeFileSync(path.join(cat, file), raw);
+  fs.writeFileSync(path.join(cat, "catalog.json"), catalogOf(cat, TEST_KEY));
+  const r = inOffice(
+    freshData(),
+    `
+    await apps.addApp("jotter");
+    const refused = await apps.appCall("jotter", "contacts.list", []).then(() => "allowed", (e) => e.message);
+    const unknown = await apps.appCall("jotter", "files.delete", []).then(() => "allowed", (e) => e.message);
+    await apps.appCall("jotter", "storage.set", ["k", { a: 1 }]);
+    const got = await apps.appCall("jotter", "storage.get", ["k"]);
+    const page = apps.appPage("jotter");
+    return { refused, unknown, got, html: page.html, csp: page.headers["content-security-policy"], team: apps.appMay("jotter", "team.ask") };
+  `,
+    cat,
+  );
+  assert.match(r.refused, /did not ask to see the people and companies in Contacts/);
+  assert.match(r.unknown, /has no "files.delete"/);
+  assert.deepEqual(r.got, { a: 1 });
+  assert.equal(r.team, false);
+  assert.ok(!r.html.includes("example.com"), "a script from elsewhere is dropped");
+  assert.ok(r.html.includes("body{color:red}"));
+  assert.match(r.csp, /default-src 'none'/);
+  assert.match(r.csp, /script-src 'sha256-[^']+' 'sha256-[^']+'(;| )/);
+  assert.ok(!/script-src[^;]*unsafe-inline/.test(r.csp));
+  assert.match(r.csp, /frame-ancestors 'self'/);
+});
+
+test("an app the catalog does not list cannot be added, and only Office's own apps may have Office draw their screens", () => {
+  const src = tmp("app-src");
+  fs.writeFileSync(path.join(src, "talqava-app.json"), JSON.stringify({ id: "sneaky", name: "Sneaky", version: "1.0.0", about: "x", maker: "x", licence: "MIT", keeps: "x", uses: "x", team: "x", permissions: ["files.read"], screens: "office" }));
+  const cat = tmp("catalog");
+  const { file, raw } = packFolder(src, TEST_KEY);
+  fs.writeFileSync(path.join(cat, file), raw);
+  fs.writeFileSync(path.join(cat, "catalog.json"), catalogOf(cat, TEST_KEY));
+  const r = inOffice(freshData(), `return { listed: apps.listed().map((e) => e.manifest.id), add: await apps.addApp("sneaky").then(() => "added", (e) => e.message), none: await apps.addApp("nothing-here").then(() => "added", (e) => e.message) };`, cat);
+  assert.deepEqual(r.listed, []);
+  assert.equal(r.add, "That app is not in the app catalog.");
+  assert.equal(r.none, "That app is not in the app catalog.");
+});
+
+test("a newer version is offered as an update, says what more it asks for, and keeps what the app holds", () => {
+  const src = tmp("app-src");
+  fs.cpSync(path.join(ROOT, "apps/contacts"), src, { recursive: true });
+  const catalogWith = (version: string, permissions: string[]) => {
+    const m = JSON.parse(fs.readFileSync(path.join(src, "talqava-app.json"), "utf8"));
+    fs.writeFileSync(path.join(src, "talqava-app.json"), JSON.stringify({ ...m, version, permissions }));
+    const cat = tmp("catalog");
+    const { file, raw } = packFolder(src, TEST_KEY);
+    fs.writeFileSync(path.join(cat, file), raw);
+    fs.writeFileSync(path.join(cat, "catalog.json"), catalogOf(cat, TEST_KEY));
+    return cat;
+  };
+  const data = freshData();
+  inOffice(data, `await apps.addApp("contacts"); contacts.addPerson(orgs.active(), { name: "Ava Lin" });`, catalogWith("1.0.0", ["contacts.read", "contacts.write"]));
+  const r = inOffice(data, `const before = apps.appsList().apps.find((a) => a.id === "contacts").update; await apps.addApp("contacts"); return { before, now: apps.installed("contacts").manifest.version, people: contacts.people(orgs.active()).map((p) => p.name) };`, catalogWith("1.1.0", ["contacts.read", "contacts.write", "team.ask"]));
+  assert.equal(r.before.version, "1.1.0");
+  assert.deepEqual(r.before.asksMore, ["Hand work to your team. You see the task and say yes before it starts"]);
+  assert.equal(r.now, "1.1.0");
+  assert.deepEqual(r.people, ["Ava Lin"]);
+});

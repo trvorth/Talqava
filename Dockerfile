@@ -11,6 +11,9 @@ COPY scripts ./scripts
 RUN npm ci --omit=dev --omit=optional
 COPY src ./src
 COPY public ./public
+# The app toolkit's signature checks (never its test key), and the signed apps Office offers.
+COPY app-sdk/src ./app-sdk/src
+COPY app-catalog ./app-catalog
 COPY crew ./crew
 COPY marketplace ./marketplace
 COPY quests ./quests

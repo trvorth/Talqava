@@ -230,10 +230,12 @@ export function getConfig(): Config {
 }
 
 /** The parts of Talqava that can be set aside: spreadsheets and slides, the organization designer, features for a company with several people, company templates and playbooks, and Git repositories. */
-/** Apps that can be added to Talqava Office. None come with it. */
-export const ADDABLE_APPS = ["files", "contacts"];
-/** Whether the owner has added this app. */
-export const hasApp = (id: string) => (getConfig().apps ?? []).includes(id);
+/** Where added apps are kept, one folder each with its signed package. What an app holds is kept elsewhere. */
+export const APPS_DIR = () => path.join(DATA, "apps");
+/** Whether an app's package is on this computer. Adding, updating and removing apps is in apps.ts. */
+export const appInstalled = (id: string) => /^[a-z][a-z0-9-]{1,30}$/.test(id) && fs.existsSync(path.join(APPS_DIR(), id, "package.tqapp"));
+/** Whether the owner has added this app. None come with Office. */
+export const hasApp = (id: string) => (getConfig().apps ?? []).includes(id) && appInstalled(id);
 export const LABS = ["office", "org", "company", "templates", "git", "goals", "desk", "chart", "projects"];
 
 export function saveConfig(patch: Partial<Config>): Config {
@@ -268,7 +270,7 @@ export function publicConfig() {
     backups: cfg.backups ?? [],
     assistantSeesGroups: cfg.assistantSeesGroups !== false,
     labs: (cfg.labs ?? []).filter((id) => LABS.includes(id)),
-    apps: (cfg.apps ?? []).filter((id) => ADDABLE_APPS.includes(id)),
+    apps: (cfg.apps ?? []).filter(appInstalled),
     planFirst: cfg.planFirst ?? "leads",
     moveUp: cfg.moveUp !== false,
     guardrails: cfg.guardrails ?? {},

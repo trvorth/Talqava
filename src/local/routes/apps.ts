@@ -1,0 +1,36 @@
+// Apps: what can be added from the app catalog, adding, updating and removing, and the calls an app's page makes.
+//
+// One section of the web server's answers, in a file of its own. It answers true when the request was its to
+// answer, and false to let the server carry on. A refusal keeps its own status (AppError carries it).
+import { addApp, appCall, appPage, appsList, ensureAdded, refreshOnline, removeApp } from "../apps.ts";
+import { getConfig } from "../store.ts";
+import type { Asked } from "./asked.ts";
+
+export async function appsRoutes({ res, parts, route, body, send, attempt }: Asked): Promise<boolean> {
+  const [, id, sub] = parts;
+  if (route === "GET apps" && !id) return send(res, 200, (await refreshOnline(), appsList()));
+  // Adding an app, or bringing it up to the newest version: the same step.
+  if (route === "POST apps" && id && !sub) return send(res, 200, await attempt(async () => ({ added: await addApp(id), ...appsList() })));
+  if (route === "DELETE apps" && id && !sub) return send(res, 200, await attempt(() => (removeApp(id), appsList())));
+  if (route === "POST apps" && id && sub === "call") return send(res, 200, await attempt(async () => ({ value: (await appCall(id, body.call, body.args)) ?? null })));
+  return false;
+}
+
+/** The activity log's words for a change to apps. An app's own calls are logged by what they change (Contacts, say). */
+export const describeApps = (method: string, id: string, action?: string) => (action === "call" ? null : { kind: "settings", action: method === "DELETE" ? `Removed the ${id} app; what it holds is kept` : `Added or updated the ${id} app` });
+
+/** An app's own page, for its sealed frame on the Apps screens (apps.ts says what it may do). True once answered. */
+export function appFrame(urlPath: string, send: (status: number, page: string, headers: Record<string, string>) => void): boolean {
+  const framed = /^\/app-frame\/([a-z][a-z0-9-]{1,30})$/.exec(urlPath);
+  if (!framed) return false;
+  const page = appPage(framed[1]);
+  send(200, page.html, page.headers);
+  return true;
+}
+
+/** When Office starts: apps added before they came from the catalog are put in place, and the service's catalog is read. */
+export function startApps() {
+  getConfig();
+  ensureAdded();
+  void refreshOnline();
+}

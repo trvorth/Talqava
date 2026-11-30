@@ -1,0 +1,83 @@
+// An app's own screens, in a sealed frame, and the one way it talks to Office.
+//
+// The frame is sandboxed with scripts only: no same origin, no pop-ups, no top-level navigation, no forms, and its
+// page's rules let it reach no address at all (src/local/apps.ts). The server refuses requests from it outright. What
+// is left is postMessage to this page, which answers here. Office's own questions (a toast, a yes or no, a new task)
+// are shown by this page; everything else goes to the server's apps/<id>/call, which checks the app's permissions.
+import { activeOrg, api, fill, go, h, libDialog, state, toast, ui } from "/app.js";
+import { newTaskDialog } from "/tasks.js";
+
+/** Office's colours that apps are given, so they follow light, dark and the owner's palette. */
+const THEME_VARS = ["--bg", "--panel", "--raised", "--field", "--line", "--line2", "--text", "--soft", "--muted", "--accent", "--accent-ink", "--accent-glow", "--on-accent", "--warn", "--bad", "--bad-ink", "--r-s", "--r-m", "--r-l"];
+const theme = () => {
+  const css = getComputedStyle(document.documentElement);
+  return Object.fromEntries(THEME_VARS.map((v) => [v, css.getPropertyValue(v).trim()]).filter(([, x]) => x));
+};
+const scheme = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+
+/** Pages an app may open in Office. */
+const OPENABLE = new Set(["apps", "tasks", "sessions", "office", "contacts", "settings", "help"]);
+
+/** The calls this page answers itself. Each one is checked against the app's permissions where it needs one. */
+async function answerHere(app: any, name: string, args: any[]) {
+  if (name === "ui.toast") return void toast(String(args[0] ?? "").slice(0, 300));
+  if (name === "ui.confirm") {
+    const a = args[0] ?? {};
+    return Boolean(await libDialog(String(a.title ?? "").slice(0, 120) || app.name, h("p", {}, String(a.text ?? "").slice(0, 600)), [[String(a.yes ?? "OK").slice(0, 40), true, true]]));
+  }
+  if (name === "ui.open") {
+    const page = String(args[0] ?? "");
+    if (!OPENABLE.has(page)) throw new Error("Office has no such page.");
+    return void go(page);
+  }
+  if (name === "team.ask") {
+    if (!app.permissions.includes("team.ask")) throw new Error(`${app.name} did not ask to hand work to your team, so it may not.`);
+    if (!activeOrg().members.length) throw new Error("There is nobody on your team yet. Add someone under Team first.");
+    const t = args[0] ?? {};
+    // The owner sees the task and sends it, or not: an app only fills in the box.
+    return void newTaskDialog({ name: String(t.name ?? "").slice(0, 120), text: String(t.text ?? "").slice(0, 4000) });
+  }
+  return undefined;
+}
+const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "team.ask"]);
+
+/** Opens an added app in the page body. */
+export function appFrameView(app: any) {
+  ui.body.className = "body appframebody";
+  ui.log = null;
+  const frame = h("iframe", { class: "appframe", title: app.full ?? app.name, sandbox: "allow-scripts", referrerpolicy: "no-referrer", src: `/app-frame/${app.id}` }) as HTMLIFrameElement;
+  fill(ui.body, frame);
+  const post = (m: unknown) => frame.contentWindow?.postMessage(m, "*");
+  const hello = () => post({ talqava: 1, event: "hello", theme: theme(), scheme: scheme(), info: { app: app.id, version: app.version, permissions: app.permissions, hasTeam: Boolean(activeOrg().members.length) } });
+  const onMessage = async (e: MessageEvent) => {
+    // Only this frame's own page is listened to; its origin is "null", so the window itself is what is checked.
+    if (e.source !== frame.contentWindow) return;
+    const m = e.data;
+    if (!m || m.talqava !== 1) return;
+    if (m.event === "loaded") return hello();
+    if (typeof m.id !== "number" || typeof m.call !== "string") return;
+    const args = Array.isArray(m.args) ? m.args : [];
+    try {
+      const value = HERE.has(m.call) ? await answerHere(app, m.call, args) : (await api("POST", `apps/${app.id}/call`, { call: m.call, args })).value;
+      post({ talqava: 1, id: m.id, ok: true, value: value ?? null });
+    } catch (err) {
+      post({ talqava: 1, id: m.id, ok: false, error: (err as Error).message });
+    }
+  };
+  // The theme follows the owner's choice while the app is open.
+  const retheme = () => post({ talqava: 1, event: "theme", theme: theme(), scheme: scheme() });
+  const watch = new MutationObserver(retheme);
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-palette", "style"] });
+  window.addEventListener("message", onMessage);
+  window.addEventListener("talqava-theme", retheme);
+  // Everything is let go once another page is opened.
+  const view = state.view;
+  const stop = new MutationObserver(() => {
+    if (frame.isConnected && state.view === view) return;
+    window.removeEventListener("message", onMessage);
+    window.removeEventListener("talqava-theme", retheme);
+    watch.disconnect();
+    stop.disconnect();
+  });
+  stop.observe(ui.body, { childList: true });
+}

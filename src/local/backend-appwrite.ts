@@ -11,6 +11,8 @@ import { BackendError, type Backend, type Fetch, type Plan, type Session } from 
 const HOME_URL = "https://nyc.cloud.appwrite.io/v1";
 const HOME_PROJECT = "6b0c9eb9003662dc21cf";
 const FILES = "/storage/buckets/backups/files";
+/** The app catalog and the apps it lists, readable by anyone. A package's file ID is its name without ".tqapp". */
+const APPS = "/storage/buckets/apps/files";
 /** The function for support messages and deleting one's own account, and the one for terms records. */
 const SUPPORT_FUNCTION = "support";
 const TERMS_FUNCTION = "terms";
@@ -193,5 +195,14 @@ export const appwrite: Backend = {
       if (!(err instanceof BackendError && err.kind === "signed-out")) return false;
     }
     return send().catch(() => false);
+  },
+
+  async getAppCatalog(get) {
+    return Buffer.from(await (await call("GET", `${APPS}/catalog/download`, { timeout: 15_000 }, get)).arrayBuffer());
+  },
+  async getAppPackage(file, get) {
+    const id = file.replace(/\.tqapp$/, "");
+    if (!/^[a-z0-9][a-z0-9.-]{1,35}$/.test(id)) throw new BackendError("refused", "That is not an app in the catalog.");
+    return Buffer.from(await (await call("GET", `${APPS}/${id}/download`, { timeout: 2 * 60_000 }, get)).arrayBuffer());
   },
 };

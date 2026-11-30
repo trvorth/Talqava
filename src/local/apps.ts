@@ -1,0 +1,318 @@
+// Apps in Talqava Office: the signed catalog, adding, updating and removing apps, and what an app may ask for.
+//
+// Office comes with no apps. The owner adds each one from the app catalog: a list signed with a key only Talqava
+// holds (app-keys.ts), naming each app's package and its SHA-256. A package is signed too, and is checked again
+// every time it is read from this computer, so an app changed on disk stops opening rather than running changed.
+//
+// Two catalogs are read: the one that comes with Office (app-catalog/, so apps can be added with no internet and no
+// account), and the one kept by Talqava's service, through the backend adapter, which carries newer versions. The
+// newest version of each app wins. Either way the signature is what is trusted, never where the file came from.
+//
+// What an app holds is never kept with the app. Contacts' people stay in Office's own records, and an app's own
+// small store is in data/app-data/. Updating replaces the package only; removing deletes the package only. Adding
+// the app again brings everything back.
+//
+// An app whose screens are its own ("frame") runs in a sealed frame with no way out but messages to Office's page,
+// which passes them to call() here. call() refuses anything the app's manifest did not ask for when it was added.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { setting } from "../core/index.ts";
+import { compareVersions, PERMISSIONS, type Manifest, type Permission } from "../../app-sdk/src/manifest.ts";
+import { openCatalog, openPackage, type AppPackage, type Catalog, type CatalogEntry } from "../../app-sdk/src/signing.ts";
+import { TRUSTED_APP_KEYS } from "./app-keys.ts";
+import { backend } from "./backend.ts";
+import { contacts } from "./contacts.ts";
+import { HttpError } from "./refusals.ts";
+import { orgs } from "./orgs.ts";
+import { APPS_DIR, DATA, ROOT, appInstalled, getConfig, readJson, saveConfig, writeJson } from "./store.ts";
+
+/** A refusal about apps, with the status the server sends it with. */
+export class AppError extends HttpError {}
+
+/** The catalog that comes with Office. */
+export const BUNDLED = () => path.resolve(setting("APP_CATALOG_DIR") || path.join(ROOT, "app-catalog"));
+/** This version of Office, for apps that need a newer one. */
+const OFFICE_VERSION: string = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+/** Apps whose screens Office still draws, while they move out of it. Only these may say screens: "office". */
+const OFFICE_SCREENS = new Set(["files"]);
+/** How long the service's catalog is kept before it is asked for again. */
+const ONLINE_FOR = 6 * 60 * 60_000;
+/** An app's own store: at most this many bytes. */
+const STORE_LIMIT = 1_000_000;
+
+const trusted = () => TRUSTED_APP_KEYS;
+const appDir = (id: string) => path.join(APPS_DIR(), id);
+const packageFile = (id: string) => path.join(appDir(id), "package.tqapp");
+const validId = (id: unknown): id is string => typeof id === "string" && /^[a-z][a-z0-9-]{1,30}$/.test(id);
+
+// ---------- the catalogs ----------
+interface Listed extends CatalogEntry {
+  from: "office" | "online";
+}
+
+let bundledKept: { stamp: string; catalog: Catalog } | null = null;
+/** The catalog that comes with Office, checked. A copy that does not check out lists nothing. */
+function bundledCatalog(): Catalog | null {
+  const file = path.join(BUNDLED(), "catalog.json");
+  let stamp = "";
+  try {
+    const st = fs.statSync(file);
+    stamp = `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return null;
+  }
+  if (bundledKept?.stamp === stamp) return bundledKept.catalog;
+  try {
+    bundledKept = { stamp, catalog: openCatalog(fs.readFileSync(file), trusted()) };
+  } catch (err) {
+    console.error(`The app catalog that comes with Talqava cannot be used: ${(err as Error).message}`);
+    bundledKept = { stamp, catalog: { format: 1, kind: "catalog", issued: "", apps: [] } };
+  }
+  return bundledKept.catalog;
+}
+
+let online: { at: number; catalog: Catalog | null; asking: Promise<void> | null } = { at: 0, catalog: null, asking: null };
+const onlineOff = () => setting("APP_CATALOG") === "off" || backend.off();
+
+/** Asks the service for its catalog, at most every few hours. A refusal or a bad signature leaves the last good one. */
+export function refreshOnline(force = false): Promise<void> {
+  if (onlineOff()) return Promise.resolve();
+  if (!force && Date.now() - online.at < ONLINE_FOR) return online.asking ?? Promise.resolve();
+  online.at = Date.now();
+  online.asking = backend
+    .getAppCatalog()
+    .then((raw) => void (online.catalog = openCatalog(raw, trusted())))
+    .catch(() => {})
+    .finally(() => (online.asking = null));
+  return online.asking;
+}
+/** For the tests: forget the service's catalog. */
+export const forgetOnline = () => (online = { at: 0, catalog: null, asking: null });
+
+/** Every app that can be added: the newest version of each, from either catalog. */
+export function listed(): Listed[] {
+  const best = new Map<string, Listed>();
+  const take = (c: Catalog | null, from: Listed["from"]) => {
+    for (const e of c?.apps ?? []) {
+      if (e.manifest.screens === "office" && !OFFICE_SCREENS.has(e.manifest.id)) continue;
+      const had = best.get(e.manifest.id);
+      // A tie goes to the copy that comes with Office: it needs no download.
+      if (!had || compareVersions(e.manifest.version, had.manifest.version) > 0) best.set(e.manifest.id, { ...e, from });
+    }
+  };
+  take(bundledCatalog(), "office");
+  take(online.catalog, "online");
+  return [...best.values()].sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
+}
+
+// ---------- what is added ----------
+const packagesKept = new Map<string, { stamp: string; pkg: AppPackage }>();
+
+/** An added app's package, checked against its signature. Null when it is not here or no longer checks out. */
+export function installed(id: string): AppPackage | null {
+  if (!validId(id) || !appInstalled(id)) return null;
+  const file = packageFile(id);
+  const st = fs.statSync(file);
+  const stamp = `${st.mtimeMs}:${st.size}`;
+  const had = packagesKept.get(id);
+  if (had?.stamp === stamp) return had.pkg;
+  try {
+    const pkg = openPackage(fs.readFileSync(file), trusted(), { id });
+    packagesKept.set(id, { stamp, pkg });
+    return pkg;
+  } catch (err) {
+    console.error(`The ${id} app on this computer cannot be used: ${(err as Error).message}`);
+    packagesKept.delete(id);
+    return null;
+  }
+}
+
+/** The words for an app's permissions, for the Add dialog. */
+export const permissionWords = (m: Manifest) => m.permissions.map((p) => PERMISSIONS[p]);
+
+/** What the Apps page shows: every app added or listed, what it may use, and whether a newer version is out. */
+export function appsList() {
+  const added = getConfig().apps ?? [];
+  const catalog = listed();
+  const ids = [...new Set([...added.filter((id) => installed(id)), ...catalog.map((e) => e.manifest.id)])];
+  return {
+    office: OFFICE_VERSION,
+    apps: ids.map((id) => {
+      const pkg = added.includes(id) ? installed(id) : null;
+      const offer = catalog.find((e) => e.manifest.id === id) ?? null;
+      const m = pkg?.manifest ?? offer!.manifest;
+      const newer = pkg && offer && compareVersions(offer.manifest.version, pkg.manifest.version) > 0 ? offer.manifest : null;
+      return {
+        ...m,
+        added: Boolean(pkg),
+        mayUse: permissionWords(m),
+        update: newer ? { version: newer.version, mayUse: permissionWords(newer), asksMore: newer.permissions.filter((p) => !m.permissions.includes(p)).map((p) => PERMISSIONS[p]) } : null,
+        needsNewerOffice: Boolean(m.office && compareVersions(OFFICE_VERSION, m.office) < 0),
+      };
+    }),
+  };
+}
+
+/** The signed package for a catalog entry: from Office's own folder, or fetched through the backend adapter. */
+async function fetchPackage(e: Listed): Promise<Buffer> {
+  if (e.from === "office") return fs.readFileSync(path.join(BUNDLED(), path.basename(e.package.file)));
+  try {
+    return await backend.getAppPackage(e.package.file);
+  } catch (err) {
+    throw new AppError(502, `${e.manifest.name} could not be fetched: ${(err as Error).message}`);
+  }
+}
+
+/** Puts a checked package in place, all at once, so a half-written one is never read. */
+function putInPlace(id: string, raw: Buffer) {
+  fs.mkdirSync(appDir(id), { recursive: true });
+  const tmp = `${packageFile(id)}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, raw, { mode: 0o600 });
+  fs.renameSync(tmp, packageFile(id));
+  packagesKept.delete(id);
+}
+
+/**
+ * Adds an app, or brings it to the newest version. Nothing is put in place until the package is checked against
+ * its signature and against the catalog's SHA-256 for it. What the app holds is untouched either way.
+ */
+export async function addApp(id: unknown): Promise<Manifest> {
+  if (!validId(id)) throw new AppError(400, "There is no such app.");
+  await refreshOnline();
+  const e = listed().find((x) => x.manifest.id === id);
+  if (!e) throw new AppError(404, "That app is not in the app catalog.");
+  if (e.manifest.office && compareVersions(OFFICE_VERSION, e.manifest.office) < 0) throw new AppError(409, `${e.manifest.name} needs a newer Talqava. Update Talqava, then add it.`);
+  const had = getConfig().apps?.includes(id) ? installed(id) : null;
+  if (!had || compareVersions(e.manifest.version, had.manifest.version) > 0) {
+    const raw = await fetchPackage(e);
+    try {
+      openPackage(raw, trusted(), { id, version: e.manifest.version, sha256: e.package.sha256 });
+    } catch (err) {
+      throw new AppError(422, `${e.manifest.name} was not added: ${(err as Error).message}`);
+    }
+    putInPlace(id, raw);
+  }
+  const apps = getConfig().apps ?? [];
+  if (!apps.includes(id)) saveConfig({ apps: [...apps, id] });
+  return installed(id)!.manifest;
+}
+
+/** Removes an app: its package goes, and everything it holds stays, ready for when it is added again. */
+export function removeApp(id: unknown) {
+  if (!validId(id)) throw new AppError(400, "There is no such app.");
+  saveConfig({ apps: (getConfig().apps ?? []).filter((x) => x !== id) });
+  fs.rmSync(appDir(id), { recursive: true, force: true });
+  packagesKept.delete(id);
+  return { ok: true };
+}
+
+/**
+ * Apps the owner added before apps came from the catalog (or whose package went missing) are put in place from the
+ * catalog that comes with Office, once, when Office starts. Nobody loses an app they were using.
+ */
+export function ensureAdded() {
+  const want = (getConfig().apps ?? []).filter((id) => !installed(id));
+  for (const id of want) {
+    const e = listed().find((x) => x.manifest.id === id && x.from === "office");
+    if (!e) continue;
+    try {
+      const raw = fs.readFileSync(path.join(BUNDLED(), path.basename(e.package.file)));
+      openPackage(raw, trusted(), { id, version: e.manifest.version, sha256: e.package.sha256 });
+      putInPlace(id, raw);
+    } catch (err) {
+      console.error(`Could not put the ${id} app back: ${(err as Error).message}`);
+    }
+  }
+}
+
+// ---------- an app's own page ----------
+const escapeAttr = (s: string) => s.replace(/[&"<>]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+/**
+ * An app's page, ready for its sealed frame: its scripts and styles put inline, and rules that let it run only the
+ * scripts in its package, reach no address at all, and sit only inside Office's own page.
+ */
+export function appPage(id: string): { html: string; headers: Record<string, string> } {
+  const pkg = getConfig().apps?.includes(id) ? installed(id) : null;
+  if (!pkg || pkg.manifest.screens !== "frame") throw new AppError(404, "That app is not added.");
+  const file = (name: string) => (Object.hasOwn(pkg.files, name) ? Buffer.from(pkg.files[name], "base64").toString("utf8") : null);
+  const dir = path.posix.dirname(pkg.manifest.entry!);
+  const at = (ref: string) => path.posix.normalize(path.posix.join(dir === "." ? "" : dir, ref));
+  const hashes: string[] = [];
+  let html = file(pkg.manifest.entry!)!;
+  // Only the package's own files are put in; anything pointing elsewhere is dropped, and could not load anyway.
+  html = html.replace(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>\s*<\/script>/gi, (_, ref) => {
+    const js = /^[\w./-]+$/.test(ref) ? file(at(ref)) : null;
+    if (js == null) return "";
+    const safe = js.replace(/<\/script/gi, "<\\/script");
+    hashes.push(`'sha256-${crypto.createHash("sha256").update(safe).digest("base64")}'`);
+    return `<script>${safe}</script>`;
+  });
+  html = html.replace(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>/gi, (_, ref) => {
+    const css = /^[\w./-]+$/.test(ref) ? file(at(ref)) : null;
+    return css == null ? "" : `<style>${css.replace(/<\/style/gi, "<\\/style")}</style>`;
+  });
+  // Inline scripts the app wrote into the page itself are allowed too: they are part of the signed package.
+  html.replace(/<script>([\s\S]*?)<\/script>/gi, (whole, js) => {
+    const h = `'sha256-${crypto.createHash("sha256").update(js).digest("base64")}'`;
+    if (!hashes.includes(h)) hashes.push(h);
+    return whole;
+  });
+  const csp = [`default-src 'none'`, `script-src ${hashes.join(" ") || "'none'"}`, `style-src 'unsafe-inline'`, `img-src data: blob:`, `font-src data:`, `media-src data: blob:`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self'`].join("; ");
+  html = html.replace(/<head>/i, `<head><meta name="referrer" content="no-referrer"><meta name="talqava-app" content="${escapeAttr(`${pkg.manifest.id} ${pkg.manifest.version}`)}">`);
+  return { html, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cross-origin-resource-policy": "same-origin" } };
+}
+
+// ---------- what an app may ask for ----------
+const storeFile = (id: string) => path.join(DATA, "app-data", `${id}.json`);
+const str = (v: unknown, most = 200) => (typeof v === "string" ? v.slice(0, most) : "");
+
+/** Each call an app can make, and the permission it needs. Calls on the app's own store need none. */
+const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: unknown[]) => unknown }> = {
+  "contacts.list": { needs: "contacts.read", run: (_, [q]) => ((org) => ({ people: contacts.people(org, str(q)), companies: contacts.companies(org) }))(orgs.active()) },
+  "contacts.person": { needs: "contacts.read", run: (_, [pid]) => contacts.person(orgs.active(), str(pid)) },
+  "contacts.addPerson": { needs: "contacts.write", run: (_, [p]) => contacts.addPerson(orgs.active(), (p ?? {}) as object) },
+  "contacts.updatePerson": { needs: "contacts.write", run: (_, [pid, p]) => contacts.updatePerson(orgs.active(), str(pid), (p ?? {}) as object) },
+  "contacts.removePerson": { needs: "contacts.write", run: (_, [pid]) => (contacts.removePerson(orgs.active(), str(pid)), { ok: true }) },
+  "contacts.addNote": { needs: "contacts.write", run: (_, [pid, text]) => contacts.addNote(orgs.active(), str(pid), text) },
+  "contacts.importCsv": { needs: "contacts.write", run: (_, [csv]) => contacts.importCsv(orgs.active(), csv) },
+  "contacts.updateCompany": { needs: "contacts.write", run: (_, [cid, c]) => contacts.updateCompany(orgs.active(), str(cid), (c ?? {}) as object) },
+  "contacts.removeCompany": { needs: "contacts.write", run: (_, [cid]) => (contacts.removeCompany(orgs.active(), str(cid)), { ok: true }) },
+  "storage.get": { needs: null, run: (id, [key]) => readJson<Record<string, unknown>>(storeFile(id), {})[str(key, 100)] ?? null },
+  "storage.set": {
+    needs: null,
+    run: (id, [key, value]) => {
+      const all = { ...readJson<Record<string, unknown>>(storeFile(id), {}), [str(key, 100)]: value };
+      if (JSON.stringify(all).length > STORE_LIMIT) throw new AppError(413, "This app's own store is full.");
+      fs.mkdirSync(path.dirname(storeFile(id)), { recursive: true });
+      writeJson(storeFile(id), all);
+      return { ok: true };
+    },
+  },
+  "storage.remove": {
+    needs: null,
+    run: (id, [key]) => {
+      const all = readJson<Record<string, unknown>>(storeFile(id), {});
+      delete all[str(key, 100)];
+      if (fs.existsSync(storeFile(id))) writeJson(storeFile(id), all);
+      return { ok: true };
+    },
+  },
+};
+
+/** Whether an added app may do something its page offers (handing work to the team, say). */
+export function appMay(id: string, permission: Permission) {
+  const pkg = getConfig().apps?.includes(id) ? installed(id) : null;
+  return Boolean(pkg?.manifest.permissions.includes(permission));
+}
+
+/** Runs one call from an app's page, if the app is added and its manifest asked for what the call needs. */
+export async function appCall(id: string, name: unknown, args: unknown) {
+  const pkg = getConfig().apps?.includes(id) ? installed(id) : null;
+  if (!pkg) throw new AppError(404, "That app is not added.");
+  const c = typeof name === "string" && Object.hasOwn(CALLS, name) ? CALLS[name] : null;
+  if (!c) throw new AppError(400, `Talqava has no "${str(name, 60)}" for apps.`);
+  if (c.needs && !pkg.manifest.permissions.includes(c.needs)) throw new AppError(403, `${pkg.manifest.name} did not ask to ${PERMISSIONS[c.needs].replace(/^./, (ch) => ch.toLowerCase())}, so it may not.`);
+  return c.run(id, Array.isArray(args) ? args.slice(0, 5) : []);
+}

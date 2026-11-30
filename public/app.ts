@@ -22,7 +22,7 @@ import { memoryView } from "/memory.js";
 import { jobsView } from "/schedules.js";
 import { usageView } from "/usage.js";
 
-import { appOf, appOpen, appsView, contactsView, hasApp } from "/apps.js";
+import { anyAppView, appOf, appOpen, appsView, contactsView, hasApp, loadApps } from "/apps.js";
 import { NAMES, basename, money, plainStep, shortWhen, when } from "/words.js";
 
 export const app = document.getElementById("app");
@@ -241,7 +241,7 @@ export async function boot() {
   // The Terms of Use are agreed to before anything else: once, and again when they change.
   if (state.config.terms && !state.config.terms.accepted && !state.me?.mustSetUpSecondStep) return showTerms(state.config.terms, boot);
   if (!state.config.projects.includes(state.project)) state.project = "";
-  await Promise.all([loadCrew(), loadQuests(), refreshList(), loadTemplates(), loadSpaces(), loadOrgs(), loadProblems()]);
+  await Promise.all([loadCrew(), loadQuests(), refreshList(), loadTemplates(), loadSpaces(), loadOrgs(), loadProblems(), loadApps()]);
   // A first run (no AI model, or nobody on the team yet) opens as a short set-up chat, until it is finished or skipped.
   if (!state.me?.mustSetUpSecondStep && state.view === "start" && setupWanted()) state.view = "setup";
   render();
@@ -604,6 +604,7 @@ export function go(view, id: any = null) {
   // There is one place to ask: a new session. What used to be a separate home page leads there.
   if (view === "start") (view = "sessions"), (id = null);
   // An app's front page opens only once the app is added; until then Apps is shown, where it can be added.
+  if (view === "app") state.appId = id;
   if (!appOpen(view)) (view = "apps"), (id = null);
   // A count, kept on this computer only and sent nowhere, of which pages get opened: what the owner can look at
   // under Settings to see what they use.
@@ -646,7 +647,7 @@ export function renderBody() {
   state.source = null;
   ui.log = null;
   ui.body.className = "body";
-  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView, help: helpView };
+  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, app: anyAppView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView, help: helpView };
   if (!appOpen(state.view)) state.view = "apps";
   (views[state.view] || homeView)();
 }
