@@ -41,17 +41,14 @@ const jwkOf = (kind: "x25519" | "ed25519") => {
   return { pub: pub.x, priv: priv.d };
 };
 const crv = (kind: "x25519" | "ed25519") => (kind === "x25519" ? "X25519" : "Ed25519");
-const privateKeyOf = (kind: "x25519" | "ed25519", d: string, x: string) => crypto.createPrivateKey({ key: { kty: "OKP", crv: crv(kind), d, x }, format: "jwk" });
+// A raw 32-byte private key wrapped as PKCS#8, so Node derives the public half itself (newer Node refuses a JWK whose
+// public half does not match).
+const PKCS8_HEAD = { x25519: "302e020100300506032b656e04220420", ed25519: "302e020100300506032b657004220420" };
+const privateKeyOf = (kind: "x25519" | "ed25519", d: string, _x?: string) => crypto.createPrivateKey({ key: Buffer.concat([Buffer.from(PKCS8_HEAD[kind], "hex"), unb64(d)]), format: "der", type: "pkcs8" });
 const publicKeyOf = (kind: "x25519" | "ed25519", x: string) => crypto.createPublicKey({ key: { kty: "OKP", crv: crv(kind), x }, format: "jwk" });
-/** The public half of a raw X25519 private key, so a printed private key is enough to rebuild the pair. */
-function x25519PublicFrom(d: string): string {
-  const key = crypto.createPrivateKey({ key: { kty: "OKP", crv: "X25519", d, x: b64(Buffer.alloc(32)) }, format: "jwk" });
-  return (crypto.createPublicKey(key).export({ format: "jwk" }) as { x: string }).x;
-}
-function ed25519PublicFrom(d: string): string {
-  const key = crypto.createPrivateKey({ key: { kty: "OKP", crv: "Ed25519", d, x: b64(Buffer.alloc(32)) }, format: "jwk" });
-  return (crypto.createPublicKey(key).export({ format: "jwk" }) as { x: string }).x;
-}
+const publicFrom = (kind: "x25519" | "ed25519", d: string) => (crypto.createPublicKey(privateKeyOf(kind, d)).export({ format: "jwk" }) as { x: string }).x;
+const x25519PublicFrom = (d: string) => publicFrom("x25519", d);
+const ed25519PublicFrom = (d: string) => publicFrom("ed25519", d);
 
 export function newIdentity(): Identity {
   const box = jwkOf("x25519");
