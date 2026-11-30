@@ -49,7 +49,7 @@ my-app/
 | `permissions` | What it may ask Office for (below). An app that needs none lists `[]`. |
 | `screens` | `"frame"`: the app's own page, in a sealed frame. `"office"` is only for Talqava's own apps whose screens are still drawn by Office. |
 | `entry` | The page Office opens, for `"frame"`. An `"office"` app may name one too, for the screens that have already moved into it. |
-| `frames` | For an `"office"` app with an `entry`: which of Office's screens it now draws itself (`notes`, `docs`, `library`, `workspace`). |
+| `frames` | For an `"office"` app with an `entry`: which of Office's screens it now draws itself (`office` for All files, `notes`, `docs`, `library`, `workspace`, `sheets`, `slides`). The page learns which one from `info.screen`, and the file Office asked to open from `info.open`. |
 | `office` | The oldest Talqava Office it works with. |
 
 Check a manifest with `npx talqava-app check my-app`.
@@ -95,7 +95,7 @@ An app's page runs in a frame that is sandboxed (scripts only: no same origin, n
 It defines `window.talqava`. Every call gives back a promise, and is refused with a plain sentence when the app's permissions do not allow it.
 
 ```js
-const me = await talqava.ready; // { app, version, permissions, hasTeam }
+const me = await talqava.ready; // { app, screen, open, version, permissions, hasTeam, kinds } (kinds: the kinds of file an added app opens)
 
 await talqava.contacts.list(q);              // { people, companies }: everyone, or everyone a few words find
 await talqava.contacts.find(filter, offset, limit); // { total, people }; filter: { q, kind, tags, company, place, has, addedWithin, quietFor, touchedWithin, starred, field, sort, list }
@@ -131,15 +131,21 @@ await talqava.sales.add({ title, stage, value, person, closeBy, note });
 await talqava.sales.update(id, { ... });
 await talqava.sales.remove(id);
 
-await talqava.files.list(kind);             // { files, folders, notebooks, tags }; kind "note", "doc", "page" (the Workspace, in its order) or "" for documents and notes
+await talqava.files.list(kind);             // { files, folders, notebooks, tags }; kind "note", "doc", "sheet", "deck", "page" (the Workspace, in its order) or "" for all but pages
 await talqava.files.get(id);                 // one file, with its markdown and rev
-await talqava.files.add({ kind, title, folder, tags, markdown, parent }); // kind "note", "doc" or "page"; a note starts private
+await talqava.files.add({ kind, title, folder, tags, markdown, parent }); // kind "note", "doc", "sheet", "deck" or "page"; a note starts private
 await talqava.files.save(id, markdown, rev); // saved over rev; an agent's change made meanwhile is merged in
 await talqava.files.update(id, { title, folder, tags, pinned, remindAt, parent, icon });
 await talqava.files.templates();             // ready-made sets of workspace pages
 await talqava.files.addTemplate(id);
 await talqava.files.remove(id);              // to Deleted, for 30 days
 await talqava.files.clip(url);               // Office reads the web page and keeps it as a private note
+await talqava.files.search(q);               // words inside documents, notes, pages, sheets and decks: [{ page, title, heading, text }]
+await talqava.files.officeTemplates();       // ready-made documents, sheets and decks; useOfficeTemplate(id) makes a file from one
+await talqava.files.suggestions(id);         // changes agents suggested, waiting for the owner
+await talqava.files.decide(suggestionId, "accept" | "decline", replace); // replace: use theirs although the file changed since
+await talqava.files.importOffice(file, name); // a Word, Excel or PowerPoint file comes in as a document, sheet or deck
+await talqava.files.exportOffice(id, "docx" | "xlsx" | "pptx"); // saved to the owner's downloads
 
 await talqava.library.list();               // { files, folders, deleted }
 await talqava.library.text(id);              // a readable file's words
@@ -157,8 +163,10 @@ await talqava.storage.remove(key);
 
 await talqava.ui.toast("Saved.");
 await talqava.ui.confirm("Remove Dana?", "Their notes go too.", "Remove"); // true or false
-await talqava.ui.open("apps");              // one of Office's own pages
+await talqava.ui.open("apps");              // one of Office's own pages, or a screen an app draws ("docs", "library", "sheets"...)
 await talqava.ui.openFile(id);              // a file in Office's full editor, or "library:<id>" in Office's library (needs files.read)
+await talqava.ui.openFile(id, "app");       // where it is worked on: Sheets for a sheet, Slides for a deck, Files for the rest
+await talqava.ui.print(html, title);         // the print box for a page the app hands over (no scripts run in it); saves as PDF there
 await talqava.ui.save(text, "contacts.csv", "text/csv"); // hands the owner a CSV, vCard, text or JSON file, saved to their downloads
 await talqava.team.ask({ name, text });     // fills in a new task; the owner sends it, or not
 
