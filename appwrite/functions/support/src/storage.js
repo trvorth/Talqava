@@ -7,10 +7,17 @@
 // table holds only an id, whose space it is, its size and whether it has arrived. The "spaces" table holds each
 // space's running total and, for organizations, the plan and seats (written by billing, never by a caller).
 import crypto from "node:crypto";
-import { Query, TablesDB, Users } from "node-appwrite";
 import { presign, removeFolder, removeObject, s3Settings, sizeOf } from "./s3.js";
 
 const DB = "talqava";
+
+// Appwrite's SDK is loaded when the function runs, so the rules here can be tested against small fakes.
+let Query;
+let now = () => Date.now();
+async function appwrite(asService) {
+  const sdk = await import("node-appwrite");
+  return { Query: sdk.Query, db: new sdk.TablesDB(asService), users: new sdk.Users(asService), s3: s3Settings() };
+}
 
 /** Cloud space per plan, in bytes. Team and Business are per seat. Proposed in the Files requirements (2026-11-30). */
 export const SPACE = { free: 50_000_000, plus: 5_000_000_000, pro: 100_000_000_000, team: 100_000_000_000, business: 250_000_000_000 };
@@ -44,17 +51,56 @@ async function capOf(space, me, db) {
   return SPACE[plan] * (plan === "team" || plan === "business" ? Math.max(1, row?.seats ?? 1) : 1);
 }
 
-async function usedOf(space, db) {
+// A space's "used" counts every byte given room, arrived or not: room is taken when an address is handed out and
+// given back when an upload is removed or never arrives. Changes are made by the database itself, one at a time
+// (incrementRowColumn with a ceiling), so two uploads at once can never both take the last of the room.
+async function spaceRow(space, db) {
   const row = await db.getRow({ databaseId: DB, tableId: "spaces", rowId: space.key }).catch(() => null);
-  const since = new Date(Date.now() - PENDING_FOR).toISOString();
-  const { rows } = await db.listRows({ databaseId: DB, tableId: "objects", queries: [Query.equal("space", space.key), Query.equal("state", "pending"), Query.greaterThan("$createdAt", since), Query.limit(BATCH * 5)] });
-  return { stored: row?.used ?? 0, pending: rows.reduce((n, r) => n + r.bytes, 0) };
+  if (row) return row;
+  try {
+    return await db.createRow({ databaseId: DB, tableId: "spaces", rowId: space.key, data: { used: 0 }, permissions: [] });
+  } catch {
+    // made by another call at the same moment
+    return db.getRow({ databaseId: DB, tableId: "spaces", rowId: space.key });
+  }
 }
 
-async function addUsed(space, bytes, db) {
+/** Takes room for bytes, refused (false) if it would go past the cap. */
+async function takeRoom(space, bytes, cap, db) {
+  await spaceRow(space, db);
+  try {
+    await db.incrementRowColumn({ databaseId: DB, tableId: "spaces", rowId: space.key, column: "used", value: bytes, max: cap });
+    return true;
+  } catch (err) {
+    if (err?.code === 400 || /max|limit|exceed/i.test(String(err?.message))) return false;
+    throw err;
+  }
+}
+
+async function giveRoom(space, bytes, db) {
+  if (bytes > 0) await db.decrementRowColumn({ databaseId: DB, tableId: "spaces", rowId: space.key, column: "used", value: bytes, min: 0 }).catch(() => null);
+}
+
+/**
+ * Uploads given room more than an hour ago that never arrived: their objects (a part may be there) and rows go,
+ * and their room comes back. Run on each put and usage call, a batch at a time, so nothing piles up.
+ */
+async function sweep(space, s3, db, get) {
+  const before = new Date(now() - PENDING_FOR).toISOString();
+  const { rows } = await db.listRows({ databaseId: DB, tableId: "objects", queries: [Query.equal("space", space.key), Query.equal("state", "pending"), Query.lessThan("$createdAt", before), Query.limit(BATCH)] });
+  for (const r of rows) {
+    await removeObject(s3, `${space.prefix}${r.$id}`, get);
+    await db.deleteRow({ databaseId: DB, tableId: "objects", rowId: r.$id });
+    await giveRoom(space, r.bytes, db);
+  }
+  return rows.length;
+}
+
+async function usedOf(space, db) {
   const row = await db.getRow({ databaseId: DB, tableId: "spaces", rowId: space.key }).catch(() => null);
-  const used = Math.max(0, (row?.used ?? 0) + bytes);
-  await db.upsertRow({ databaseId: DB, tableId: "spaces", rowId: space.key, data: { used }, permissions: [] });
+  const { rows } = await db.listRows({ databaseId: DB, tableId: "objects", queries: [Query.equal("space", space.key), Query.equal("state", "pending"), Query.limit(BATCH * 5)] });
+  const pending = rows.reduce((n, r) => n + r.bytes, 0);
+  return { stored: Math.max(0, (row?.used ?? 0) - pending), pending };
 }
 
 const ids = (list) => (Array.isArray(list) ? list.filter(idOk).slice(0, BATCH) : []);
@@ -67,13 +113,14 @@ async function mine(space, list, db) {
   return rows;
 }
 
-export async function storage({ res, error }, me, got, asService, get = fetch) {
-  const s3 = s3Settings();
+export async function storage({ res, error }, me, got, asService, get = fetch, deps = null) {
+  const { db, users, s3, Query: q, clock } = deps ?? (await appwrite(asService));
+  Query = q;
+  now = clock ?? (() => Date.now());
   if (!s3) return res.json({ error: "Cloud storage is not set up yet." }, 503);
-  const db = new TablesDB(asService);
   let space;
   try {
-    space = await spaceFor(me, got.space, new Users(asService));
+    space = await spaceFor(me, got.space, users);
   } catch (err) {
     error(String(err?.message ?? err));
     return res.json({ error: "Your organizations could not be checked just now. Try again later." }, 500);
@@ -82,6 +129,7 @@ export async function storage({ res, error }, me, got, asService, get = fetch) {
   try {
     switch (got.op) {
       case "usage": {
+        await sweep(space, s3, db, get);
         const [cap, used] = await Promise.all([capOf(space, me, db), usedOf(space, db)]);
         return res.json({ cap, used: used.stored, pending: used.pending });
       }
@@ -91,9 +139,10 @@ export async function storage({ res, error }, me, got, asService, get = fetch) {
         if (!sizes.length || sizes.length > BATCH) return res.json({ error: `Send between 1 and ${BATCH} pieces at a time.` }, 400);
         if (!sizes.every((n) => Number.isInteger(n) && n > 0 && n <= PIECE_MAX)) return res.json({ error: "A piece is empty or larger than 64 MB." }, 400);
         const kind = KINDS.has(got.kind) ? got.kind : "files";
-        const [cap, used] = await Promise.all([capOf(space, me, db), usedOf(space, db)]);
+        await sweep(space, s3, db, get);
+        const cap = await capOf(space, me, db);
         const asking = sizes.reduce((a, b) => a + b, 0);
-        if (used.stored + used.pending + asking > cap) return res.json({ error: "There is not enough cloud space left on your plan.", cap, used: used.stored }, 507);
+        if (!(await takeRoom(space, asking, cap, db))) return res.json({ error: "There is not enough cloud space left on your plan.", cap, used: (await usedOf(space, db)).stored }, 507);
         const out = [];
         for (const bytes of sizes) {
           const id = crypto.randomBytes(12).toString("hex");
@@ -110,11 +159,11 @@ export async function storage({ res, error }, me, got, asService, get = fetch) {
           const size = await sizeOf(s3, `${space.prefix}${r.$id}`, get);
           if (size === r.bytes) {
             await db.updateRow({ databaseId: DB, tableId: "objects", rowId: r.$id, data: { state: "stored" } });
-            await addUsed(space, r.bytes, db);
             stored.push(r.$id);
           } else if (size !== null) {
             await removeObject(s3, `${space.prefix}${r.$id}`, get);
             await db.deleteRow({ databaseId: DB, tableId: "objects", rowId: r.$id });
+            await giveRoom(space, r.bytes, db);
           }
         }
         return res.json({ stored });
@@ -128,7 +177,7 @@ export async function storage({ res, error }, me, got, asService, get = fetch) {
         for (const r of rows) {
           await removeObject(s3, `${space.prefix}${r.$id}`, get);
           await db.deleteRow({ databaseId: DB, tableId: "objects", rowId: r.$id });
-          if (r.state === "stored") await addUsed(space, -r.bytes, db);
+          await giveRoom(space, r.bytes, db);
         }
         return res.json({ removed: rows.map((r) => r.$id) });
       }
@@ -142,11 +191,11 @@ export async function storage({ res, error }, me, got, asService, get = fetch) {
 }
 
 /** When an account is deleted: its own folder on S3, then its rows. Organization folders stay with the organization. */
-export async function removePersonSpace(me, asService, get = fetch) {
-  const s3 = s3Settings();
+export async function removePersonSpace(me, asService, get = fetch, deps = null) {
+  const { db, s3, Query: q } = deps ?? (await appwrite(asService));
+  Query = q;
   const key = `u-${me.$id}`;
   if (s3) await removeFolder(s3, `u/${me.$id}/`, get);
-  const db = new TablesDB(asService);
   await db.deleteRows({ databaseId: DB, tableId: "objects", queries: [Query.equal("space", key)] });
   await db.deleteRow({ databaseId: DB, tableId: "spaces", rowId: key }).catch(() => null);
 }

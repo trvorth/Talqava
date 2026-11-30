@@ -49,4 +49,8 @@ Two things are set in the Appwrite console rather than here:
 
 The live copy of `support` was deployed minified from `functions/support/src/main.js`; `appwrite push functions` replaces it with the file as it is here.
 
+Before pushing `support`, make sure the folder holds every part of it (accounts, backups, cloud storage and organizations): a push replaces the whole function, so a part missing here disappears from the live one.
+
+Each function push also gives the function a public web address (`appwrite proxy list-rules` shows it). The app never uses it, so delete it after the push with `appwrite proxy delete-rule --rule-id <id>`.
+
 The functions use [node-appwrite](https://github.com/appwrite/sdk-for-node) (BSD-3-Clause). It runs on Appwrite, not in the app.
