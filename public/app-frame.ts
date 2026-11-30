@@ -1,6 +1,6 @@
 // An app's own screens, in a sealed frame, and the one way it talks to Office.
 //
-// The frame is sandboxed with scripts only: no same origin, no pop-ups, no top-level navigation, no forms, and its
+// The frame is sandboxed with scripts only: no same origin, no pop-ups (full screen is allowed, for presenting), no top-level navigation, no forms, and its
 // page's rules let it reach no address at all (src/local/apps.ts). The server refuses requests from it outright. What
 // is left is postMessage to this page, which answers here. Office's own questions (a toast, a yes or no, a new task)
 // are shown by this page; everything else goes to the server's apps/<id>/call, which checks the app's permissions.
@@ -155,7 +155,7 @@ const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "ui.sa
 export function appFrameView(app: any, screen = "", open: string | null = null) {
   ui.body.className = "body appframebody";
   ui.log = null;
-  const frame = h("iframe", { class: "appframe", title: app.full ?? app.name, sandbox: "allow-scripts", referrerpolicy: "no-referrer", src: `/app-frame/${app.id}` }) as HTMLIFrameElement;
+  const frame = h("iframe", { class: "appframe", title: app.full ?? app.name, sandbox: "allow-scripts", allow: "fullscreen", referrerpolicy: "no-referrer", src: `/app-frame/${app.id}` }) as HTMLIFrameElement;
   fill(ui.body, frame);
   const post = (m: unknown) => frame.contentWindow?.postMessage(m, "*");
   const hello = () => post({ talqava: 1, event: "hello", theme: theme(), scheme: scheme(), info: { app: app.id, screen, open, version: app.version, permissions: app.permissions, hasTeam: Boolean(activeOrg().members.length) } });

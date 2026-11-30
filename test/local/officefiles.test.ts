@@ -111,10 +111,15 @@ test("slides go out as a PowerPoint file and come back: titles, bullets with the
   ]);
   const read = F.fromPptx(theirs).slides;
   assert.deepEqual(read[0], { title: "First shown", body: "- **Bold point**\n  - Under it\n\n| A | B |\n| --- | --- |\n| 1 | 2 |", notes: "Say hello." });
-  assert.deepEqual(read[1], { title: "Second in file", body: "A subtitle", notes: "" });
+  assert.deepEqual(read[1], { title: "Second in file", body: "!layout title\nA subtitle", notes: "" }, "a PowerPoint title slide comes in as a title slide");
 });
 
 test("a chart line on a slide goes into a PowerPoint file as words, not as the raw line", () => {
   const back = F.fromPptx(F.toPptx("Deck", [{ title: "Sales", body: "- Up again\n\n!chart pg_abc123 Sales by month", notes: "" }]));
   assert.equal(back.slides[0].body, "- Up again\n(Chart: Sales by month)");
+});
+
+test("a slide's layout, background and theme lines are not words: they stay out of a PowerPoint file", () => {
+  const back = F.fromPptx(F.toPptx("Deck", [{ title: "Hello", body: "!theme ocean\n!layout two\n!bg #ffeecc\n- Left\n!col\n- Right", notes: "" }]));
+  assert.equal(back.slides[0].body, "- Left\n- Right");
 });
