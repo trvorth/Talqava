@@ -118,6 +118,48 @@ test("keys, sharing, and the chart going both ways", async () => {
   mine = crew.loadCrew().bots.find((b) => b.id === "ricky-helper")!;
   assert.deepEqual([mine.instructions, mine.approvals, mine.powers], ["Help, briefly.", "ask", starter.powers]);
 
+  // The library folder: documents go up encrypted, with no names the backend can read.
+  const F = await import("../../src/local/cloud/library-sync.ts");
+  const lib = (await import("../../src/local/library.ts")).libraryFolder(local.id);
+  const put = (root: string, rel: string, text: string) => (fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }), fs.writeFileSync(path.join(root, rel), text));
+  const read = (root: string, rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
+  put(lib, "Everyone/plan.txt", "v1");
+  assert.equal((await L.syncOrganization(local.id)).files.sent, 1);
+  assert.equal(JSON.stringify(world.orgs.get(shared.cloud)!.entries).includes("plan"), false, "no file name on the backend");
+  const samRoot = path.join(dir, "sam-library");
+  const samKnown: import("../../src/local/cloud/library-sync.ts").KnownFiles = {};
+  const samRound = async (between?: () => void) => {
+    await samDevice.sync();
+    await F.receiveFiles(samDevice, samRoot, samKnown, F.emptyRound());
+    if (!between) return;
+    between();
+    await F.sendFiles(samDevice, samRing, samRoot, samKnown, F.emptyRound());
+    await samDevice.sync();
+  };
+  await samRound(() => put(samRoot, "Everyone/plan.txt", "v2 from Sam"));
+  assert.equal(read(samRoot, "Everyone/plan.txt"), "v2 from Sam");
+
+  // Ricky changed it too before syncing: both versions are kept.
+  put(lib, "Everyone/plan.txt", "v2 from Ricky");
+  const both = await L.syncOrganization(local.id);
+  assert.deepEqual(both.files.copies, ["Everyone/plan (copy from this computer).txt"]);
+  assert.equal(read(lib, "Everyone/plan.txt"), "v2 from Sam");
+  assert.equal(read(lib, "Everyone/plan (copy from this computer).txt"), "v2 from Ricky");
+
+  // Sam removes it: on Ricky's computer it is moved aside, not deleted.
+  await samRound(() => fs.rmSync(path.join(samRoot, "Everyone/plan.txt")));
+  assert.equal(read(samRoot, "Everyone/plan (copy from this computer).txt"), "v2 from Ricky", "Sam received Ricky's copy");
+  await L.syncOrganization(local.id);
+  assert.equal(fs.existsSync(path.join(lib, "Everyone/plan.txt")), false);
+  assert.equal(read(lib, ".Removed/Everyone/plan.txt"), "v2 from Sam");
+
+  // A record that points outside the library is refused.
+  samDevice.change("file", "evil", { path: "../outside.txt", hash: "x", size: 1, ref: { file: "f", key: "k" } });
+  await samDevice.sync();
+  const evil = await L.syncOrganization(local.id);
+  assert.equal(evil.files.problems.length, 1);
+  assert.equal(fs.existsSync(path.join(lib, "..", "outside.txt")), false);
+
   // Unlinking keeps the local organization and forgets the link.
   L.unlink(local.id);
   assert.equal(L.linkOf(local.id), null);

@@ -19,6 +19,9 @@ import type { KeyRing, Me } from "./keys.ts";
 import { admitWaiting, createOrganization, handOver, loadRing, recoverWithCode, removeMember, renewRecoveryKit, setRecovery } from "./keys.ts";
 import { SyncEngine, fileStore } from "./sync.ts";
 import { AGENT_TEXT, applyAgents, pushAgents } from "./agents.ts";
+import { emptyRound, receiveFiles, sendFiles } from "./library-sync.ts";
+import type { FileRound, KnownFiles } from "./library-sync.ts";
+import { libraryFolder, syncLibrary } from "../library.ts";
 
 // ---------- where the keys are kept on this computer ----------
 export interface KeyStore {
@@ -266,12 +269,12 @@ export async function joinOrganization(cloud: string): Promise<{ localOrg: strin
  * One round for a linked organization: send local chart changes, fetch others', write them into the local files,
  * and, on an owner's or administrator's computer, let in anyone waiting.
  */
-export async function syncOrganization(localOrg: string): Promise<{ sent: number; received: number; waiting: boolean; admitted: string[]; missingAgents: string[]; newAgents: string[]; askAgain: string[] }> {
+export async function syncOrganization(localOrg: string): Promise<{ sent: number; received: number; waiting: boolean; admitted: string[]; missingAgents: string[]; newAgents: string[]; askAgain: string[]; files: FileRound }> {
   const link = linkOf(localOrg);
   if (!link) throw new Error("This organization is not shared.");
   const me = meNow();
   const ring = await loadRing(me, link.cloud);
-  if (!ring.size) return { sent: 0, received: 0, waiting: true, admitted: [], missingAgents: [], newAgents: [], askAgain: [] };
+  if (!ring.size) return { sent: 0, received: 0, waiting: true, admitted: [], missingAgents: [], newAgents: [], askAgain: [], files: emptyRound() };
   const engine = engineFor(localOrg, me, ring);
   const local = orgs.list().orgs.find((o) => o.id === localOrg);
   const role = (await me.backend.listOrganizations(me.session)).find((o) => o.id === link.cloud)?.role;
@@ -286,8 +289,20 @@ export async function syncOrganization(localOrg: string): Promise<{ sent: number
   // Agents first, so the positions they hold have someone to hold them.
   const { arrived: newAgents, askAgain } = applyAgents(engine);
   const { missingAgents } = applyChart(engine, localOrg);
+  // The library folder, once the round has seen what others sent. Auditors read it but send nothing.
+  const files = emptyRound();
+  const root = libraryFolder(localOrg);
+  fs.mkdirSync(root, { recursive: true });
+  const knownFile = path.join(dir(), `files-${link.cloud}.json`);
+  const known = readJson<KnownFiles>(knownFile, {});
+  if (role && ROLE_RULES[role].push !== "none") await sendFiles(engine, ring, root, known, files);
+  await engine.push();
+  await engine.pull();
+  await receiveFiles(engine, root, known, files);
+  writeJson(knownFile, known);
+  if (local && (files.received || files.removed)) await syncLibrary(local);
   const admitted = role && ROLE_RULES[role].grantKeys ? await admitWaiting(me, link.cloud, ring) : [];
-  return { sent, received: changed.length, waiting: false, admitted, missingAgents, newAgents, askAgain };
+  return { sent, received: changed.length, waiting: false, admitted, missingAgents, newAgents, askAgain, files };
 }
 
 /** Stops sharing on this computer: the local organization stays as it is; the cloud one is untouched. */
@@ -299,6 +314,7 @@ export function unlink(localOrg: string) {
   saveLinks(all);
   engines.delete(localOrg);
   fs.rmSync(path.join(dir(), `sync-${link.cloud}.json`), { force: true });
+  fs.rmSync(path.join(dir(), `files-${link.cloud}.json`), { force: true });
 }
 
 // ---------- what the Settings page shows, and the people in a shared organization ----------
