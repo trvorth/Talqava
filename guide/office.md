@@ -4,7 +4,7 @@ Files is where you and your agents write letters, proposals, reports and notes, 
 
 ## In short
 
-- Open **Apps**, then **Files**. **New** offers four ways in: **Write something**, **Add files from your computer**, **Have your team make it** and **Start from a template**.
+- Add **Files** under **Apps** if you haven't yet. Then open **Apps**, then **Files**. **New** offers four ways in: **Write something**, **Add files from your computer**, **Have your team make it** and **Start from a template**.
 - A note starts private. A document you write starts open to every agent.
 - When an agent wants to change your file, you see the change first and press **Accept**.
 

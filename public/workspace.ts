@@ -1022,7 +1022,7 @@ export function showWelcome() {
       point("Home.", "Type what you need. Everything you asked for is listed below the box."),
       point("Tasks.", "The work you handed to your team, and the work that repeats by itself."),
       point("Team.", "Your agents, each with one job. Add someone when you need another."),
-      point("Apps.", "The tools your business runs on. Files is the first: what you and your agents write, and the files you bring from your computer."),
+      point("Apps.", "The tools your business runs on. Office starts with none: add the ones you want, such as Files or Contacts."),
       point("Inbox.", "The one place you say yes: approvals, questions and finished work to accept."),
     ),
     h("p", { class: "note" }, "Your account button, at the bottom left, has connections, settings and help for the page you are on."),

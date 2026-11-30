@@ -13,6 +13,7 @@ What changed in Talqava, newest first. The format follows [Keep a Changelog](htt
 
 ### Changed
 
+- **Office starts with no apps.** A new copy of Talqava Office has nothing under **Apps** until you add it: Files and Contacts are both added from the Apps page, after it says what each keeps and may use. Each app's card has **Remove**, and removing one deletes nothing: add it again and everything is there. If you used Talqava before, Files stays added for you. Files your agents make for a task still open from that task without the Files app, and agents still keep their work in the library and workspace.
 - **Warning colour in light mode** is a little darker, so amber text is easier to read (4.8:1 contrast, up from 4.1:1).
 - **Terms of Use.** The terms now say plainly that Talqava comes as it is with no obligation of support, fixes or updates; that every charge from your AI provider and other services is yours, including when a limit in Talqava fails to stop the spending; that what your agents do is your responsibility; and that agents and add-ons written by others are not guaranteed by us. The warranty and liability sections are fuller.
 

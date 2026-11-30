@@ -1,4 +1,4 @@
-// Apps: the tools that live in Talqava Office, and Contacts, the first one to add.
+// Apps: the tools that live in Talqava Office. Office starts with none; the owner adds the ones they want.
 //
 // This is the first screen to live in a file of its own. It takes the page's building blocks (h, fill, api and the
 // rest) from app.ts, which in turn shows these screens: the two files point at each other, which works because
@@ -10,19 +10,36 @@ import { contactsNews, contactsSummary, filesNews } from "/app-lines.js";
 import { ago, importWords } from "/words.js";
 
 /**
- * The apps that live in Talqava Office. An app is a tool for one kind of work; Office is the team, the approvals
- * and the connections around them. Files is the first, and comes with Office. Each entry says who made it and
- * under what licence, as every app will before it is added.
+ * The apps that can live in Talqava Office. An app is a tool for one kind of work; Office is the team, the approvals
+ * and the connections around them. Office starts with no apps: the owner adds each one they want, and can remove it
+ * again without losing what it holds. Each entry says what it keeps, what it may use, who made it and under what
+ * licence, as every app will before it is added.
  */
 export const APPS: any[] = [
-  { id: "files", area: "files", name: "Files", full: "Talqava Files", about: "Documents, notes, pages and the files you bring from your computer.", glyph: "office", view: "office", maker: "Talqava", licence: "MIT", comes: true },
+  { id: "files", area: "files", name: "Files", full: "Talqava Files", about: "Documents, notes, pages and the files you bring from your computer.", glyph: "office", view: "office", maker: "Talqava", licence: "MIT", keeps: "Documents, notes, workspace pages and the files you bring in, on this computer.", uses: "Nothing outside this computer.", team: "Your agents may read files and write new ones. Changing a file you wrote waits for your yes." },
   { id: "contacts", area: "contacts", name: "Contacts", full: "Talqava Contacts", about: "Your customers, leads and suppliers, and the notes about them.", glyph: "contacts", view: "contacts", maker: "Talqava", licence: "MIT", keeps: "Names, email addresses, phone numbers, companies and notes, on this computer.", uses: "Nothing outside this computer.", team: "Your agents may look people up. Adding someone, changing them or writing a note waits for your yes." },
 ];
 /** The app a page belongs to, if any. */
 export const appOf = (view) => APPS.find((a) => a.area === areaOf(view)) ?? null;
 
-/** Whether the owner has this app: it came with Office, or they added it. */
-export const hasApp = (id) => APPS.some((a) => a.id === id && (a.comes || (state.config?.apps ?? []).includes(id)));
+/** Whether the owner has added this app. (Someone who used Files before apps had to be added keeps it.) */
+export const hasApp = (id) => APPS.some((a) => a.id === id) && (state.config?.apps ?? []).includes(id);
+/** Whether a page may open: an app's front page opens once the app is added, and Apps is shown until then. */
+export const appOpen = (view) => {
+  const a = APPS.find((x) => x.view === view);
+  return !a || hasApp(a.id);
+};
+
+/** Removing an app takes it out of view. What it holds is kept, and is all there when the app is added again. */
+async function removeApp(a) {
+  const yes = await libDialog(`Remove ${a.name}?`, h("p", {}, `${a.name} leaves your apps. Nothing in it is deleted: add ${a.name} again and it is all there.`), [["Remove", () => true, true]]);
+  if (!yes) return;
+  await attempt(async () => {
+    state.config = await api("PUT", "settings", { apps: (state.config?.apps ?? []).filter((x) => x !== a.id) });
+    toast(`${a.name} is removed. What it holds is kept.`);
+    appsView();
+  });
+}
 
 /** Adding an app: what it keeps, what it may use, and who made it, before anything changes. */
 async function addApp(a) {
@@ -191,11 +208,12 @@ export async function appsView() {
   fill(ui.body, h("main", { class: "center" }, col));
   // What happened in each app lately, in up to three lines. An app that cannot say is shown without them.
   const news: Record<string, string[]> = {};
-  try {
-    const data = await api("GET", "workspace/office");
-    const all = (data.files ?? []).filter((f: any) => lab("office") || (f.kind !== "sheet" && f.kind !== "deck"));
-    news.files = filesNews(all.map((f: any) => ({ title: f.title, kind: f.kind, when: f.updatedAt, by: f.updatedBy })), all.filter((f: any) => f.suggestions).length, ago);
-  } catch {}
+  if (hasApp("files"))
+    try {
+      const data = await api("GET", "workspace/office");
+      const all = (data.files ?? []).filter((f: any) => lab("office") || (f.kind !== "sheet" && f.kind !== "deck"));
+      news.files = filesNews(all.map((f: any) => ({ title: f.title, kind: f.kind, when: f.updatedAt, by: f.updatedBy })), all.filter((f: any) => f.suggestions).length, ago);
+    } catch {}
   if (hasApp("contacts"))
     try {
       const data = await api("GET", "contacts");
@@ -207,17 +225,18 @@ export async function appsView() {
     h(
       "article",
       { class: "card appcard" },
-      h("div", { class: "row appcardtop" }, h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)), h("b", { class: "grow" }, a.name), h("button", { class: "small", onclick: () => go(a.view), "aria-label": `Open ${a.name}` }, "Open")),
+      h("div", { class: "row appcardtop" }, h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)), h("b", { class: "grow" }, a.name), h("button", { class: "plain small", onclick: () => removeApp(a), "aria-label": `Remove ${a.name}` }, "Remove"), h("button", { class: "small", onclick: () => go(a.view), "aria-label": `Open ${a.name}` }, "Open")),
       h("p", { class: "note" }, a.about),
       news[a.id]?.length ? h("div", { class: "appnews" }, news[a.id].map((line, i) => h("span", { class: i === 0 ? "first" : "" }, line))) : null,
     );
   fill(
     col,
     h("h1", {}, "Apps"),
-    h("p", { class: "lead" }, h("b", {}, `${mine.length} app${mine.length === 1 ? "" : "s"}.`), " Your team can work in each one, and anything that sends, changes or deletes still waits for your yes."),
-    h("div", { class: "appgrid" }, mine.map(card)),
+    mine.length
+      ? [h("p", { class: "lead" }, h("b", {}, `${mine.length} app${mine.length === 1 ? "" : "s"}.`), " Your team can work in each one, and anything that sends, changes or deletes still waits for your yes."), h("div", { class: "appgrid" }, mine.map(card))]
+      : h("p", { class: "lead" }, h("b", {}, "No apps yet."), " Office starts empty, so it holds only what your business uses. Add the apps you want below; you can remove any of them later and nothing in it is lost."),
     APPS.some((a) => !hasApp(a.id))
-      ? [h("h2", { class: "simplelabel" }, "Add an app"), h("div", { class: "appgrid" }, APPS.filter((a) => !hasApp(a.id)).map((a) => h("article", { class: "card appcard" }, h("div", { class: "row appcardtop" }, h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)), h("b", { class: "grow" }, a.name), h("button", { class: "small primary", onclick: () => addApp(a) }, "Add")), h("p", { class: "note" }, a.about))))]
+      ? [h("h2", { class: "simplelabel" }, mine.length ? "Add an app" : "Apps you can add"), h("div", { class: "appgrid" }, APPS.filter((a) => !hasApp(a.id)).map((a) => h("article", { class: "card appcard" }, h("div", { class: "row appcardtop" }, h("span", { class: "appicon", "aria-hidden": "true" }, icon(a.glyph)), h("b", { class: "grow" }, a.name), h("button", { class: "small primary", onclick: () => addApp(a) }, "Add")), h("p", { class: "note" }, a.about))))]
       : null,
     h("h2", { class: "simplelabel" }, "Coming next"),
     h("div", { class: "appgrid" }, COMING.map((a) => h("article", { class: "card appcard soon" }, h("div", { class: "row appcardtop" }, h("span", { class: "appicon dim", "aria-hidden": "true" }, icon(a.glyph)), h("b", { class: "grow" }, a.name), h("span", { class: "simplestate" }, "Being built")), h("p", { class: "note" }, a.about)))),

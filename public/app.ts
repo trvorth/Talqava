@@ -22,7 +22,7 @@ import { memoryView } from "/memory.js";
 import { jobsView } from "/schedules.js";
 import { usageView } from "/usage.js";
 
-import { appOf, appsView, contactsView, hasApp } from "/apps.js";
+import { appOf, appOpen, appsView, contactsView, hasApp } from "/apps.js";
 import { NAMES, basename, money, plainStep, shortWhen, when } from "/words.js";
 
 export const app = document.getElementById("app");
@@ -603,6 +603,8 @@ export function go(view, id: any = null) {
   ui.wsFlush?.();
   // There is one place to ask: a new session. What used to be a separate home page leads there.
   if (view === "start") (view = "sessions"), (id = null);
+  // An app's front page opens only once the app is added; until then Apps is shown, where it can be added.
+  if (!appOpen(view)) (view = "apps"), (id = null);
   // A count, kept on this computer only and sent nowhere, of which pages get opened: what the owner can look at
   // under Settings to see what they use.
   try {
@@ -645,6 +647,7 @@ export function renderBody() {
   ui.log = null;
   ui.body.className = "body";
   const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView, help: helpView };
+  if (!appOpen(state.view)) state.view = "apps";
   (views[state.view] || homeView)();
 }
 
@@ -702,7 +705,9 @@ function renderSpent() {
 // ---------- the command box ----------
 /** Pages that are set aside are left out of the box too, unless their part is switched on (or, for projects, in use). */
 const COMMAND_LABS = { Contacts: "app", Sheets: "office", Slides: "office", Projects: "projects", Organization: "org", "Security: people and sign-in": "company", "Security: sensitive information": "company" };
-const commandShown = (name) => !COMMAND_LABS[name] || lab(COMMAND_LABS[name]) || (name === "Projects" && Boolean(state.projectsInUse)) || (name === "Organization" && lab("chart")) || (name === "Contacts" && hasApp("contacts"));
+/** Pages that belong to an app are left out until the app is added. */
+const COMMAND_APPS = { Files: "files", Documents: "files", Sheets: "files", Slides: "files", Notes: "files", "Workspace (pages)": "files", "Library (files)": "files" };
+const commandShown = (name) => (!COMMAND_APPS[name] || hasApp(COMMAND_APPS[name])) && (!COMMAND_LABS[name] || lab(COMMAND_LABS[name]) || (name === "Projects" && Boolean(state.projectsInUse)) || (name === "Organization" && lab("chart")) || (name === "Contacts" && hasApp("contacts")));
 const COMMANDS: [string, () => void][] = [
   ["Home", () => go("start")],
   ["New session", () => go("chat")],
