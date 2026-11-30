@@ -19,13 +19,13 @@ function fakeCloud(cap = 1_000_000) {
   const seen: { url: string; method: string; headers: Record<string, string>; body?: string }[] = [];
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const ran = (status: number, body: unknown) => json(201, { status: "completed", responseStatusCode: status, responseBody: JSON.stringify(body) });
-  const host = "https://talqava-user-data.s3.us-east-2.amazonaws.com";
+  const host = "talqava-user-data.s3.us-east-2.amazonaws.com";
   let lose: string | null = null;
   const get = (async (url: string, init: RequestInit = {}) => {
     const headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
     const method = init.method ?? "GET";
     seen.push({ url, method, headers, body: typeof init.body === "string" ? init.body : undefined });
-    if (url.startsWith(host)) {
+    if (new URL(url).host === host) {
       assert.equal(headers.cookie, undefined, "the session never goes to the store");
       const id = new URL(url).pathname.split("/").pop()!;
       const o = objects.get(id);
@@ -56,14 +56,14 @@ function fakeCloud(cap = 1_000_000) {
           pieces: got.sizes.map((bytes: number) => {
             const id = crypto.randomBytes(12).toString("hex");
             objects.set(id, { space, bytes, state: "pending" });
-            return { id, url: `${host}/${prefix}${id}?X-Amz-Signature=x`, headers: { "content-length": String(bytes) } };
+            return { id, url: `https://${host}/${prefix}${id}?X-Amz-Signature=x`, headers: { "content-length": String(bytes) } };
           }),
         });
       }
       case "done":
         return ran(200, { stored: mine(got.ids).filter((id) => objects.get(id)!.data?.length === objects.get(id)!.bytes) });
       case "get":
-        return ran(200, { pieces: mine(got.ids).map((id) => ({ id, url: `${host}/${prefix}${id}?X-Amz-Signature=x`, headers: {} })) });
+        return ran(200, { pieces: mine(got.ids).map((id) => ({ id, url: `https://${host}/${prefix}${id}?X-Amz-Signature=x`, headers: {} })) });
       case "remove":
         for (const id of mine(got.ids)) objects.delete(id);
         return ran(200, { removed: got.ids });
