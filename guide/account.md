@@ -4,18 +4,18 @@ A Talqava account is optional. Everything in Talqava works without one. Sign in 
 
 ## In short
 
-- There is no password. We email you a link.
+- There is no password. We email you a code.
 - Signing out, or deleting your account, changes nothing on this computer.
 - Your work never moves to the account. It stays on this computer.
 
 ## Sign in or make an account
 
 1. Open **Settings**, **General**, and find **Talqava account (optional)**.
-2. Type your email and press **Email me a link**.
-3. Open the link in the email, on this computer or your phone.
-4. Check that the code on the page matches the one Talqava shows, and press **Yes, sign me in**.
+2. Type your email and press **Email me a code**.
+3. Open the email, and check that the words in it match the ones Talqava shows.
+4. Type the 6-digit code and press **Sign in**.
 
-The link works for 15 minutes. **Cancel** stops waiting.
+The code works once, for a short time. **Cancel** stops waiting.
 
 ## What signing in adds
 
@@ -32,12 +32,12 @@ The link works for 15 minutes. **Cancel** stops waiting.
 ## Sign out or delete your account
 
 - **Sign out**: press **Sign out**. Nothing on this computer changes.
-- **Delete my account**: your account and everything kept with it, such as off-site backups, are deleted. Nothing on this computer changes.
+- **Delete my account**: type DELETE to confirm. Your account, its off-site backups and your support messages are deleted at once, and **there is no going back**. Nobody can recover them, us included. The record that the terms were agreed to is kept, but no longer linked to you. Nothing on this computer changes.
 
 ## If something goes wrong
 
-- **The email does not come.** Look in your spam folder, then press **Email me a link** again.
-- **The link has run out.** It works for 15 minutes. Ask for a new one.
+- **The email does not come.** Look in your spam folder, then press **Email me a code** again.
+- **The code has run out.** Ask for a new one.
 - **"Turned off on this computer."** Accounts are switched off on this copy of Talqava. Everything else still works.
 
 ## Related guides
