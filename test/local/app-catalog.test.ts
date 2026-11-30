@@ -271,6 +271,34 @@ test("Sheets is a full app in its own frame: it uses Office's own sheet engine, 
   assert.match(r.kept, /B2\t=B1\*12/, "removing the app keeps the sheet");
 });
 
+test("Slides is a full app in its own frame: it makes and saves decks with layouts and themes, and removing it keeps them", () => {
+  const r = inOffice(
+    freshData(),
+    `
+    const { workspace } = await import(process.env.TALQAVA_TEST_SRC + "/workspace.ts");
+    await apps.addApp("slides");
+    const page = apps.appPage("slides");
+    const made = await apps.appCall("slides", "files.add", [{ kind: "deck", title: "Pitch" }]);
+    const deck = "# Pitch\\n!theme ocean\\n!layout title\\nWhat we do\\n\\n---\\n\\n# 40%\\n!layout big\\nless paperwork\\n\\nNotes: one number";
+    const saved = await apps.appCall("slides", "files.save", [made.id, deck, made.rev]);
+    const stale = await apps.appCall("slides", "files.save", [made.id, "# Old", made.rev]).then(() => "saved", (e) => e.message);
+    const share = await apps.appCall("slides", "files.update", [made.id, { access: { everyone: true } }]);
+    apps.removeApp("slides");
+    const kept = workspace.get(orgs.active(), made.id).markdown;
+    return { html: page.html, csp: page.headers["content-security-policy"], made, saved, stale, share, kept };
+  `,
+  );
+  const scripts = r.html.match(/<script>/g) ?? [];
+  assert.equal(scripts.length, 6, "talqava-app.js, the sheet engine (for charts from sheets) and the app's four files, put in the page");
+  assert.match(r.html, /Copied from apps\/sheets\/charts\.js/, "Slides draws charts with the same code as Sheets");
+  assert.match(r.csp, /default-src 'none'/);
+  assert.equal(r.made.kind, "deck");
+  assert.ok(r.saved.rev > r.made.rev);
+  assert.notEqual(r.stale, "saved", "a save based on an older version is refused, so nothing is lost");
+  assert.equal(r.share.private, r.made.private, "who may see a deck is not the app's to change");
+  assert.match(r.kept, /!layout big/, "removing the app keeps the deck, layouts and all");
+});
+
 test("Files draws Notes and Documents in its own frame: notes stay private, outlive the app, and an app cannot share one", () => {
   const r = inOffice(
     freshData(),

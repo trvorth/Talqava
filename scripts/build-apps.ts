@@ -20,6 +20,9 @@ fs.copyFileSync(path.join(ROOT, "public/vendor/editor.LICENSES.txt"), path.join(
 // Sheets and Slides work out formulas with Office's own sheet engine, handed to the page as window.SheetEngine.
 const engine = engineForApps(fs.readFileSync(path.join(ROOT, "public/sheet-engine.js"), "utf8"));
 for (const app of ["sheets", "slides"]) if (fs.existsSync(path.join(ROOT, "apps", app, "index.html"))) fs.writeFileSync(path.join(ROOT, "apps", app, "sheet-engine.js"), engine);
+// Slides draws charts from sheets and uses the same small helpers as Sheets: the same files, copied in.
+if (fs.existsSync(path.join(ROOT, "apps/slides/index.html")))
+  for (const name of ["util.js", "charts.js"]) fs.writeFileSync(path.join(ROOT, "apps/slides", name), `// Copied from apps/sheets/${name} by scripts/build-apps.ts. Change it there.\n${fs.readFileSync(path.join(ROOT, "apps/sheets", name), "utf8")}`);
 
 const out = path.join(ROOT, "app-catalog");
 fs.rmSync(out, { recursive: true, force: true });

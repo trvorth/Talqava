@@ -475,6 +475,8 @@ function pptBody(markdown: string): string {
       paras.push(`<a:p><a:pPr marL="0" indent="0"><a:buNone/></a:pPr>${pptRuns(`(Chart: ${chart[1].trim() || "from a sheet"})`)}</a:p>`);
       continue;
     }
+    // The slide's own settings (its layout, background, a picture or a column break) are not words on the slide.
+    if (/^\s*!(layout|bg|theme|col|image)\b/.test(raw)) continue;
     const bullet = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/.exec(raw);
     if (bullet) {
       const level = Math.min(4, Math.floor(bullet[1].replace(/\t/g, "    ").length / 2));
@@ -599,7 +601,9 @@ export function fromPptx(buffer: Buffer): { title: string; slides: PptSlide[] } 
     const notesPart = sldRels && [...targets(sldRels, part.replace(/\/[^/]+$/, "")).values()].find((t) => t.type === "notesSlide")?.path;
     const notesXml = notesPart && read(notesPart);
     if (notesXml) notes = [...notesXml.matchAll(/<p:sp\b[^>]*>[\s\S]*?<\/p:sp>/g)].filter((s) => /<p:ph\b[^>]*type="body"/.test(s[0])).flatMap((s) => paragraphs(s[0]).map((p) => p.text)).join("\n");
-    slides.push({ title: title || "Untitled slide", body: body.join("\n").replace(/\n{3,}/g, "\n\n").trim(), notes });
+    // A title slide stays a title slide.
+    const opening = /<p:ph\b[^>]*type="ctrTitle"/.test(sld) ? "!layout title\n" : "";
+    slides.push({ title: title || "Untitled slide", body: opening + body.join("\n").replace(/\n{3,}/g, "\n\n").trim(), notes });
   }
   if (!slides.length) throw new Error("That PowerPoint file has no slides Talqava can read.");
   const core = read("docProps/core.xml");
