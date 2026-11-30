@@ -82,6 +82,42 @@ test("keys, sharing, and the chart going both ways", async () => {
   assert.equal(samDevice.get("org", "settings")?.mission, "Help small shops grow, profitably.");
   assert.equal(samDevice.get("position", "not-on-this-computer")?.title, "Ghost", "a computer without that agent does not delete its position");
 
+  // Agents travel with the chart, without what they may do on each computer.
+  const crew = await import("../../src/local/crew.ts");
+  const starter = crew.loadCrew().bots.find((b) => b.id === bots[0])!;
+  crew.saveBot("ricky-helper", { ...starter, name: "Helper", monthly: starter.monthly, powers: starter.powers, approvals: "run-everything", model: "anthropic/some-model" });
+  O.orgs.setMember(local.id, { bot: "ricky-helper", title: "Assistant", department: "Research" });
+  await L.syncOrganization(local.id);
+  await samDevice.sync();
+  const helper = samDevice.get("agent", "ricky-helper")!;
+  assert.equal(helper.name, "Helper");
+  assert.equal(helper.instructions, starter.instructions);
+  assert.equal("powers" in helper || "approvals" in helper || "model" in helper, false, "abilities, approvals and model stay on Ricky's computer");
+
+  // An agent Sam made arrives on Ricky's computer with nothing switched on, even if the record claims otherwise.
+  samDevice.change("agent", "sams-scout", { ...helper, name: "Sam's Scout", instructions: "Find shops.", powers: ["files"], approvals: "run-everything" });
+  samDevice.change("position", "sams-scout", { title: "Scout", department: "Research", manager: null, also: null, responsibilities: null });
+  await samDevice.sync();
+  const third = await L.syncOrganization(local.id);
+  assert.deepEqual(third.newAgents, ["sams-scout"]);
+  const scout = crew.loadCrew().bots.find((b) => b.id === "sams-scout")!;
+  assert.equal(scout.name, "Sam's Scout");
+  assert.deepEqual([scout.powers, scout.approvals], [[], "ask"]);
+  assert.ok(O.orgs.list().orgs.find((o) => o.id === local.id)!.members.some((m) => m.bot === "sams-scout"), "its position is filled");
+
+  // Sam retitles the helper: Ricky's computer keeps its abilities, approvals and model.
+  samDevice.change("agent", "ricky-helper", { title: "Research Assistant" });
+  await samDevice.sync();
+  await L.syncOrganization(local.id);
+  let mine = crew.loadCrew().bots.find((b) => b.id === "ricky-helper")!;
+  assert.deepEqual([mine.title, mine.approvals, mine.model, mine.powers], ["Research Assistant", "auto", "anthropic/some-model", starter.powers]);
+  // New instructions from someone else: it asks before changes again on Ricky's computer.
+  samDevice.change("agent", "ricky-helper", { instructions: "Help, briefly." });
+  await samDevice.sync();
+  assert.deepEqual((await L.syncOrganization(local.id)).askAgain, ["ricky-helper"]);
+  mine = crew.loadCrew().bots.find((b) => b.id === "ricky-helper")!;
+  assert.deepEqual([mine.instructions, mine.approvals, mine.powers], ["Help, briefly.", "ask", starter.powers]);
+
   // Unlinking keeps the local organization and forgets the link.
   L.unlink(local.id);
   assert.equal(L.linkOf(local.id), null);

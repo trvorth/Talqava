@@ -18,6 +18,7 @@ import { lockIdentity, newIdentity, unlockIdentity, verificationCode } from "./c
 import type { KeyRing, Me } from "./keys.ts";
 import { admitWaiting, createOrganization, handOver, loadRing, recoverWithCode, removeMember, renewRecoveryKit, setRecovery } from "./keys.ts";
 import { SyncEngine, fileStore } from "./sync.ts";
+import { AGENT_TEXT, applyAgents, pushAgents } from "./agents.ts";
 
 // ---------- where the keys are kept on this computer ----------
 export interface KeyStore {
@@ -168,7 +169,7 @@ function engineFor(localOrg: string, me: Me<unknown>, ring: KeyRing): SyncEngine
     device: context!.device,
     ring: () => holder.ring,
     store: fileStore(path.join(dir(), `sync-${link.cloud}.json`), { read: readJson, write: (f, v) => writeJson(f, v) }),
-    textFields: { org: ["mission", "philosophy"], position: ["responsibilities"] },
+    textFields: { org: ["mission", "philosophy"], position: ["responsibilities"], agent: AGENT_TEXT },
   });
   engines.set(localOrg, { engine, holder });
   return engine;
@@ -242,6 +243,7 @@ export async function shareOrganization(localOrg: string, opts: { recovery?: boo
   saveLinks({ ...links(), [localOrg]: { cloud: made.org.id, linkedAt: new Date().toISOString() } });
   const engine = engineFor(localOrg, me, made.ring);
   pushChart(engine, local);
+  pushAgents(engine, local.members.map((m) => m.bot));
   await engine.sync();
   return { cloud: made.org.id, recoveryCode: made.recoveryCode };
 }
@@ -264,23 +266,28 @@ export async function joinOrganization(cloud: string): Promise<{ localOrg: strin
  * One round for a linked organization: send local chart changes, fetch others', write them into the local files,
  * and, on an owner's or administrator's computer, let in anyone waiting.
  */
-export async function syncOrganization(localOrg: string): Promise<{ sent: number; received: number; waiting: boolean; admitted: string[]; missingAgents: string[] }> {
+export async function syncOrganization(localOrg: string): Promise<{ sent: number; received: number; waiting: boolean; admitted: string[]; missingAgents: string[]; newAgents: string[]; askAgain: string[] }> {
   const link = linkOf(localOrg);
   if (!link) throw new Error("This organization is not shared.");
   const me = meNow();
   const ring = await loadRing(me, link.cloud);
-  if (!ring.size) return { sent: 0, received: 0, waiting: true, admitted: [], missingAgents: [] };
+  if (!ring.size) return { sent: 0, received: 0, waiting: true, admitted: [], missingAgents: [], newAgents: [], askAgain: [] };
   const engine = engineFor(localOrg, me, ring);
   const local = orgs.list().orgs.find((o) => o.id === localOrg);
   const role = (await me.backend.listOrganizations(me.session)).find((o) => o.id === link.cloud)?.role;
   // A computer that has never pulled must not send its empty chart over the shared one.
-  if (local && role && ROLE_RULES[role].push === "all" && engine.cursor > 0) pushChart(engine, local);
+  if (local && role && ROLE_RULES[role].push === "all" && engine.cursor > 0) {
+    pushChart(engine, local);
+    pushAgents(engine, local.members.map((m) => m.bot));
+  }
   const sent = engine.pending;
   await engine.push();
   const changed = await engine.pull();
+  // Agents first, so the positions they hold have someone to hold them.
+  const { arrived: newAgents, askAgain } = applyAgents(engine);
   const { missingAgents } = applyChart(engine, localOrg);
   const admitted = role && ROLE_RULES[role].grantKeys ? await admitWaiting(me, link.cloud, ring) : [];
-  return { sent, received: changed.length, waiting: false, admitted, missingAgents };
+  return { sent, received: changed.length, waiting: false, admitted, missingAgents, newAgents, askAgain };
 }
 
 /** Stops sharing on this computer: the local organization stays as it is; the cloud one is untouched. */
