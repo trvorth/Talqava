@@ -1,9 +1,10 @@
 // What someone signed in may ask of the service: a message to support, or deleting their own account (src/local/account.ts).
-// It also runs by itself when a backup arrives or goes, to keep each account within its plan (keepToPlan, at the end).
+// It also runs by itself: when a backup arrives or goes, to keep each account within its plan (keepToPlan), and every
+// hour, to remove uploads that never finished (clearUnfinished).
 //
 // Who is asking is never taken from the request: it is whoever the sign-in Appwrite passes along (the JWT) belongs to.
 // So the only account this can delete is the caller's own (the owner's decision, 29 November 2026). Backups are
-// removed with the caller's own sign-in too. The key's permission over files is for keepToPlan alone.
+// removed with the caller's own sign-in too. The key's permission over files is for those two alone.
 import { Account, Client, ID, Messaging, Query, Storage, TablesDB, Users } from "node-appwrite";
 
 const DB = "talqava";
@@ -16,8 +17,9 @@ export const PLANS = { free: { cap: 50_000_000, keep: 3 }, plus: { cap: 5_000_00
 const client = () => new Client().setEndpoint(process.env.APPWRITE_FUNCTION_API_ENDPOINT).setProject(process.env.APPWRITE_FUNCTION_PROJECT_ID);
 
 export default async ({ req, res, log, error }) => {
-  // A caller pretending to be an event gains nothing: keepToPlan looks everything up again and only ever applies the plan.
+  // A caller pretending to be an event or the clock gains nothing: both look everything up themselves and only apply the rules.
   if (req.headers["x-appwrite-event"]) return keepToPlan({ req, res, log, error });
+  if (req.headers["x-appwrite-trigger"] === "schedule") return clearUnfinished({ req, res, error });
   const jwt = req.headers["x-appwrite-user-jwt"];
   const signIn = () => res.json({ error: "Sign in to your Talqava account first, in Settings." }, 401);
   if (!jwt) return signIn();
@@ -141,5 +143,27 @@ async function keepToPlan({ req, res, log, error }) {
   } catch (err) {
     error(String(err?.message ?? err));
     return res.json({ error: "The backups could not be checked." }, 500);
+  }
+}
+
+/** Every hour: removes uploads that began over two hours ago and never finished. The app's slowest upload takes less than one. */
+async function clearUnfinished({ req, res, error }) {
+  const storage = new Storage(client().setKey(req.headers["x-appwrite-key"]));
+  const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  let removed = 0;
+  try {
+    const unfinished = [];
+    for (let cursor = null; ; ) {
+      const { files } = await storage.listFiles({ bucketId: BUCKET, queries: [Query.greaterThan("chunksTotal", 1), Query.lessThan("$createdAt", ago(2)), Query.greaterThan("$createdAt", ago(24 * 30)), Query.limit(100), ...(cursor ? [Query.cursorAfter(cursor)] : [])] });
+      unfinished.push(...files.filter((f) => f.chunksUploaded < f.chunksTotal));
+      if (files.length < 100) break;
+      cursor = files.at(-1).$id;
+    }
+    // One that cannot be removed now is tried again next hour; it does not hold up the others.
+    for (const f of unfinished) await storage.deleteFile({ bucketId: BUCKET, fileId: f.$id }).then(() => removed++, (err) => error(String(err?.message ?? err)));
+    return res.json({ removed });
+  } catch (err) {
+    error(String(err?.message ?? err));
+    return res.json({ error: "Unfinished uploads could not be checked." }, 500);
   }
 }

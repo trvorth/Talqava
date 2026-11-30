@@ -260,7 +260,7 @@
     },
     {
       "$id": "support",
-      "name": "Support, account deletion and backup limits",
+      "name": "Support, account deletion and backup rules",
       "runtime": "node-22",
       "specification": "s-0.5vcpu-512mb",
       "execute": [
@@ -279,7 +279,7 @@
         "files.write",
         "messages.write"
       ],
-      "schedule": "",
+      "schedule": "17 * * * *",
       "timeout": 60,
       "enabled": true,
       "logging": false,
