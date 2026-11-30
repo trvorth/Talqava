@@ -946,3 +946,26 @@ button.small, .center select, .center input[type="number"], .center input[type="
   .helpmain h1 { font-size: 28px; line-height: 36px; }
   .helplead { font-size: 17px; line-height: 27px; }
 }
+
+/* Usage: where the month is heading, last month behind the days, receipts beside the cost, limits and savings. */
+.usagemeter { position: relative; }
+.usagemeter u { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; text-decoration: none; }
+.usageday { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; }
+.usageday i { position: relative; width: 100%; border-radius: 2px 2px 0 0; background: var(--accent); opacity: 0.9; }
+.usageday u { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 2px 2px 0 0; background: var(--muted); opacity: 0.22; text-decoration: none; }
+.usagelinks { margin: 0; }
+.usagecost > summary { padding: 11px 14px; }
+.usagereceipt { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+.usagepart { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding-top: 8px; border-top: 1px solid var(--line); }
+.usagepart .note { grid-column: 1; margin: 0; }
+.usagepart em { grid-column: 2; grid-row: 1; font-style: normal; font-variant-numeric: tabular-nums; font-weight: 600; }
+.usagecalls { display: grid; gap: 3px; font-size: 13px; color: var(--soft); }
+.usagecalls > div { display: grid; grid-template-columns: 70px minmax(0, 1fr) 70px; gap: 10px; }
+.usagecalls em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.usagenear { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--warn); border-radius: 12px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); }
+.usagenear.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 7%, var(--panel)); }
+.usagetone { color: var(--warn); }
+.usagelimitbar.warn i { background: var(--warn); }
+.usagelimitbar.bad i { background: var(--bad); }
+.usagesaved { flex: none; min-width: 96px; font: 600 15px/22px var(--display, var(--sans)); color: var(--accent-ink, var(--accent)); font-variant-numeric: tabular-nums; }
+.usagepage .personcrumb { margin: 0; }

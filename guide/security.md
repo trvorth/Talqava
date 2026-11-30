@@ -26,6 +26,15 @@ On your own, the page opens with one sentence and a bar, such as "5 of 7 protect
 
 At the monthly limit, nothing new starts until you raise it or the month turns. **Usage**, in the account menu, shows how you stand.
 
+## Usage and limits
+
+**Usage**, in the account menu, shows what your team has spent this month against your limit, how that compares with last month, and where the month is heading.
+
+- **What cost the most** opens each thing's receipt in place: who did each part, each answer from the AI model, and what it cost.
+- **Limits** lists every limit together: everyone in a month, one task, and each agent's own, with how far each has got. They are the same settings as on this page.
+- Your Inbox tells you when an agent, or your whole team, passes 80% of a monthly limit, and again when the limit is reached.
+- **Ways to spend less** says what a change would have saved this month, worked out from your own figures.
+
 ## What agents cannot get around
 
 Talqava enforces these in its own code, not by asking the AI to behave:
