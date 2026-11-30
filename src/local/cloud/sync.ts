@@ -120,6 +120,10 @@ export class SyncEngine<S> {
       .filter((r) => r.kind === kind && !this.isDeleted(r))
       .map((r) => ({ id: r.id, fields: { ...r.fields } }));
   }
+  /** The last sequence number pulled: 0 on a computer that has never synced this organization. */
+  get cursor() {
+    return this.state.cursor;
+  }
   get pending() {
     return this.state.outbox.length;
   }
