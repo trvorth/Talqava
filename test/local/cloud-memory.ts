@@ -32,6 +32,10 @@ export class MemoryCloud {
     this.users.set(id, { id, email, name, locked: null, previous: [] });
     return id;
   }
+  /** What a Stripe payment would do: sets the plan and its seats. */
+  pay(org: string, seats: number, plan: CloudOrg["plan"] = "team") {
+    Object.assign(this.org(org), { plan, seats });
+  }
   /** The invite token sent by email, as the invited person would receive it. */
   inviteToken(org: string, email: string) {
     return this.orgs.get(org)!.members.find((m) => m.email === email)?.token ?? "";
@@ -72,7 +76,7 @@ export class MemoryCloud {
       async createOrganization(me, name, setup) {
         const id = `org_${crypto.randomBytes(4).toString("hex")}`;
         const u = w.users.get(me)!;
-        w.orgs.set(id, { id, name, keyVersion: 0, recovery: setup.recovery, ownerRecovery: setup.ownerRecovery, plan: "team", seats: 3, members: [{ userId: me, role: "owner", joined: true, email: u.email }], envelopes: [], entries: [], files: new Map(), lease: null, listeners: new Set(), requests: [] });
+        w.orgs.set(id, { id, name, keyVersion: 0, recovery: setup.recovery, ownerRecovery: setup.ownerRecovery, plan: "none", seats: 1, members: [{ userId: me, role: "owner", joined: true, email: u.email }], envelopes: [], entries: [], files: new Map(), lease: null, listeners: new Set(), requests: [] });
         return w.view(w.org(id));
       },
       async listOrganizations(me) {
@@ -89,6 +93,7 @@ export class MemoryCloud {
         if ((patch.recovery !== undefined || patch.name !== undefined) && role !== "owner") throw new Error("refused: owner only");
         if ((patch.keyVersion !== undefined || patch.ownerRecovery !== undefined) && !ROLE_RULES[role].grantKeys) throw new Error("refused: admins only");
         if (patch.ownerRecovery !== undefined && role !== "owner") throw new Error("refused: owner only");
+        if (patch.keyVersion !== undefined && patch.keyVersion < o.keyVersion) throw new Error("refused: the key version never goes backwards");
         Object.assign(o, patch);
         return w.view(o);
       },
@@ -106,6 +111,7 @@ export class MemoryCloud {
         for (const o of w.orgs.values()) {
           const m = o.members.find((x) => x.token === token && x.userId === me);
           if (m) {
+            if (o.members.filter((x) => x.joined).length >= o.seats) throw new Error("refused: every paid seat is taken");
             m.joined = true;
             delete m.token;
             return w.view(o);
@@ -121,7 +127,9 @@ export class MemoryCloud {
       async setRole(me, org, userId, role) {
         const o = w.org(org);
         if (!ROLE_RULES[w.roleOf(o, me)].changeRoles) throw new Error("refused");
-        o.members.find((m) => m.userId === userId)!.role = role;
+        const m = o.members.find((x) => x.userId === userId)!;
+        if (role === "owner" || m.role === "owner") throw new Error("refused: nobody can set or change the owner role");
+        m.role = role;
       },
       async removeMember(me, org, userId) {
         const o = w.org(org);
@@ -133,7 +141,12 @@ export class MemoryCloud {
       async putEnvelopes(me, org, envelopes) {
         const o = w.org(org);
         const role = w.roleOf(o, me);
-        for (const e of envelopes) if (!ROLE_RULES[role].grantKeys && e.holder !== me) throw new Error("refused: only administrators grant keys");
+        for (const e of envelopes) {
+          if (!ROLE_RULES[role].grantKeys && e.holder !== me) throw new Error("refused: only administrators grant keys");
+          if (!e.holder.startsWith("recovery:") && !o.members.some((m) => m.userId === e.holder && m.joined)) throw new Error("refused: envelopes are only for members who joined");
+          // Talqava's release after a verified recovery is signed by Talqava and uploaded by the new owner.
+          if (e.grantedBy !== me && !(e.grantedBy === "talqava" && e.holder === me)) throw new Error("refused: an envelope must be granted by whoever uploads it");
+        }
         for (const e of envelopes) {
           o.envelopes = o.envelopes.filter((x) => !(x.holder === e.holder && x.ring === e.ring && x.version === e.version));
           o.envelopes.push(e);
@@ -157,7 +170,11 @@ export class MemoryCloud {
       async push(me, org, entries) {
         const o = w.org(org);
         const role = w.roleOf(o, me);
-        for (const e of entries) if (!mayPush(role, e.kind) || e.author !== me) throw new Error(`refused: a ${role} may not write ${e.kind}`);
+        for (const e of entries) {
+          if (!mayPush(role, e.kind) || e.author !== me) throw new Error(`refused: a ${role} may not write ${e.kind}`);
+          if (e.scope.startsWith("personal:") && e.scope !== `personal:${me}`) throw new Error("refused: someone else's personal records");
+        }
+        if (entries.length > 50) throw new Error("refused: at most 50 entries at a time");
         const seq = entries.map((e) => {
           const n = o.entries.length + 1;
           o.entries.push({ ...e, seq: n });
@@ -179,7 +196,7 @@ export class MemoryCloud {
       },
       async putFile(me, org, bytes) {
         const o = w.org(org);
-        w.roleOf(o, me);
+        if (w.roleOf(o, me) === "auditor") throw new Error("refused: auditors change nothing");
         const id = crypto.randomBytes(6).toString("hex");
         o.files.set(id, Buffer.from(bytes));
         return id;
@@ -191,13 +208,14 @@ export class MemoryCloud {
       },
       async holdLease(me, org, device, seconds) {
         const o = w.org(org);
-        w.roleOf(o, me);
+        if (w.roleOf(o, me) === "auditor") throw new Error("refused: auditors change nothing");
         const now = w.now();
         if (!o.lease || o.lease.holder === device || Date.parse(o.lease.until) < now) o.lease = { holder: device, until: new Date(now + seconds * 1000).toISOString() };
         return o.lease;
       },
       async requestRecovery(me, org) {
         const o = w.org(org);
+        if (!o.members.some((m) => m.userId === me && m.role === "owner")) throw new Error("refused: only the owner's account asks for a recovery");
         const r: RecoveryRequest = { id: crypto.randomBytes(4).toString("hex"), org, requestedBy: me, requestedAt: new Date(w.now()).toISOString(), earliest: new Date(w.now() + 7 * 86_400_000).toISOString(), state: "waiting" };
         o.requests.push(r);
         return r;

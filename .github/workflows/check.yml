@@ -23,8 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest Node Talqava supports, and the current long-term release.
-        node: ["22.18", "24"]
+        # The oldest Node Talqava supports, the current long-term release, and the newest (what a Mac may have).
+        node: ["22.18", "24", "26"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

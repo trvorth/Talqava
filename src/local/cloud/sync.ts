@@ -80,6 +80,8 @@ const aadOf = (e: Pick<Entry, "org" | "scope" | "kind" | "id" | "clock" | "autho
 
 export const TOMBSTONE_DAYS = 30;
 const PULL_PAGE = 500;
+/** The backend takes at most this many entries at a time, all or nothing. */
+const PUSH_BATCH = 50;
 
 export interface SyncOptions<S> {
   backend: CloudBackend<S>;
@@ -167,11 +169,15 @@ export class SyncEngine<S> {
     this.save();
   }
 
-  /** Sends the outbox, encrypted with the newest key of each scope. */
+  /** Sends the outbox, encrypted with the newest key of each scope, in batches the backend stores all or nothing. */
   async push(): Promise<number> {
-    if (!this.state.outbox.length) return 0;
+    let sent = 0;
+    while (this.state.outbox.length) sent += await this.pushBatch();
+    return sent;
+  }
+  private async pushBatch(): Promise<number> {
     const ring = this.o.ring();
-    const sending = this.state.outbox.slice(0, PULL_PAGE);
+    const sending = this.state.outbox.slice(0, PUSH_BATCH);
     const entries: Entry[] = sending.map((p) => {
       const name = ringOf(p.scope);
       const version = newestVersion(ring, name);

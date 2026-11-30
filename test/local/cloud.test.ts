@@ -56,6 +56,7 @@ test("an organization: the owner invites, an administrator lets the member in, a
   const owner = person(world, "ricky@example.com");
   await setUp(owner);
   const made = await K.createOrganization(owner, "GR Investments");
+  world.pay(made.org.id, 5);
   assert.match(made.recoveryCode, /-/);
   const org = made.org.id;
   assert.equal(made.org.keyVersion, 1);
@@ -92,6 +93,7 @@ test("sync: different fields merge, overlapping page edits keep the loser as a c
   const owner = person(world, "ricky@example.com");
   await setUp(owner);
   const { org } = { org: (await K.createOrganization(owner, "Shop")).org.id };
+  world.pay(org, 5);
   const ally = person(world, "ally@example.com");
   await owner.backend.invite(owner.session, org, "ally@example.com", "manager");
   await ally.backend.acceptInvite(ally.session, world.inviteToken(org, "ally@example.com"));
@@ -169,6 +171,7 @@ test("removing someone cuts them off and rotates the key; members admitted later
   const owner = person(world, "ricky@example.com");
   await setUp(owner);
   const org = (await K.createOrganization(owner, "Shop")).org.id;
+  world.pay(org, 5);
   for (const email of ["dana@example.com"]) await owner.backend.invite(owner.session, org, email, "member");
   const dana = person(world, "dana@example.com");
   await dana.backend.acceptInvite(dana.session, world.inviteToken(org, "dana@example.com"));
@@ -203,6 +206,7 @@ test("a backend cannot slip in a key of its own: envelopes not signed by an admi
   const owner = person(world, "ricky@example.com");
   await setUp(owner);
   const org = (await K.createOrganization(owner, "Shop")).org.id;
+  world.pay(org, 5);
   const fake = C.newIdentity();
   const forged = K.makeEnvelope({ ...fake, userId: owner.userId }, org, owner.userId, owner.identity, "org", 9, C.newSecretKey());
   world.orgs.get(org)!.envelopes.push(forged);
@@ -216,6 +220,7 @@ test("a locked-out member is re-admitted; the owner gets back in with the printe
   const owner = person(world, "ricky@example.com");
   await setUp(owner);
   const made = await K.createOrganization(owner, "Shop");
+  world.pay(made.org.id, 5);
   const org = made.org.id;
   const ownerMac = engine(owner, org, "mac", () => made.ring);
   ownerMac.change("page", "p", { body: "the recipe" });
@@ -300,6 +305,7 @@ test("seats and roles: invites stop at the paid seats, and only owners and admin
   const owner = person(world, "ricky@example.com");
   await setUp(owner);
   const org = (await K.createOrganization(owner, "Shop")).org.id;
+  world.pay(org, 3);
   const m = person(world, "m@example.com");
   await owner.backend.invite(owner.session, org, "m@example.com", "member");
   await m.backend.acceptInvite(m.session, world.inviteToken(org, "m@example.com"));
@@ -315,4 +321,16 @@ test("clock: never goes backwards, even when the computer's clock does", () => {
   const b = tick(a, "d", 4000);
   const c = tick(b, "d", 6000);
   assert.ok(a < b && b < c);
+});
+
+test("a long outbox goes in batches the backend accepts, and arrives whole", async () => {
+  const world = new MemoryCloud();
+  const owner = person(world, "ricky@example.com");
+  await setUp(owner);
+  const made = await K.createOrganization(owner, "Shop");
+  const a = engine(owner, made.org.id, "a", () => made.ring);
+  for (let i = 0; i < 120; i++) a.change("task", `t${i}`, { title: `Task ${i}` });
+  assert.equal(await a.push(), 120);
+  assert.equal(a.pending, 0);
+  assert.equal(world.orgs.get(made.org.id)!.entries.length, 120);
 });
