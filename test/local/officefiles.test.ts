@@ -119,7 +119,10 @@ test("a chart line on a slide goes into a PowerPoint file as words, not as the r
   assert.equal(back.slides[0].body, "- Up again\n(Chart: Sales by month)");
 });
 
-test("a slide's layout, background and theme lines are not words: they stay out of a PowerPoint file", () => {
-  const back = F.fromPptx(F.toPptx("Deck", [{ title: "Hello", body: "!theme ocean\n!layout two\n!bg #ffeecc\n- Left\n!col\n- Right", notes: "" }]));
+test("a slide's own settings and the deck's (layout, background, theme, accent, font, footer, hidden, builds) are not words: they stay out of a PowerPoint file", () => {
+  const back = F.fromPptx(F.toPptx("Deck", [{ title: "Hello", body: "!theme ocean\n!accent #e8590c\n!font serif\n!transition fade\n!footer Acme\n!numbers\n!date\n!layout two\n!bg #ffeecc\n!hidden\n!build\n- Left\n!col\n- Right", notes: "" }]));
   assert.equal(back.slides[0].body, "- Left\n- Right");
+  const hidden = F.toPptx("Deck", [{ title: "Shown", body: "", notes: "" }, { title: "Not shown", body: "!hidden", notes: "" }]);
+  assert.match(unzip(hidden).get("ppt/slides/slide2.xml")!().toString(), /<p:sld [^>]*show="0"/, "a hidden slide stays hidden in PowerPoint");
+  assert.doesNotMatch(unzip(hidden).get("ppt/slides/slide1.xml")!().toString(), /show="0"/);
 });
