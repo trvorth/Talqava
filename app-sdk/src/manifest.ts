@@ -45,7 +45,10 @@ export interface Manifest {
    * while their screens move out of Office.
    */
   screens: "frame" | "office";
-  /** The page Office opens in the frame, when screens is "frame". */
+  /**
+   * The page Office opens in the frame, when screens is "frame". An "office" app may name one too, for the screens
+   * that have already moved into it; Office draws the rest.
+   */
   entry?: string;
   /** The oldest Office it works with. */
   office?: string;
@@ -68,7 +71,7 @@ export function manifestProblems(m: any): string[] {
   if (!Array.isArray(m.permissions)) out.push("permissions must be a list; an app that needs none lists none: [].");
   else for (const p of m.permissions) if (!Object.hasOwn(PERMISSIONS, p)) out.push(`"${p}" is not a permission. The permissions are: ${Object.keys(PERMISSIONS).join(", ")}.`);
   if (m.screens !== "frame" && m.screens !== "office") out.push('screens must be "frame" or "office".');
-  if (m.screens === "frame" && (typeof m.entry !== "string" || !FILE.test(m.entry) || !m.entry.endsWith(".html"))) out.push("entry must name the app's .html page.");
+  if ((m.screens === "frame" || m.entry !== undefined) && (typeof m.entry !== "string" || !FILE.test(m.entry) || !m.entry.endsWith(".html"))) out.push("entry must name the app's .html page.");
   if (m.office !== undefined && !VERSION.test(m.office)) out.push("office, when given, must look like 0.1.0.");
   return out;
 }

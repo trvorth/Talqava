@@ -42,9 +42,13 @@ Switch on **Protected** and your team can never change it without asking. **Only
 
 ## Notes
 
+Notes is the first of Files' screens drawn by the Files app itself.
+
 - A new note is private: no agent can read it, and it is never sent to an AI model, until you share it.
-- Add a **Notebook** and **Tags** in the side panel. Click one to see only those notes.
-- **Remind me** puts a reminder in your Inbox at a time you choose.
+- Type a **Notebook** and **Tags** above the note. Click one at the left to see only those notes.
+- **Write** shows the note as you type it; **Read** shows it with its headings, lists and to-dos. It saves as you type.
+- **Pin** keeps a note at the top. **Save a web page as a note** keeps a page's words as a private note.
+- **⋯ › Who can see it, comments and history** opens the note in the full editor, for **Sharing**, comments, attachments, **Remind me** and earlier versions. **Notes** at the top of the full editor brings you back.
 - Notes agents save for you go to the **From agents** notebook.
 
 ## Attachments and voice memos
@@ -74,7 +78,7 @@ Spreadsheets that calculate and presentation decks are apps of their own: add **
 
 ## If something goes wrong
 
-- **An agent can't find a note.** Notes are private. Open **Sharing** and let your team read it.
+- **An agent can't find a note.** Notes are private. Open the note's **⋯ › Who can see it, comments and history**, then **Sharing**, and let your team read it.
 - **The Word file looks plain.** Fonts and layout are set in Word.
 - **#NAME?** or **#DIV/0!** in a sheet. Check the formula's spelling, or that you are not dividing by an empty cell.
 

@@ -238,7 +238,7 @@ function describeRequest(method: string, parts: string[], body: any, url: URL): 
   if (area === "marketplace" && parts[2] === "undo-update") return { kind: "organization", action: `Undid the marketplace update of the ${id} agent` };
   if (area === "orgs" || area === "marketplace") return { kind: "organization", action: area === "marketplace" ? "Added from the marketplace" : `Changed the organization${action ? ` (${action})` : ""}`, detail: words(body) };
   if (area === "inbox") return { kind: "inbox", action: id === "names" ? `Renamed an agent to “${body.name || "its default"}”` : "Updated messages", detail: id === "names" ? parts[2] : words(body) };
-  return area === "apps" ? describeApps(method, id, action) : { kind: "other", action: `${method} ${parts.join(" / ")}`, detail: words(body) };
+  return area === "apps" ? describeApps(method, id, action, body) : { kind: "other", action: `${method} ${parts.join(" / ")}`, detail: words(body) };
 }
 
 /**

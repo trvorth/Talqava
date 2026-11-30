@@ -1,6 +1,0 @@
-{
- "talqava": "signed",
- "keyId": "talqava-test",
- "signature": "0JT+jULt1EnHcEFplN+b6pHcjtuf+eDOcn/5kOMxrvTDQOyDnfrjwzHTHlr5+AExdEmUcevhduFFMTwGIGdcCQ==",
- "body": "{\"format\":1,\"kind\":\"app\",\"manifest\":{\"id\":\"files\",\"name\":\"Files\",\"full\":\"Talqava Files\",\"version\":\"1.0.0\",\"about\":\"Documents, notes, pages and the files you bring from your computer.\",\"glyph\":\"office\",\"maker\":\"Talqava\",\"licence\":\"MIT\",\"source\":\"https://github.com/Talqava/apps\",\"keeps\":\"Documents, notes, workspace pages and the files you bring in, on this computer.\",\"uses\":\"Nothing outside this computer.\",\"team\":\"Your agents may read files and write new ones. Changing a file you wrote waits for your yes.\",\"permissions\":[\"files.read\",\"files.write\"],\"screens\":\"office\",\"office\":\"0.1.0\"},\"files\":{}}"
-}

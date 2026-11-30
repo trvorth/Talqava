@@ -37,7 +37,7 @@ export function readKey(file: string): SigningKey {
 /** Packs and signs the app in a folder; gives back the signed bytes and the file name. */
 export function packFolder(dir: string, key: SigningKey): { file: string; raw: Buffer } {
   const manifest = checkManifest(JSON.parse(fs.readFileSync(path.join(dir, "talqava-app.json"), "utf8")));
-  const files = manifest.screens === "frame" ? { ...filesOf(dir), "talqava-app.js": fs.readFileSync(CLIENT) } : {};
+  const files = manifest.entry ? { ...filesOf(dir), "talqava-app.js": fs.readFileSync(CLIENT) } : {};
   const raw = Buffer.from(sign(packApp(manifest, files), key));
   return { file: `${manifest.id}-${manifest.version}.tqapp`, raw };
 }

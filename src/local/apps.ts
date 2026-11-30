@@ -24,6 +24,7 @@ import { TRUSTED_APP_KEYS } from "./app-keys.ts";
 import { backend } from "./backend.ts";
 import { contacts } from "./contacts.ts";
 import { STAGES, STAGE_WORDS, deals } from "./deals.ts";
+import { workspace, type Page, type PageInfo } from "./workspace.ts";
 import { HttpError } from "./refusals.ts";
 import { orgs } from "./orgs.ts";
 import { APPS_DIR, DATA, ROOT, appInstalled, getConfig, readJson, saveConfig, writeJson } from "./store.ts";
@@ -236,7 +237,7 @@ const escapeAttr = (s: string) => s.replace(/[&"<>]/g, (ch) => `&#${ch.charCodeA
  */
 export function appPage(id: string): { html: string; headers: Record<string, string> } {
   const pkg = getConfig().apps?.includes(id) ? installed(id) : null;
-  if (!pkg || pkg.manifest.screens !== "frame") throw new AppError(404, "That app is not added.");
+  if (!pkg?.manifest.entry) throw new AppError(404, "That app is not added.");
   const file = (name: string) => (Object.hasOwn(pkg.files, name) ? Buffer.from(pkg.files[name], "base64").toString("utf8") : null);
   const dir = path.posix.dirname(pkg.manifest.entry!);
   const at = (ref: string) => path.posix.normalize(path.posix.join(dir === "." ? "" : dir, ref));
@@ -279,6 +280,16 @@ export function appPage(id: string): { html: string; headers: Record<string, str
 const storeFile = (id: string) => path.join(DATA, "app-data", `${id}.json`);
 const str = (v: unknown, most = 200) => (typeof v === "string" ? v.slice(0, most) : "");
 
+// What an app is told about a file: enough to list, find and edit it. Who may see it is changed in Office itself.
+const fileInfo = (p: PageInfo) => ({ id: p.id, kind: p.kind, title: p.title, summary: p.summary, folder: p.folder, tags: p.tags, pinned: p.pinned, remindAt: p.remindAt, private: p.access.private, attached: p.attached, comments: p.comments, suggestions: p.suggestions, createdAt: p.createdAt, updatedAt: p.updatedAt });
+const fileText = (p: Page) => ({ ...fileInfo(p), markdown: p.markdown, rev: p.rev, files: p.files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size })) });
+/** The kinds of file an app may make. Sheets, slides and workspace pages come as their screens move. */
+const MAKES = new Set(["note", "doc"]);
+const filePatch = (p: unknown) => {
+  const x = (p ?? {}) as Record<string, unknown>;
+  return Object.fromEntries((["title", "folder", "tags", "pinned", "remindAt"] as const).filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
+};
+
 /** Each call an app can make, and the permission it needs. Calls on the app's own store need none. */
 const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: unknown[]) => unknown }> = {
   "contacts.list": { needs: "contacts.read", run: (_, [q]) => ((org) => ({ people: contacts.people(org, str(q)), companies: contacts.companies(org) }))(orgs.active()) },
@@ -294,6 +305,26 @@ const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: 
   "sales.add": { needs: "sales.write", run: (_, [d]) => deals.add(orgs.active(), (d ?? {}) as object) },
   "sales.update": { needs: "sales.write", run: (_, [id, d]) => deals.update(orgs.active(), str(id), (d ?? {}) as object) },
   "sales.remove": { needs: "sales.write", run: (_, [id]) => (deals.remove(orgs.active(), str(id)), { ok: true }) },
+  "files.list": {
+    needs: "files.read",
+    run: (_, [kind]) => {
+      const o = workspace.office(orgs.active());
+      return { files: o.files.filter((f) => !kind || f.kind === kind).map(fileInfo), folders: o.folders, notebooks: o.notebooks, tags: o.tags };
+    },
+  },
+  "files.get": { needs: "files.read", run: (_, [fid]) => fileText(workspace.get(orgs.active(), str(fid))) },
+  "files.add": {
+    needs: "files.write",
+    run: (_, [f]) => {
+      const x = (f ?? {}) as Record<string, unknown>;
+      if (!MAKES.has(String(x.kind))) throw new AppError(400, "An app can make a note or a document.");
+      return fileText(workspace.create(orgs.active(), null, { kind: x.kind, title: x.title, folder: x.folder, tags: x.tags, markdown: x.markdown }));
+    },
+  },
+  "files.save": { needs: "files.write", run: (_, [fid, markdown, baseRev]) => fileText(workspace.save(orgs.active(), str(fid), typeof markdown === "string" ? markdown : "", baseRev ?? undefined)) },
+  "files.update": { needs: "files.write", run: (_, [fid, p]) => fileText(workspace.update(orgs.active(), str(fid), filePatch(p))) },
+  "files.remove": { needs: "files.write", run: (_, [fid]) => (workspace.archive(orgs.active(), str(fid)), { ok: true }) },
+  "files.clip": { needs: "files.write", run: async (_, [url]) => fileText(await workspace.clip(orgs.active(), str(url, 2000))) },
   "storage.get": { needs: null, run: (id, [key]) => readJson<Record<string, unknown>>(storeFile(id), {})[str(key, 100)] ?? null },
   "storage.set": {
     needs: null,

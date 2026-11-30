@@ -222,3 +222,46 @@ test("whoever had Sheets and Slides or Projects switched on under Labs gets them
   assert.equal(r.projects, true);
   assert.deepEqual(inOffice(data, `store.saveConfig({ apps: [] }); return store.getConfig().apps;`), [], "removing them then sticks");
 });
+
+test("Files draws Notes in its own frame: notes stay private, outlive the app, and an app cannot share one", () => {
+  const r = inOffice(
+    freshData(),
+    `
+    const { workspace } = await import(${JSON.stringify(path.join(ROOT, "src/local/workspace.ts"))});
+    await apps.addApp("files");
+    const page = apps.appPage("files");
+    const made = await apps.appCall("files", "files.add", [{ kind: "note", title: "Call notes", folder: "Clients", tags: ["reyes", "reyes", " "] }]);
+    const saved = await apps.appCall("files", "files.save", [made.id, "# Call\\n- spring menu", made.rev]);
+    const changed = await apps.appCall("files", "files.update", [made.id, { pinned: true, access: { everyone: true }, kind: "page" }]);
+    const sheet = await apps.appCall("files", "files.add", [{ kind: "sheet", title: "x" }]).then(() => "made", (e) => e.message);
+    const listed = await apps.appCall("files", "files.list", ["note"]);
+    const agentSees = workspace.office(orgs.active(), "agent-1").files.map((f) => f.id);
+    await apps.addApp("contacts");
+    const other = await apps.appCall("contacts", "files.list", []).then(() => "allowed", (e) => e.message);
+    apps.removeApp("files");
+    const kept = workspace.get(orgs.active(), made.id).markdown;
+    await apps.addApp("files");
+    await apps.appCall("files", "files.remove", [made.id]);
+    const gone = (await apps.appCall("files", "files.list", ["note"])).files.length;
+    return { scripts: (page.html.match(/<script>/g) ?? []).length, csp: page.headers["content-security-policy"], made, saved, changed, sheet, listed, agentSees, other, kept, gone, deleted: workspace.deleted(orgs.active()).map((d) => d.id) };
+  `,
+  );
+  assert.equal(r.scripts, 2, "talqava-app.js and the app's own code, put in the page");
+  assert.match(r.csp, /default-src 'none'/);
+  assert.equal(r.made.kind, "note");
+  assert.equal(r.made.private, true, "a note starts private");
+  assert.deepEqual(r.made.tags, ["reyes"]);
+  assert.equal(r.saved.markdown, "# Call\n- spring menu");
+  assert.equal(r.changed.pinned, true);
+  assert.equal(r.changed.private, true, "who may see a note is not the app's to change");
+  assert.equal(r.changed.kind, "note");
+  assert.equal(r.sheet, "An app can make a note or a document.");
+  assert.deepEqual(r.listed.notebooks, ["Clients"]);
+  assert.deepEqual(r.listed.files.map((f: any) => f.title), ["Call notes"]);
+  assert.equal(r.listed.files[0].markdown, undefined, "the list carries no note's text");
+  assert.deepEqual(r.agentSees, [], "no agent finds a private note");
+  assert.match(r.other, /did not ask to see your documents/);
+  assert.equal(r.kept, "# Call\n- spring menu", "removing Files keeps the notes");
+  assert.equal(r.gone, 0);
+  assert.deepEqual(r.deleted, [r.made.id], "a removed note waits in Deleted");
+});

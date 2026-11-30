@@ -95,7 +95,7 @@ export function packApp(manifest: unknown, files: Record<string, Buffer>): AppPa
     if (!fileNameOk(name)) throw new Error(`"${name}" is not a file name a package can hold.`);
     out[name] = files[name].toString("base64");
   }
-  if (m.screens === "frame" && !out[m.entry!]) throw new Error(`The app's page, ${m.entry}, is not in the package.`);
+  if (m.entry && !out[m.entry]) throw new Error(`The app's page, ${m.entry}, is not in the package.`);
   return { format: 1, kind: "app", manifest: m, files: out };
 }
 
@@ -109,7 +109,7 @@ export function openPackage(raw: Buffer, trusted: TrustedKeys, expect?: { id?: s
   for (const name of Object.keys(p.files)) if (!fileNameOk(name) || typeof p.files[name] !== "string") throw new Error(`The app holds a file Talqava cannot use (${name.slice(0, 80)}).`);
   if (expect?.id && p.manifest.id !== expect.id) throw new Error("This package holds a different app.");
   if (expect?.version && p.manifest.version !== expect.version) throw new Error("This package holds a different version of the app.");
-  if (p.manifest.screens === "frame" && !p.files[p.manifest.entry!]) throw new Error("This app has no page to open.");
+  if (p.manifest.entry && !p.files[p.manifest.entry]) throw new Error("This app has no page to open.");
   return p;
 }
 

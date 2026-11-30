@@ -14,7 +14,8 @@ import { showGuide } from "/help.js";
 import { ago, officeDay, shortWhen, when } from "/words.js";
 import { fileSort, fileWords, filesSummary } from "/app-lines.js";
 import { addMenu } from "/files-add.js";
-import { hasApp, kindShown } from "/apps.js";
+import { APPS, hasApp, kindShown } from "/apps.js";
+import { appFrameView } from "/app-frame.js";
 import { fileSide, wordTools } from "/file-side.js";
 
 // A tree of pages on the left; a page on the right, edited in place and saved as you type. Agents read pages,
@@ -1781,8 +1782,14 @@ async function renderSheet(col, id) {
   drawAll();
 }
 
-/** Office › Notes: quick notes in notebooks, with tags. A note is private until the owner shares it. */
+/**
+ * Office › Notes: quick notes in notebooks, with tags. A note is private until the owner shares it. Notes are drawn
+ * by the Files app in its sealed frame; a note opened in the full editor (to share it, comment, attach or look back
+ * through its history), and Files from before its Notes screen, are drawn here.
+ */
 export async function notesView() {
+  const filesApp = APPS.find((a) => a.id === "files" && a.added && a.entry);
+  if (filesApp && !(ui.ws?.open && ui.ws.host === "notes")) return appFrameView(filesApp, "notes");
   const side = h("aside", { class: "side wsside notesside", "aria-label": "Notes" });
   const col = h("main", { class: "center wscenter" });
   const data = await officeLoad("notes", side, col);

@@ -6,6 +6,7 @@
 // are shown by this page; everything else goes to the server's apps/<id>/call, which checks the app's permissions.
 import { activeOrg, api, fill, go, h, libDialog, state, toast, ui } from "/app.js";
 import { newTaskDialog } from "/tasks.js";
+import { openPage } from "/workspace.js";
 
 /** Office's colours that apps are given, so they follow light, dark and the owner's palette. */
 const THEME_VARS = ["--bg", "--panel", "--raised", "--field", "--line", "--line2", "--text", "--soft", "--muted", "--accent", "--accent-ink", "--accent-glow", "--on-accent", "--warn", "--bad", "--bad-ink", "--r-s", "--r-m", "--r-l"];
@@ -30,6 +31,10 @@ async function answerHere(app: any, name: string, args: any[]) {
     if (!OPENABLE.has(page)) throw new Error("Office has no such page.");
     return void go(page);
   }
+  if (name === "ui.openFile") {
+    if (!app.permissions.includes("files.read")) throw new Error(`${app.name} did not ask to see your files, so it may not open one.`);
+    return void openPage(String(args[0] ?? "").slice(0, 64));
+  }
   if (name === "team.ask") {
     if (!app.permissions.includes("team.ask")) throw new Error(`${app.name} did not ask to hand work to your team, so it may not.`);
     if (!activeOrg().members.length) throw new Error("There is nobody on your team yet. Add someone under Team first.");
@@ -39,16 +44,16 @@ async function answerHere(app: any, name: string, args: any[]) {
   }
   return undefined;
 }
-const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "team.ask"]);
+const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "team.ask"]);
 
-/** Opens an added app in the page body. */
-export function appFrameView(app: any) {
+/** Opens an added app in the page body. screen says which of its screens, for an app with several (Files). */
+export function appFrameView(app: any, screen = "") {
   ui.body.className = "body appframebody";
   ui.log = null;
   const frame = h("iframe", { class: "appframe", title: app.full ?? app.name, sandbox: "allow-scripts", referrerpolicy: "no-referrer", src: `/app-frame/${app.id}` }) as HTMLIFrameElement;
   fill(ui.body, frame);
   const post = (m: unknown) => frame.contentWindow?.postMessage(m, "*");
-  const hello = () => post({ talqava: 1, event: "hello", theme: theme(), scheme: scheme(), info: { app: app.id, version: app.version, permissions: app.permissions, hasTeam: Boolean(activeOrg().members.length) } });
+  const hello = () => post({ talqava: 1, event: "hello", theme: theme(), scheme: scheme(), info: { app: app.id, screen, version: app.version, permissions: app.permissions, hasTeam: Boolean(activeOrg().members.length) } });
   const onMessage = async (e: MessageEvent) => {
     // Only this frame's own page is listened to; its origin is "null", so the window itself is what is checked.
     if (e.source !== frame.contentWindow) return;

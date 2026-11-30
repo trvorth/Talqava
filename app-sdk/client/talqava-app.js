@@ -70,6 +70,16 @@
       update: (id, d) => call("sales.update", id, d),
       remove: (id) => call("sales.remove", id),
     },
+    /** Documents and notes. Who may see one is changed in Office itself (ui.openFile), never by an app. */
+    files: {
+      list: (kind = "") => call("files.list", kind),
+      get: (id) => call("files.get", id),
+      add: (f) => call("files.add", f),
+      save: (id, markdown, baseRev) => call("files.save", id, markdown, baseRev),
+      update: (id, patch) => call("files.update", id, patch),
+      remove: (id) => call("files.remove", id),
+      clip: (url) => call("files.clip", url),
+    },
     /** A small store of the app's own, kept by Office and kept when the app is removed. */
     storage: {
       get: (key) => call("storage.get", key),
@@ -82,13 +92,15 @@
       confirm: (title, text, yes = "OK") => call("ui.confirm", { title, text, yes }),
       /** Opens one of Office's own pages, e.g. "apps". */
       open: (page) => call("ui.open", page),
+      /** Opens a document or note in Office's full editor: who may see it, comments, attachments and history. */
+      openFile: (id) => call("ui.openFile", id),
     },
     team: {
       /** Opens Office's new-task box with this filled in; the owner sends it, or not. */
       ask: (task) => call("team.ask", task),
     },
   };
-  Object.freeze(talqava.contacts), Object.freeze(talqava.sales), Object.freeze(talqava.storage), Object.freeze(talqava.ui), Object.freeze(talqava.team);
+  Object.freeze(talqava.contacts), Object.freeze(talqava.sales), Object.freeze(talqava.files), Object.freeze(talqava.storage), Object.freeze(talqava.ui), Object.freeze(talqava.team);
   window.talqava = Object.freeze(talqava);
   window.parent.postMessage({ talqava: 1, event: "loaded" }, "*");
 })();

@@ -48,7 +48,7 @@ my-app/
 | `maker`, `licence`, `source` | Who made it, its licence, and where its code can be read (https). |
 | `permissions` | What it may ask Office for (below). An app that needs none lists `[]`. |
 | `screens` | `"frame"`: the app's own page, in a sealed frame. `"office"` is only for Talqava's own apps whose screens are still drawn by Office. |
-| `entry` | The page Office opens, for `"frame"`. |
+| `entry` | The page Office opens, for `"frame"`. An `"office"` app may name one too, for the screens that have already moved into it. |
 | `office` | The oldest Talqava Office it works with. |
 
 Check a manifest with `npx talqava-app check my-app`.
@@ -111,6 +111,14 @@ await talqava.sales.add({ title, stage, value, person, closeBy, note });
 await talqava.sales.update(id, { ... });
 await talqava.sales.remove(id);
 
+await talqava.files.list(kind);             // { files, folders, notebooks, tags }; kind "note", "doc" or "" for all
+await talqava.files.get(id);                 // one file, with its markdown and rev
+await talqava.files.add({ kind, title, folder, tags, markdown }); // kind "note" or "doc"; a note starts private
+await talqava.files.save(id, markdown, rev); // saved over rev; an agent's change made meanwhile is merged in
+await talqava.files.update(id, { title, folder, tags, pinned, remindAt });
+await talqava.files.remove(id);              // to Deleted, for 30 days
+await talqava.files.clip(url);               // Office reads the web page and keeps it as a private note
+
 await talqava.storage.get(key);
 await talqava.storage.set(key, value);       // any JSON value
 await talqava.storage.remove(key);
@@ -118,6 +126,7 @@ await talqava.storage.remove(key);
 await talqava.ui.toast("Saved.");
 await talqava.ui.confirm("Remove Dana?", "Their notes go too.", "Remove"); // true or false
 await talqava.ui.open("apps");              // one of Office's own pages
+await talqava.ui.openFile(id);              // a file in Office's full editor (needs files.read)
 await talqava.team.ask({ name, text });     // fills in a new task; the owner sends it, or not
 
 talqava.onTheme((scheme) => { /* "light" or "dark" */ });
