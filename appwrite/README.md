@@ -39,4 +39,6 @@ Two things are set in the Appwrite console rather than here:
 - **Email.** Appwrite Cloud sends the sign-in codes itself. To email support messages, add an email provider under Messaging and subscribe the team to the `support` topic. Until then, messages wait in the `support` table.
 - **Custom SMTP and email templates**, if the sign-in email should come from a Talqava address.
 
+The live copy of `support` was deployed minified from `functions/support/src/main.js`; `appwrite push functions` replaces it with the file as it is here.
+
 The functions use [node-appwrite](https://github.com/appwrite/sdk-for-node) (BSD-3-Clause). It runs on Appwrite, not in the app.
