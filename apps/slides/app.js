@@ -15,7 +15,7 @@ const cur = () => dk.slides[dk.at];
 // The look of slides, shared by the page and by printing.
 const SLIDE_CSS = `
 .slide{position:relative;width:960px;height:540px;overflow:hidden;background:var(--sbg);color:var(--stext);font:24px/1.35 -apple-system,"Segoe UI",Inter,system-ui,sans-serif;box-sizing:border-box}
-.slide.f-serif{font-family:Georgia,"Times New Roman",serif}.slide.f-display h1,.slide.f-display h2,.slide.f-display .num{font-family:"Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.02em}
+.slide h1,.slide h2,.slide h3{font-family:inherit;letter-spacing:normal}.slide.f-serif{font-family:Georgia,"Times New Roman",serif}.slide.f-display h1,.slide.f-display h2,.slide.f-display .num{font-family:"Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.02em}
 .slide h1,.slide h2{margin:0;font-weight:700;line-height:1.12}.slide h1{font-size:58px}.slide h2{font-size:40px;margin-bottom:22px}
 .slide p{margin:0 0 12px}.slide ul,.slide ol{margin:0 0 12px;padding-left:1.2em}.slide li{margin:0 0 8px}.slide li::marker{color:var(--saccent)}
 .slide h3{font-size:28px;margin:0 0 10px;color:var(--saccent)}.slide code{font-family:ui-monospace,Menlo,monospace;font-size:.85em;background:rgba(127,127,127,.15);padding:1px 6px;border-radius:4px}
@@ -25,7 +25,8 @@ const SLIDE_CSS = `
 .slide figure{margin:0 0 12px}.slide .pic img{max-width:100%;max-height:300px;border-radius:6px;display:block}.slide .slidechart svg{width:100%;max-height:330px}
 .slide .slidechart .charttitle{font:600 14px sans-serif;fill:var(--stext)}.slide .slidechart .chartaxis{font:11px sans-serif;fill:var(--smuted)}.slide .slidechart .chartgrid{stroke:rgba(127,127,127,.3)}.slide .slidechart .chartgrid.zero{stroke:var(--smuted)}.slide .slidechart .chartpct{font:600 11px sans-serif;fill:#fff}
 .slide .wait{color:var(--smuted);font-size:18px;font-style:italic}.slide .ph{color:var(--smuted);opacity:.6}
-.slide .pageno{position:absolute;right:28px;bottom:18px;font-size:14px;color:var(--smuted)}
+.slide .sfoot{position:absolute;left:72px;right:28px;bottom:16px;display:flex;gap:24px;font-size:14px;color:var(--smuted);z-index:1}.slide .sfoot .pageno{margin-left:auto}
+.slide .bgpic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.slide.onpic::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.2),rgba(0,0,0,.55));z-index:0}.slide>div{z-index:1}.slide.onpic h1,.slide.onpic h2,.slide.onpic .body,.slide.onpic .sub,.slide.onpic .q{text-shadow:0 1px 10px rgba(0,0,0,.45)}.slide li.later{visibility:hidden}
 .lay-title{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 90px}.lay-title h1{font-size:64px}.lay-title .sub{margin-top:22px;font-size:28px;color:var(--smuted)}.lay-title::after{content:"";position:absolute;left:90px;top:calc(50% - 90px);width:80px;height:6px;background:var(--saccent);border-radius:3px}
 .lay-section{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 90px}.lay-section .bar{width:120px;height:10px;background:var(--saccent);border-radius:5px;margin-bottom:28px}.lay-section h1{font-size:56px}.lay-section .sub{margin-top:16px;color:var(--smuted)}
 .lay-content{position:absolute;inset:0;padding:56px 72px}.lay-content .cols{display:grid;grid-template-columns:1fr 1fr;gap:48px}
@@ -307,9 +308,11 @@ function addSlide(layout = "content", after = dk.at) {
 function duplicateSlides() {
   before();
   const list = picked();
+  const deck = deckOf(dk.slides);
   const copies = list.map((i) => ({ ...dk.slides[i] }));
   const at = Math.max(...list);
-  dk.slides.splice(at + 1, 0, ...copies.map((c, k) => (k === 0 && list[0] === 0 ? { ...c, body: c.body.replace(/^!theme.*\n?/m, "") } : c)));
+  dk.slides.splice(at + 1, 0, ...copies);
+  putDeck(dk.slides, deck);
   dk.at = at + 1;
   dk.picked.clear();
   changed();
@@ -318,13 +321,10 @@ async function removeSlides() {
   const list = picked();
   if (list.length >= dk.slides.length) return banner("A deck keeps at least one slide.");
   before();
-  const theme = metaOf(dk.slides[0]).theme;
+  const deck = deckOf(dk.slides);
   for (const i of [...list].sort((a, b) => b - a)) dk.slides.splice(i, 1);
   // The deck keeps its look when its first slide goes.
-  if (theme && list.includes(0)) {
-    const m = metaOf(dk.slides[0]);
-    withMeta(dk.slides[0], { ...m, theme });
-  }
+  putDeck(dk.slides, deck);
   dk.at = Math.min(Math.min(...list), dk.slides.length - 1);
   dk.picked.clear();
   changed();
@@ -333,15 +333,14 @@ async function removeSlides() {
 /** Moves the chosen slides so they start at index `to`. */
 function moveSlides(list, to) {
   const sorted = [...list].sort((a, b) => a - b);
-  const theme = metaOf(dk.slides[0]).theme;
+  const deck = deckOf(dk.slides);
   before();
   const moving = sorted.map((i) => dk.slides[i]);
   const rest = dk.slides.filter((_, i) => !sorted.includes(i));
   const at = clamp(to - sorted.filter((i) => i < to).length, 0, rest.length);
   rest.splice(at, 0, ...moving);
   // The deck's look stays on whatever slide is now first.
-  for (const x of rest) if (/^!theme/m.test(x.body)) x.body = x.body.replace(/^!theme.*\n?/m, "");
-  if (theme) withMeta(rest[0], { ...metaOf(rest[0]), theme });
+  putDeck(rest, deck);
   dk.slides = rest;
   dk.at = at;
   dk.picked = new Set(moving.map((_, k) => at + k));
@@ -369,9 +368,39 @@ function setBg(color) {
   changed();
 }
 function setTheme(theme) {
+  setDeck("theme", theme === "plain" ? "" : theme);
+}
+/** Changes one of the whole deck's settings (kept on its first slide). */
+function setDeck(key, value) {
   before();
-  withMeta(dk.slides[0], { ...metaOf(dk.slides[0]), theme: theme === "plain" ? "" : theme });
+  putDeck(dk.slides, { ...deckOf(dk.slides), [key]: value });
   changed();
+}
+/** Turns a setting of the chosen slides on or off: hidden, or building one point at a time. */
+function toggleSlides(key) {
+  before();
+  const on = !picked().every((i) => metaOf(dk.slides[i])[key]);
+  for (const i of picked()) withMeta(dk.slides[i], { ...metaOf(dk.slides[i]), [key]: on ? "on" : "" });
+  changed();
+  talqava.ui.toast(key === "hidden" ? (on ? "Hidden: skipped when presenting." : "Shown when presenting.") : on ? "Its points appear one at a time when presenting." : "Its points all show at once.");
+}
+/** Puts a picture from the computer into the library; resolves its library id, or null. */
+function pickPicture(then) {
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp,image/svg+xml" });
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 15_000_000) return banner("That picture is larger than 15 MB. Make it smaller first.");
+    const id = await act(async () => {
+      const out = await talqava.library.upload(file, file.name, "Slides pictures");
+      const list = await talqava.library.list();
+      const found = list.files.find((f) => f.path === out.path) ?? list.files.find((f) => f.name === file.name);
+      if (!found) throw new Error("The picture was added to your library, but could not be found again.");
+      return found.id;
+    }, "The picture is in your library, under Slides pictures.");
+    if (id) then(id, file);
+  });
+  input.click();
 }
 
 // ---------- the editor ----------
@@ -460,6 +489,8 @@ function buildDeck() {
       "-",
       { label: "Duplicate slide", key: `${KEY}D`, run: () => duplicateSlides() },
       { label: "Remove slide", key: "Delete", run: () => removeSlides() },
+      { label: "Hide when presenting", on: picked().every((i) => metaOf(dk.slides[i]).hidden), run: () => toggleSlides("hidden") },
+      { label: "Points one at a time", on: picked().every((i) => metaOf(dk.slides[i]).build), run: () => toggleSlides("build") },
       { label: "Move earlier", key: "Alt+↑", off: picked()[0] === 0, run: () => moveSlides(picked(), picked()[0] - 1) },
       { label: "Move later", key: "Alt+↓", off: picked().at(-1) === dk.slides.length - 1, run: () => moveSlides(picked(), picked().at(-1) + 2) },
       "-",
@@ -474,8 +505,9 @@ function buildDeck() {
       { label: "Column break (two columns)", run: () => (layoutOf(cur(), dk.at) === "two" ? insertText("\n!col\n") : setLayout("two")) },
     ]),
     menuButton("View", () => [
-      { label: "Slides and words", on: dk.view === "edit", run: () => dk.view !== "edit" && toggleSorter() },
-      { label: "Sorter", on: dk.view === "sort", run: () => dk.view !== "sort" && toggleSorter() },
+      { label: "Slides and words", on: dk.view === "edit", run: () => setView("edit") },
+      { label: "Sorter", on: dk.view === "sort", run: () => setView("sort") },
+      { label: "Outline: the whole deck as text", on: dk.view === "outline", run: () => setView("outline") },
       "-",
       { label: "Design", on: dk.panel === "design", run: () => openPanel("design") },
       { label: "Changes waiting for you", on: dk.panel === "waiting", run: () => openPanel("waiting") },
@@ -539,7 +571,8 @@ function drawRail() {
   fill(
     d.rail,
     d.slides.map((x, i) => {
-      const b = h("div", { class: `thumb ${i === d.at ? "on" : ""} ${d.picked.has(i) ? "picked" : ""}`, role: "option", "aria-selected": String(i === d.at || d.picked.has(i)), "aria-label": `Slide ${i + 1}: ${x.title || "untitled"}`, draggable: "true", "data-i": i }, h("span", { class: "thumbno" }, String(i + 1)), mini(i, 168));
+      const m = metaOf(x);
+      const b = h("div", { class: `thumb ${i === d.at ? "on" : ""} ${d.picked.has(i) ? "picked" : ""} ${m.hidden ? "hid" : ""}`, role: "option", "aria-selected": String(i === d.at || d.picked.has(i)), "aria-label": `Slide ${i + 1}: ${x.title || "untitled"}${m.hidden ? " (hidden)" : ""}`, draggable: "true", "data-i": i }, h("span", { class: "thumbno" }, String(i + 1)), mini(i, 168), marks(m));
       b.addEventListener("click", (e) => pickSlide(i, e));
       b.addEventListener("contextmenu", (e) => (e.preventDefault(), d.picked.has(i) || pickSlide(i, {}), slideMenu({ x: e.clientX, y: e.clientY })));
       dragParts(b, i);
@@ -549,6 +582,8 @@ function drawRail() {
   );
   d.rail.querySelector(".thumb.on")?.scrollIntoView({ block: "nearest" });
 }
+/** The small marks on a slide's thumbnail: hidden, and building. */
+const marks = (m) => (m.hidden || m.build ? h("span", { class: "thumbmarks" }, m.hidden ? h("span", { title: "Skipped when presenting" }, "Hidden") : null, m.build ? h("span", { title: "Its points appear one at a time" }, "Builds") : null) : null);
 function pickSlide(i, e) {
   const d = dk;
   if (e.shiftKey) {
@@ -591,7 +626,8 @@ function drawSorter() {
       "div",
       { class: "sorter", role: "listbox", "aria-multiselectable": "true", "aria-label": "Every slide" },
       d.slides.map((x, i) => {
-        const b = h("div", { class: `sortcard thumb ${i === d.at ? "on" : ""} ${d.picked.has(i) ? "picked" : ""}`, role: "option", "aria-selected": String(i === d.at || d.picked.has(i)), draggable: "true", "data-i": i, tabindex: "-1" }, mini(i, 240), h("span", { class: "sortno" }, `${i + 1}. ${x.title || "Untitled"}`));
+        const m = metaOf(x);
+        const b = h("div", { class: `sortcard thumb ${i === d.at ? "on" : ""} ${d.picked.has(i) ? "picked" : ""} ${m.hidden ? "hid" : ""}`, role: "option", "aria-selected": String(i === d.at || d.picked.has(i)), draggable: "true", "data-i": i, tabindex: "-1" }, mini(i, 240), marks(m), h("span", { class: "sortno" }, `${i + 1}. ${x.title || "Untitled"}`));
         b.addEventListener("click", (e) => pickSlide(i, e));
         b.addEventListener("dblclick", () => ((d.at = i), toggleSorter()));
         b.addEventListener("contextmenu", (e) => (e.preventDefault(), d.picked.has(i) || pickSlide(i, {}), slideMenu({ x: e.clientX, y: e.clientY })));
@@ -604,10 +640,40 @@ function drawSorter() {
   fill(d.rail);
 }
 function toggleSorter() {
-  dk.view = dk.view === "edit" ? "sort" : "edit";
-  document.body.classList.toggle("sorting", dk.view === "sort");
-  dk.sorterBtn.setAttribute("aria-pressed", String(dk.view === "sort"));
+  setView(dk.view === "sort" ? "edit" : "sort");
+}
+/** edit: one slide at a time; sort: every slide, to rearrange; outline: the whole deck as text. */
+function setView(view) {
+  dk.view = view;
+  document.body.classList.toggle("sorting", view === "sort");
+  dk.sorterBtn.setAttribute("aria-pressed", String(view === "sort"));
   drawAll();
+}
+/** The whole deck as text, changed in one go: slides between lines of three dashes. */
+function drawOutline() {
+  const d = dk;
+  const text = writeDeck(d.slides);
+  const had = d.stage.querySelector("textarea.outline");
+  if (had) {
+    if (document.activeElement !== had && had.value !== text) had.value = text;
+    return;
+  }
+  const ta = h("textarea", { class: "outline", spellcheck: "true", "aria-label": "The whole deck as text" });
+  ta.value = text;
+  let timer = 0;
+  ta.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!dk || dk.view !== "outline") return;
+      before(true);
+      dk.slides = parseDeck(ta.value);
+      dk.at = Math.min(dk.at, dk.slides.length - 1);
+      drawRail();
+      schedule();
+    }, 400);
+  });
+  ta.addEventListener("keydown", textKeys);
+  fill(d.stage, h("div", { class: "outlinebox" }, h("p", { class: "note small" }, "The whole deck as text. Each slide starts with “# Title”, slides are split by a line of three dashes (---), “Notes:” starts what you say, and lines starting with ! are the slide's settings."), ta));
 }
 function slideMenu(at) {
   const n = picked().length;
@@ -615,6 +681,8 @@ function slideMenu(at) {
     { label: "New slide after", run: () => addSlide("content") },
     { label: n > 1 ? `Duplicate ${n} slides` : "Duplicate", run: () => duplicateSlides() },
     { label: n > 1 ? `Remove ${n} slides` : "Remove", run: () => removeSlides() },
+    { label: "Hide when presenting", on: picked().every((i) => metaOf(dk.slides[i]).hidden), run: () => toggleSlides("hidden") },
+    { label: "Points one at a time", on: picked().every((i) => metaOf(dk.slides[i]).build), run: () => toggleSlides("build") },
     "-",
     { head: "Layout" },
     ...Object.entries(LAYOUTS).map(([k, v]) => ({ label: v, run: () => setLayout(k) })),
@@ -625,6 +693,7 @@ function slideMenu(at) {
 function drawStage(fieldsToo) {
   const d = dk;
   if (d.view === "sort") return;
+  if (d.view === "outline") return drawOutline();
   const x = cur();
   const m = metaOf(x);
   if (!d.stage.contains(d.canvas)) {
@@ -733,23 +802,10 @@ function insertText(text) {
   t.dispatchEvent(new Event("input"));
 }
 function insertPicture() {
-  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp,image/svg+xml" });
-  input.addEventListener("change", async () => {
-    const file = input.files?.[0];
-    if (!file) return;
-    if (file.size > 15_000_000) return banner("That picture is larger than 15 MB. Make it smaller first.");
-    const id = await act(async () => {
-      const out = await talqava.library.upload(file, file.name, "Slides pictures");
-      const list = await talqava.library.list();
-      const found = list.files.find((f) => f.path === out.path) ?? list.files.find((f) => f.name === file.name);
-      if (!found) throw new Error("The picture was added to your library, but could not be found again.");
-      return found.id;
-    }, "The picture is in your library, under Slides pictures.");
-    if (!id) return;
+  pickPicture((id, file) => {
     if (!metaOf(cur()).text.trim() && layoutOf(cur(), dk.at) === "content") setLayout("image");
     insertText(`\n!image library:${id} ${file.name.replace(/\.\w+$/, "")}\n`);
   });
-  input.click();
 }
 async function insertChart() {
   const sheetSel = h("select", { "aria-label": "Sheet" });
@@ -834,7 +890,7 @@ function shortcuts() {
     [`${KEY}Z, ${KEY}Y`, "Undo, redo"],
     [`${KEY}F`, "Find and replace"],
     [`${KEY}P`, "Print or save as PDF"],
-    ["While presenting", "→ or Space: next · ←: back · a number and Enter: that slide · B: black · W: white · P: presenter view · Esc: stop"],
+    ["While presenting", "→ or Space: next · ←: back · a number and Enter: that slide · O: every slide · B: black · W: white · P: presenter view · Esc: stop"],
   ];
   dialog("Keyboard shortcuts", h("table", { class: "keystable" }, h("tbody", {}, rows.map(([k, w]) => h("tr", {}, h("td", {}, h("kbd", {}, k)), h("td", {}, w))))), [null]);
 }
@@ -879,6 +935,10 @@ function designPanel() {
     ),
     h("div", { class: "label" }, "Background"),
     h("div", { class: "row wrap" }, h("button", { class: `small ${m.bg ? "" : "on"}`, onclick: () => setBg("") }, "As the theme"), SWATCHES.slice(0, 12).map((c) => h("button", { class: `swatchbtn ${m.bg === c ? "on" : ""}`, style: `background:${c}`, "aria-label": `Background ${c}`, onclick: () => setBg(c) })), h("input", { type: "color", value: goodColor(m.bg) ? m.bg : "#ffffff", "aria-label": "Another background colour", onchange: (e) => setBg(e.target.value) })),
+    h("div", { class: "row wrap" }, h("button", { class: `small ${/^library:/.test(m.bg) ? "on" : ""}`, onclick: () => pickPicture((id) => setBg(`library:${id}`)) }, /^library:/.test(m.bg) ? "Another picture…" : "A picture…"), h("span", { class: "note small" }, "A picture fills the slide, darkened so words stay easy to read.")),
+    h("div", { class: "label" }, picked().length > 1 ? `These ${picked().length} slides` : "This slide"),
+    h("label", { class: "check" }, h("input", { type: "checkbox", checked: picked().every((i) => metaOf(dk.slides[i]).hidden), onchange: () => toggleSlides("hidden") }), "Hide when presenting"),
+    h("label", { class: "check" }, h("input", { type: "checkbox", checked: picked().every((i) => metaOf(dk.slides[i]).build), onchange: () => toggleSlides("build") }), "Points appear one at a time"),
     h("div", { class: "label" }, "Theme of the whole deck"),
     h(
       "div",
@@ -887,6 +947,30 @@ function designPanel() {
         h("button", { class: `themecard ${theme === k ? "on" : ""}`, "aria-pressed": String(theme === k), onclick: () => setTheme(k), style: `background:${t.bg};color:${t.text}` }, h("span", { class: "themebar", style: `background:${t.accent}` }), h("b", { class: `f-${t.font}` }, t.name)),
       ),
     ),
+    deckSettings(),
+  );
+}
+/** The whole deck's own accent colour and font, how slides change, and what goes at the foot of each. */
+function deckSettings() {
+  const deck = deckOf(dk.slides);
+  const { theme } = lookOf(dk.slides);
+  const choose = (label, list, value, key, first) => {
+    const sel = h("select", { "aria-label": label }, first ? h("option", { value: "" }, first) : null, Object.entries(list).map(([k, v]) => h("option", { value: k, selected: value === k }, v)));
+    sel.addEventListener("change", () => setDeck(key, sel.value));
+    return h("label", {}, label, sel);
+  };
+  const footer = h("input", { value: deck.footer, maxlength: 120, placeholder: "e.g. Acme Bakery, spring 2026", "aria-label": "Footer" });
+  footer.addEventListener("change", () => setDeck("footer", footer.value.trim()));
+  return h(
+    "div",
+    { class: "form decksettings" },
+    h("label", {}, "Accent colour", h("span", { class: "row" }, h("input", { type: "color", value: theme.accent, "aria-label": "Accent colour", onchange: (e) => setDeck("accent", e.target.value) }), deck.accent ? h("button", { class: "small", onclick: () => setDeck("accent", "") }, "As the theme") : h("span", { class: "note small" }, "As the theme"))),
+    choose("Font", FONTS, deck.font, "font", "As the theme"),
+    choose("Between slides", TRANSITIONS, deck.transition || "none", "transition"),
+    h("label", {}, "Footer", footer),
+    h("label", { class: "check" }, h("input", { type: "checkbox", checked: Boolean(deck.numbers), onchange: (e) => setDeck("numbers", e.target.checked ? "on" : "") }), "Slide numbers"),
+    h("label", { class: "check" }, h("input", { type: "checkbox", checked: Boolean(deck.date), onchange: (e) => setDeck("date", e.target.checked ? "on" : "") }), "Today's date"),
+    h("p", { class: "note small" }, "The footer, numbers and date show on every slide but the first."),
   );
 }
 function waitingPanel() {
@@ -992,17 +1076,19 @@ async function copyDeck() {
 async function printDeck() {
   const kind = h("select", { "aria-label": "What to print" }, h("option", { value: "slides" }, "Slides, one on each page"), h("option", { value: "handout" }, "Handouts: three slides on a page, with room to write"), h("option", { value: "notes" }, "Speaker notes: each slide with its notes"));
   const numbers = h("input", { type: "checkbox", checked: true });
-  const out = await dialog("Print or save as PDF", h("div", { class: "form" }, h("label", {}, "Print", kind), h("label", { class: "check" }, numbers, "Slide numbers"), h("p", { class: "note small" }, "To keep a PDF, choose “Save as PDF” in the print box.")), ["Print", () => ({ kind: kind.value, numbers: numbers.checked })]);
+  const hidden = h("input", { type: "checkbox" });
+  const out = await dialog("Print or save as PDF", h("div", { class: "form" }, h("label", {}, "Print", kind), h("label", { class: "check" }, numbers, "Slide numbers"), dk.slides.some((x) => metaOf(x).hidden) ? h("label", { class: "check" }, hidden, "Hidden slides too") : null, h("p", { class: "note small" }, "To keep a PDF, choose “Save as PDF” in the print box.")), ["Print", () => ({ kind: kind.value, numbers: numbers.checked, hidden: hidden.checked })]);
   if (!out) return;
   talqava.ui.toast("Getting the slides ready to print…");
   const faces = [];
-  for (let i = 0; i < dk.slides.length; i++) faces.push(await slideHtmlInline(dk.slides[i], i, dk.slides, { number: out.numbers }));
+  const which = dk.slides.map((x, i) => i).filter((i) => out.hidden || !metaOf(dk.slides[i]).hidden);
+  for (const i of which) faces.push(await slideHtmlInline(dk.slides[i], i, dk.slides, { number: out.numbers }));
   const shrink = (w) => `<div class="pslide" style="width:${w}px;height:${(w * 9) / 16}px"><div style="transform:scale(${w / 960});transform-origin:0 0">FACE</div></div>`;
   let body = "";
   if (out.kind === "slides") body = faces.map((f) => `<section class="page">${shrink(1000).replace("FACE", f)}</section>`).join("");
   else if (out.kind === "handout") {
     for (let i = 0; i < faces.length; i += 3) body += `<section class="page handout">${faces.slice(i, i + 3).map((f) => `<div class="hrow">${shrink(330).replace("FACE", f)}<div class="lines"></div></div>`).join("")}</section>`;
-  } else body = faces.map((f, i) => `<section class="page notespage">${shrink(640).replace("FACE", f)}<div class="pnotes"><b>${i + 1}.</b> ${md(dk.slides[i].notes || "")}</div></section>`).join("");
+  } else body = faces.map((f, k) => `<section class="page notespage">${shrink(640).replace("FACE", f)}<div class="pnotes"><b>${which[k] + 1}.</b> ${md(dk.slides[which[k]].notes || "")}</div></section>`).join("");
   const css = `@page{size:${out.kind === "slides" ? "landscape" : "portrait"};margin:10mm}body{margin:0;font:12pt/1.4 -apple-system,"Segoe UI",system-ui,sans-serif;color:#111}.page{break-after:page;display:flex;flex-direction:column;align-items:center;gap:8mm}.page:last-child{break-after:auto}.pslide{overflow:hidden;border:1px solid #ccc}.hrow{display:flex;gap:6mm;align-items:flex-start;width:100%}.lines{flex:1;height:186px;background:repeating-linear-gradient(transparent 0 27px,#bbb 27px 28px)}.pnotes{width:640px;font-size:12pt}${SLIDE_CSS}`;
   act(() => talqava.ui.print(`<style>${css}</style>${body}`, dk.page.title));
 }
@@ -1010,10 +1096,17 @@ async function printDeck() {
 // ---------- presenting ----------
 
 /** Shows the deck one slide at a time, filling the screen. With `presenter`, the presenter view: the slide, the next
- * one, the notes and a clock. `slides` lets a suggested deck be looked at without accepting it. */
+ * one, the notes and a clock. `slides` lets a suggested deck be looked at without accepting it. Hidden slides are
+ * skipped, a building slide shows its points one at a time, and O shows every slide to jump to. */
 function present(from = 0, presenter = false, slides = dk.slides) {
   closeMenu();
-  const st = { at: clamp(from, 0, slides.length - 1), presenter, blank: "", typed: "", started: Date.now(), paused: 0, pausedAt: 0 };
+  const shown = slides.map((x, i) => i).filter((i) => !metaOf(slides[i]).hidden);
+  const order = shown.length ? shown : slides.map((x, i) => i);
+  const start = order.find((i) => i >= from) ?? order.at(-1);
+  const transition = TRANSITIONS[deckOf(slides).transition] ? deckOf(slides).transition : "none";
+  const st = { pos: order.indexOf(start), step: 0, presenter, blank: "", typed: "", grid: false, moved: 0, started: Date.now(), paused: 0, pausedAt: 0 };
+  const at = () => order[st.pos];
+  const steps = (i) => buildSteps(slides[i]);
   dk.presenting = true;
   const box = h("div", { class: "present", tabindex: "0", role: "dialog", "aria-label": "Presenting" });
   const live = h("div", { class: "sr", "aria-live": "polite" });
@@ -1023,9 +1116,9 @@ function present(from = 0, presenter = false, slides = dk.slides) {
     const sec = Math.floor(ms / 1000);
     return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
   };
-  const big = (i, cls = "") => {
+  const big = (i, cls = "", step) => {
     const el = h("div", { class: `pface ${cls}` });
-    el.innerHTML = i < slides.length ? `<div class="scaler">${slideHtml(slides[i], i, slides)}</div>` : '<div class="theend">The end</div>';
+    el.innerHTML = i != null && i < slides.length ? `<div class="scaler">${slideHtml(slides[i], i, slides, { step })}</div>` : '<div class="theend">The end</div>';
     hydrate(el);
     return el;
   };
@@ -1038,34 +1131,84 @@ function present(from = 0, presenter = false, slides = dk.slides) {
       sc.style.left = `${(el.clientWidth - w) / 2}px`;
       sc.style.top = `${(el.clientHeight - (w * 9) / 16) / 2}px`;
     });
+  const stop = (e) => e.stopPropagation();
   const draw = () => {
-    const bar = h("div", { class: "pbar" }, h("button", { onclick: (e) => (e.stopPropagation(), step(-1)), "aria-label": "Back" }, "←"), h("span", {}, `${st.at + 1} / ${slides.length}`), h("button", { onclick: (e) => (e.stopPropagation(), step(1)), "aria-label": "Next" }, "→"), h("button", { onclick: (e) => (e.stopPropagation(), (st.presenter = !st.presenter), draw()) }, st.presenter ? "Audience view" : "Presenter view"), h("button", { onclick: (e) => (e.stopPropagation(), leave()) }, "Stop (Esc)"));
+    const i = at();
+    const building = steps(i);
+    const bar = h(
+      "div",
+      { class: "pbar" },
+      h("button", { onclick: (e) => (stop(e), step(-1)), "aria-label": "Back" }, "←"),
+      h("span", {}, `${st.pos + 1} / ${order.length}${building ? ` · ${st.step} of ${building}` : ""}`),
+      h("button", { onclick: (e) => (stop(e), step(1)), "aria-label": "Next" }, "→"),
+      h("button", { onclick: (e) => (stop(e), (st.grid = !st.grid), draw()) }, "Every slide (O)"),
+      h("button", { onclick: (e) => (stop(e), (st.presenter = !st.presenter), draw()) }, st.presenter ? "Audience view" : "Presenter view"),
+      h("button", { onclick: (e) => (stop(e), leave()) }, "Stop (Esc)"),
+    );
+    if (st.grid) {
+      fill(
+        box,
+        h(
+          "div",
+          { class: "pgrid" },
+          h("p", { class: "pgridhead" }, "Pick a slide, or press Esc to go back"),
+          h(
+            "div",
+            { class: "pgridlist" },
+            order.map((k, n) => {
+              const b = h("button", { class: `pgridcard ${n === st.pos ? "on" : ""}`, "aria-label": `Slide ${k + 1}: ${slides[k].title || "untitled"}`, onclick: (e) => (stop(e), (st.pos = n), (st.step = 0), (st.grid = false), (st.moved = 1), draw()) }, mini(k, 220, slides), h("span", {}, `${k + 1}. ${slides[k].title || "Untitled"}`));
+              return b;
+            }),
+          ),
+        ),
+        bar,
+      );
+      requestAnimationFrame(() => box.querySelector(".pgridcard.on")?.focus());
+      return;
+    }
     if (st.presenter) {
+      const next = st.step < building ? i : order[st.pos + 1];
       fill(
         box,
         h(
           "div",
           { class: "presenter" },
-          h("div", { class: "pmain" }, big(st.at)),
+          h("div", { class: "pmain" }, big(i, "", st.step)),
           h(
             "div",
             { class: "pside" },
-            h("div", { class: "pclock" }, h("b", { class: "ptime" }, elapsed()), h("button", { class: "small", onclick: (e) => (e.stopPropagation(), st.pausedAt ? ((st.paused += Date.now() - st.pausedAt), (st.pausedAt = 0)) : (st.pausedAt = Date.now()), draw()) }, st.pausedAt ? "Go on" : "Pause"), h("button", { class: "small", onclick: (e) => (e.stopPropagation(), (st.started = Date.now()), (st.paused = 0), (st.pausedAt = st.pausedAt ? Date.now() : 0), draw()) }, "Start again"), h("span", { class: "pnow" }, new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))),
-            h("div", { class: "label" }, "Next"),
-            h("div", { class: "pnext" }, big(st.at + 1)),
+            h("div", { class: "pclock" }, h("b", { class: "ptime" }, elapsed()), h("button", { class: "small", onclick: (e) => (stop(e), st.pausedAt ? ((st.paused += Date.now() - st.pausedAt), (st.pausedAt = 0)) : (st.pausedAt = Date.now()), draw()) }, st.pausedAt ? "Go on" : "Pause"), h("button", { class: "small", onclick: (e) => (stop(e), (st.started = Date.now()), (st.paused = 0), (st.pausedAt = st.pausedAt ? Date.now() : 0), draw()) }, "Start again"), h("span", { class: "pnow" }, new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))),
+            h("div", { class: "label" }, next === i ? "Next: the next point" : "Next"),
+            h("div", { class: "pnext" }, big(next, "", next === i ? st.step + 1 : 0)),
             h("div", { class: "label" }, "Notes"),
-            h("div", { class: "pnotes" }, slides[st.at].notes ? (() => ((n) => ((n.innerHTML = md(slides[st.at].notes)), n))(h("div")))() : h("p", { class: "note" }, "No notes for this slide.")),
+            h("div", { class: "pnotes" }, slides[i].notes ? (() => ((n) => ((n.innerHTML = md(slides[i].notes)), n))(h("div")))() : h("p", { class: "note" }, "No notes for this slide.")),
           ),
         ),
         bar,
       );
-    } else fill(box, big(st.at, "full"), st.blank ? h("div", { class: `pblank ${st.blank}` }) : null, bar, live);
-    live.textContent = `Slide ${st.at + 1} of ${slides.length}: ${slides[st.at].title}`;
+    } else fill(box, big(i, `full ${st.moved && transition !== "none" ? `tr-${transition}${st.moved < 0 ? " back" : ""}` : ""}`, st.step), st.blank ? h("div", { class: `pblank ${st.blank}` }) : null, bar, live);
+    st.moved = 0;
+    // Keys keep working after a button that was pressed is drawn again.
+    if (box.isConnected && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
+    live.textContent = `Slide ${i + 1} of ${slides.length}: ${slides[i].title}`;
     requestAnimationFrame(fit);
   };
+  /** Forward shows the next point of a building slide first; back goes to the slide before, all shown. */
   const step = (by) => {
     st.blank = "";
-    st.at = clamp(st.at + by, 0, slides.length - 1);
+    if (by === 1 && st.step < steps(at())) return st.step++, draw();
+    if (by === -1 && st.step > 0) return st.step--, draw();
+    const pos = clamp(st.pos + by, 0, order.length - 1);
+    if (pos === st.pos) return draw();
+    st.moved = pos > st.pos ? 1 : -1;
+    st.pos = pos;
+    st.step = by < 0 ? steps(at()) : 0;
+    draw();
+  };
+  const jump = (pos) => {
+    st.moved = pos === st.pos ? 0 : pos > st.pos ? 1 : -1;
+    st.pos = clamp(pos, 0, order.length - 1);
+    st.step = 0;
     draw();
   };
   const leave = () => {
@@ -1075,23 +1218,39 @@ function present(from = 0, presenter = false, slides = dk.slides) {
     box.remove();
     if (dk) {
       dk.presenting = false;
-      if (slides === dk.slides) go(st.at);
+      if (slides === dk.slides) go(at());
     }
   };
   box.addEventListener("keydown", (e) => {
     const k = e.key;
+    if (st.grid) {
+      if (k === "Escape" || k === "o" || k === "O") return e.preventDefault(), (st.grid = false), draw();
+      const cards = [...box.querySelectorAll(".pgridcard")];
+      const n = cards.indexOf(document.activeElement);
+      const across = Math.max(1, Math.round(box.querySelector(".pgridlist").clientWidth / 240));
+      const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[k];
+      if (by) return e.preventDefault(), cards[clamp(n + by, 0, cards.length - 1)]?.focus();
+      return;
+    }
     if (/^\d$/.test(k)) return (st.typed += k);
-    if (k === "Enter" && st.typed) return e.preventDefault(), (st.at = clamp(Number(st.typed) - 1, 0, slides.length - 1)), (st.typed = ""), draw();
+    if (k === "Enter" && st.typed) {
+      e.preventDefault();
+      const want = Number(st.typed) - 1;
+      st.typed = "";
+      const pos = order.indexOf(want);
+      return jump(pos >= 0 ? pos : order.findIndex((i) => i >= want));
+    }
     st.typed = "";
-    if (["ArrowRight", "ArrowDown", " ", "PageDown", "Enter"].includes(k)) return e.preventDefault(), step(1);
+    if (["ArrowRight", "ArrowDown", " ", "PageDown", "Enter", "n"].includes(k)) return e.preventDefault(), step(1);
     if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(k)) return e.preventDefault(), step(-1);
     if (k === "p") return e.preventDefault(), (st.presenter = !st.presenter), draw();
-    if (k === "Home") return e.preventDefault(), step(-slides.length);
-    if (k === "End") return e.preventDefault(), step(slides.length);
+    if (k === "o" || k === "O") return e.preventDefault(), (st.grid = true), draw();
+    if (k === "Home") return e.preventDefault(), jump(0);
+    if (k === "End") return e.preventDefault(), jump(order.length - 1);
     if (k === "b" || k === "." || k === "w" || k === ",") return (st.blank = st.blank ? "" : k === "w" || k === "," ? "white" : "black"), draw();
     if (k === "Escape") return e.preventDefault(), st.blank ? ((st.blank = ""), draw()) : leave();
   });
-  box.addEventListener("click", (e) => !st.presenter && !e.target.closest("button") && step(1));
+  box.addEventListener("click", (e) => !st.presenter && !st.grid && !e.target.closest("button") && step(1));
   document.body.append(box);
   draw();
   box.focus();

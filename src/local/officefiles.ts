@@ -476,7 +476,7 @@ function pptBody(markdown: string): string {
       continue;
     }
     // The slide's own settings (its layout, background, a picture or a column break) are not words on the slide.
-    if (/^\s*!(layout|bg|theme|col|image)\b/.test(raw)) continue;
+    if (/^\s*!(layout|bg|theme|col|image|accent|font|transition|footer|numbers|date|hidden|build)\b/.test(raw)) continue;
     const bullet = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/.exec(raw);
     if (bullet) {
       const level = Math.min(4, Math.floor(bullet[1].replace(/\t/g, "    ").length / 2));
@@ -538,7 +538,7 @@ export function toPptx(title: string, slides: PptSlide[]): Buffer {
   list.forEach((s, i) => {
     const n = i + 1;
     entries.push(
-      { name: `ppt/slides/slide${n}.xml`, data: `${HEAD}<p:sld ${NS}><p:cSld><p:spTree>${GROUP}${shape(2, "Title 1", 'type="title"', `<a:p>${pptRuns(s.title || "Untitled slide")}</a:p>`)}${shape(3, "Content Placeholder 2", 'idx="1"', pptBody(s.body))}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>` },
+      { name: `ppt/slides/slide${n}.xml`, data: `${HEAD}<p:sld ${NS}${/^\s*!hidden\b/m.test(s.body) ? ' show="0"' : ""}><p:cSld><p:spTree>${GROUP}${shape(2, "Title 1", 'type="title"', `<a:p>${pptRuns(s.title || "Untitled slide")}</a:p>`)}${shape(3, "Content Placeholder 2", 'idx="1"', pptBody(s.body))}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>` },
       { name: `ppt/slides/_rels/slide${n}.xml.rels`, data: rels([["rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"], ["rId2", "notesSlide", `../notesSlides/notesSlide${n}.xml`]]) },
       {
         name: `ppt/notesSlides/notesSlide${n}.xml`,

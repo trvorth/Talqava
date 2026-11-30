@@ -2,14 +2,23 @@
 //
 // A deck is plain text, the same form Office and agents use: slides separated by a line of three dashes, each with a
 // "# Title", its words in Markdown, and "Notes:" for the presenter. A slide's own settings are lines that start with
-// "!", which Office's PowerPoint export and older Offices leave off the slide:
+// "!", which Office's PowerPoint export and older Offices leave off the slide.
 //
+// On any slide:
 //   !layout title | section | content | two | quote | big | image | blank
-//   !bg #0b3954            the slide's background
-//   !theme ocean           on the first slide: the look of the whole deck
+//   !bg #0b3954            the slide's background: a colour, or a picture (!bg library:42)
+//   !hidden                skipped when presenting
+//   !build                 its points appear one at a time when presenting
 //   !image library:42 A photo of the shop
 //   !chart <sheet file id> <chart title>     a chart from a sheet, as the sheet is now
 //   !col                   in a two-column slide, where the second column starts
+// On the first slide, for the whole deck:
+//   !theme ocean           the look: colours and font
+//   !accent #e8590c        the deck's own accent colour, over the theme's
+//   !font serif            sans, serif or display, over the theme's
+//   !transition fade       none, fade or slide, between slides when presenting
+//   !footer Acme, 2026     a line at the foot of every slide but the first
+//   !numbers  !date        slide numbers, and today's date, at the foot
 "use strict";
 
 const LAYOUTS = {
@@ -32,7 +41,13 @@ const THEMES = {
   bold: { name: "Bold", bg: "#ffd43b", text: "#111111", muted: "#3b3b3b", accent: "#111111", font: "display" },
   slate: { name: "Slate", bg: "#e9ecef", text: "#212529", muted: "#6c757d", accent: "#1c7ed6", font: "sans" },
 };
-const META = /^\s*!(layout|bg|theme)\b\s*(.*)$/;
+/** A slide's own settings, and the deck's (kept on its first slide). Flags hold "on" when present. */
+const SLIDE_KEYS = ["layout", "bg", "hidden", "build"];
+const DECK_KEYS = ["theme", "accent", "font", "transition", "footer", "numbers", "date"];
+const FLAGS = new Set(["hidden", "build", "numbers", "date"]);
+const META = new RegExp(`^\\s*!(${[...SLIDE_KEYS, ...DECK_KEYS].join("|")})\\b\\s*(.*)$`);
+const FONTS = { sans: "Sans", serif: "Serif", display: "Display" };
+const TRANSITIONS = { none: "None", fade: "Fade", slide: "Slide in" };
 
 /** A deck's text as slides, and back. The same form Office itself uses (src/local/workspace.ts). */
 function parseDeck(text) {
@@ -55,11 +70,12 @@ const writeDeck = (slides) => `${slides.map((x) => [`# ${x.title.replace(/\s+/g,
 
 /** A slide's settings, and its words without them. */
 function metaOf(slide) {
-  const out = { layout: "", bg: "", theme: "", text: "" };
+  const out = { text: "" };
+  for (const k of [...SLIDE_KEYS, ...DECK_KEYS]) out[k] = "";
   const rest = [];
   for (const line of String(slide.body ?? "").split("\n")) {
     const m = META.exec(line);
-    if (m) out[m[1]] = m[2].trim();
+    if (m) out[m[1]] = FLAGS.has(m[1]) ? "on" : m[2].trim();
     else rest.push(line);
   }
   out.text = rest.join("\n").replace(/^\n+/, "");
@@ -69,13 +85,29 @@ function metaOf(slide) {
 /** Puts a slide's settings back in front of its words. */
 function withMeta(slide, meta, text = metaOf(slide).text) {
   const lines = [];
-  if (meta.theme) lines.push(`!theme ${meta.theme}`);
-  if (meta.layout && meta.layout !== "content") lines.push(`!layout ${meta.layout}`);
-  if (meta.bg) lines.push(`!bg ${meta.bg}`);
+  for (const k of [...DECK_KEYS, ...SLIDE_KEYS]) {
+    const v = String(meta[k] ?? "").trim();
+    if (!v || (k === "layout" && v === "content") || (k === "transition" && v === "none")) continue;
+    lines.push(FLAGS.has(k) ? `!${k}` : `!${k} ${v.replace(/\s+/g, " ")}`);
+  }
   slide.body = [...lines, text.trim()].filter(Boolean).join("\n");
 }
+/** The whole deck's settings, from its first slide. */
+function deckOf(slides) {
+  const m = metaOf(slides[0] ?? {});
+  return Object.fromEntries(DECK_KEYS.map((k) => [k, m[k]]));
+}
+/** Puts the deck's settings on whatever slide is first, and takes them off the others. */
+function putDeck(slides, deck) {
+  slides.forEach((x, i) => {
+    const m = metaOf(x);
+    if (i > 0 && !DECK_KEYS.some((k) => m[k])) return;
+    for (const k of DECK_KEYS) m[k] = i === 0 ? (deck[k] ?? "") : "";
+    withMeta(x, m);
+  });
+}
 const layoutOf = (slide, i) => metaOf(slide).layout || (i === 0 ? "title" : "content");
-const themeOf = (slides) => THEMES[metaOf(slides[0] ?? {}).theme] ? metaOf(slides[0]).theme : "plain";
+const themeOf = (slides) => (THEMES[metaOf(slides[0] ?? {}).theme] ? metaOf(slides[0]).theme : "plain");
 const goodColor = (c) => /^#[0-9a-f]{6}$/i.test(c) || /^#[0-9a-f]{3}$/i.test(c);
 
 // ---------- Markdown, small and safe: everything is escaped, links are shown as words ----------
@@ -136,11 +168,11 @@ function md(text) {
       html += `<blockquote>${q.map(inline).join("<br>")}</blockquote>`;
       continue;
     }
-    if (/^(\s*)([-*+]|\d+[.)])\s+/.test(line)) {
+    if (/^(\s*)([-*+]|\d+[.)])(\s+|$)/.test(line)) {
       // A list, nested by how far each line is indented.
       const items = [];
-      while (i < lines.length && /^(\s*)([-*+]|\d+[.)])\s+/.test(lines[i])) {
-        const mm = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i++]);
+      while (i < lines.length && /^(\s*)([-*+]|\d+[.)])(\s+|$)/.test(lines[i])) {
+        const mm = /^(\s*)([-*+]|\d+[.)])(?:\s+|$)(.*)$/.exec(lines[i++]);
         items.push({ level: Math.min(3, Math.floor(mm[1].replace(/\t/g, "  ").length / 2)), ordered: /\d/.test(mm[2]), text: mm[3] });
       }
       let level = -1;
@@ -154,7 +186,7 @@ function md(text) {
       continue;
     }
     const para = [];
-    while (i < lines.length && lines[i].trim() && !/^(\s*)([-*+]|\d+[.)])\s+|^\||^>|^!|^#{3,6}\s/.test(lines[i].trim())) para.push(lines[i++].trim());
+    while (i < lines.length && lines[i].trim() && !/^(\s*)([-*+]|\d+[.)])(\s+|$)|^\||^>|^!|^#{3,6}\s/.test(lines[i].trim())) para.push(lines[i++].trim());
     html += `<p>${para.map(inline).join("<br>")}</p>`;
   }
   return html;
@@ -167,13 +199,28 @@ function density(text) {
   return lines > 12 || chars > 900 ? "denser" : lines > 7 || chars > 450 ? "dense" : "";
 }
 
-/** One slide as HTML, drawn at 960 × 540 and scaled to fit wherever it is shown. */
+/** The deck's look: its theme, with the deck's own accent colour and font over it. */
+function lookOf(slides) {
+  const deck = deckOf(slides);
+  const theme = { ...THEMES[themeOf(slides)] };
+  if (goodColor(deck.accent)) theme.accent = deck.accent;
+  if (FONTS[deck.font]) theme.font = deck.font;
+  return { theme, deck };
+}
+/** How many steps a slide's points take to appear when it builds (0 when it does not). */
+const buildSteps = (slide) => (metaOf(slide).build ? (md(metaOf(slide).text).match(/<li>/g) ?? []).length : 0);
+
+/**
+ * One slide as HTML, drawn at 960 × 540 and scaled to fit wherever it is shown. opts: edit (placeholders for empty
+ * parts), number (a slide number even when the deck has none), step (presenting a building slide: how many points show).
+ */
 function slideHtml(slide, i, slides, opts = {}) {
   const meta = metaOf(slide);
   const layout = meta.layout || (i === 0 ? "title" : "content");
-  const theme = THEMES[themeOf(slides)];
-  const bg = goodColor(meta.bg) ? meta.bg : theme.bg;
-  const vars = `--sbg:${bg};--stext:${theme.text};--smuted:${theme.muted};--saccent:${theme.accent}`;
+  const { theme, deck } = lookOf(slides);
+  const pic = /^library:(\d+)$/.exec(meta.bg);
+  const bg = goodColor(meta.bg) ? meta.bg : pic ? "#111" : theme.bg;
+  const vars = `--sbg:${bg};--stext:${pic ? "#fff" : theme.text};--smuted:${pic ? "rgba(255,255,255,.82)" : theme.muted};--saccent:${theme.accent}`;
   const title = slide.title ? inline(slide.title) : opts.edit ? '<span class="ph">Click to add a title</span>' : "";
   const text = meta.text;
   let inner = "";
@@ -187,7 +234,14 @@ function slideHtml(slide, i, slides, opts = {}) {
   else if (layout === "image") inner = `<div class="lay-image"><h2>${title}</h2><div class="body">${md(text)}</div></div>`;
   else if (layout === "blank") inner = `<div class="lay-blank"><div class="body ${density(text)}">${md(text)}</div></div>`;
   else inner = `<div class="lay-content"><h2>${title}</h2><div class="body ${density(text)}">${md(text)}</div></div>`;
-  return `<div class="slide f-${theme.font} t-${themeOf(slides)}" style="${vars}">${inner}${opts.number && i > 0 ? `<span class="pageno">${i + 1}</span>` : ""}</div>`;
+  // A building slide shows its points one at a time; the rest keep their place, unseen.
+  if (meta.build && typeof opts.step === "number") {
+    let k = 0;
+    inner = inner.replace(/<li>/g, () => (k++ < opts.step ? "<li>" : '<li class="later">'));
+  }
+  const foot = i > 0 ? [deck.footer ? `<span>${esc(deck.footer)}</span>` : "", deck.date ? `<span>${esc(new Date().toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }))}</span>` : "", deck.numbers || opts.number ? `<span class="pageno">${i + 1}</span>` : ""].filter(Boolean) : [];
+  const back = pic ? `<img data-lib="${pic[1]}" class="bgpic" alt="">` : "";
+  return `<div class="slide f-${theme.font} t-${themeOf(slides)}${pic ? " onpic" : ""}" style="${vars}">${back}${inner}${foot.length ? `<div class="sfoot">${foot.join("")}</div>` : ""}</div>`;
 }
 
 // ---------- pictures and charts on slides ----------
