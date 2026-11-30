@@ -466,7 +466,9 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
   res.end(raw ? (body as string | Buffer) : JSON.stringify(body));
 }
 
-async function readBody(req: IncomingMessage): Promise<any> {
+/** An app's call may carry a file being brought in (a contacts list with photos, say), so it may be larger. */
+const APP_CALL_MOST = 25_000_000;
+async function readBody(req: IncomingMessage, most = 2_000_000): Promise<any> {
   if (!/^application\/json/.test(req.headers["content-type"] || "")) throw new HttpError(415, "Send JSON.");
   // The pieces are joined as bytes before being read as text, so a letter split across two pieces stays whole.
   const pieces: Buffer[] = [];
@@ -474,7 +476,7 @@ async function readBody(req: IncomingMessage): Promise<any> {
   for await (const chunk of req) {
     const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += piece.length;
-    if (size > 2_000_000) throw new HttpError(413, "Too large.");
+    if (size > most) throw new HttpError(413, "Too large.");
     pieces.push(piece);
   }
   let body: unknown;
@@ -944,7 +946,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, approved
   // A file dropped into the library arrives as it is, not as JSON; it is read after the sign-in check below.
   const upload = (route === "POST library" && parts[1] === "upload") || (route === "POST workspace" && parts[1] === "import-file") || (route === "POST workspace" && parts[1] === "pages" && parts[3] === "attachments" && !parts[4]) || (route === "POST speech" && parts[1] === "write-out") || (route === "POST workspace" && parts[1] === "pages" && parts[3] === "attachments" && parts[5] === "write-out");
   // A change a second administrator just approved is carried out with what the first one asked for.
-  const body = approved ? (approved.body as any) : upload ? {} : ["POST", "PUT", "PATCH"].includes(req.method ?? "") ? await readBody(req) : {};
+  const body = approved ? (approved.body as any) : upload ? {} : ["POST", "PUT", "PATCH"].includes(req.method ?? "") ? await readBody(req, route === "POST apps" && parts[2] === "call" ? APP_CALL_MOST : undefined) : {};
   (req as { auditBody?: unknown }).auditBody = route === "POST login" || parts[0] === "me" || parts[0] === "people" || parts[0] === "security-ops" ? { name: body.name, role: body.role } : body;
 
   // Mistakes in what was typed (a bad schedule, a full memory) come back as plain messages.

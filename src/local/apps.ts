@@ -22,7 +22,7 @@ import { compareVersions, PERMISSIONS, type Manifest, type Permission } from "..
 import { openCatalog, openPackage, type AppPackage, type Catalog, type CatalogEntry } from "../../app-sdk/src/signing.ts";
 import { TRUSTED_APP_KEYS } from "./app-keys.ts";
 import { backend } from "./backend.ts";
-import { contacts } from "./contacts.ts";
+import { contacts, cleanFilter, KINDS, KIND_WORDS, LINK_KINDS, type Selection } from "./contacts.ts";
 import { STAGES, STAGE_WORDS, deals } from "./deals.ts";
 import { workspace, type Page, type PageInfo } from "./workspace.ts";
 import { library, syncLibrary, type LibraryDoc, type LibraryFolder } from "./library.ts";
@@ -281,6 +281,15 @@ export function appPage(id: string): { html: string; headers: Record<string, str
 // ---------- what an app may ask for ----------
 const storeFile = (id: string) => path.join(DATA, "app-data", `${id}.json`);
 const str = (v: unknown, most = 200) => (typeof v === "string" ? v.slice(0, most) : "");
+/** What an app hands over as an object (a person, a filter, a change); anything else counts as empty. */
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+/** A whole file's text, brought in by an app. */
+const big = (v: unknown) => (typeof v === "string" ? v.slice(0, 24_000_000) : "");
+/** Some people by id, or everyone a filter finds. */
+const selection = (v: unknown): Selection => {
+  const x = obj(v);
+  return Array.isArray(x.ids) ? { ids: x.ids.slice(0, 50_000).map((i) => str(i, 64)) } : { filter: cleanFilter(x.filter) };
+};
 
 // What an app is told about a file: enough to list, find and edit it. Who may see it is changed in Office itself.
 const readers = ({ access: a }: { access: Access }) => (a.private ? "Private" : a.everyone ? "Every agent" : [...a.departments, ...(a.agents.length ? [`${a.agents.length} agent${a.agents.length === 1 ? "" : "s"}`] : [])].join(", ") || "Every agent");
@@ -299,15 +308,50 @@ const filePatch = (p: unknown) => {
 
 /** Each call an app can make, and the permission it needs. Calls on the app's own store need none. */
 const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: unknown[]) => unknown }> = {
+  // Contacts: people, companies, and everything about them (src/local/contacts.ts). Writing is logged there.
   "contacts.list": { needs: "contacts.read", run: (_, [q]) => ((org) => ({ people: contacts.people(org, str(q)), companies: contacts.companies(org) }))(orgs.active()) },
+  "contacts.find": { needs: "contacts.read", run: (_, [f, offset, limit]) => contacts.find(orgs.active(), cleanFilter(f), Number(offset) || 0, Math.min(5000, Number(limit) || 200)) },
+  "contacts.overview": {
+    needs: "contacts.read",
+    run: () => {
+      const org = orgs.active();
+      return { total: contacts.find(org, {}, 0, 1).total, companies: contacts.companies(org), tags: contacts.tags(org), fields: contacts.fields(org, true), lists: contacts.lists(org), kinds: KINDS.map((id) => ({ id, name: KIND_WORDS[id] })), links: Object.entries(LINK_KINDS).map(([id, [one, two]]) => ({ id, one, two })), removed: ((r) => r.people.length + r.companies.length)(contacts.removed(org)) };
+    },
+  },
   "contacts.person": { needs: "contacts.read", run: (_, [pid]) => contacts.person(orgs.active(), str(pid)) },
-  "contacts.addPerson": { needs: "contacts.write", run: (_, [p]) => contacts.addPerson(orgs.active(), (p ?? {}) as object) },
-  "contacts.updatePerson": { needs: "contacts.write", run: (_, [pid, p]) => contacts.updatePerson(orgs.active(), str(pid), (p ?? {}) as object) },
+  "contacts.addPerson": { needs: "contacts.write", run: (_, [p]) => contacts.addPerson(orgs.active(), obj(p)) },
+  "contacts.updatePerson": { needs: "contacts.write", run: (_, [pid, p]) => contacts.updatePerson(orgs.active(), str(pid), obj(p)) },
   "contacts.removePerson": { needs: "contacts.write", run: (_, [pid]) => (contacts.removePerson(orgs.active(), str(pid)), { ok: true }) },
   "contacts.addNote": { needs: "contacts.write", run: (_, [pid, text]) => contacts.addNote(orgs.active(), str(pid), text) },
-  "contacts.importCsv": { needs: "contacts.write", run: (_, [csv]) => contacts.importCsv(orgs.active(), csv) },
-  "contacts.updateCompany": { needs: "contacts.write", run: (_, [cid, c]) => contacts.updateCompany(orgs.active(), str(cid), (c ?? {}) as object) },
+  "contacts.updateNote": { needs: "contacts.write", run: (_, [nid, p]) => contacts.updateNote(orgs.active(), str(nid), obj(p)) },
+  "contacts.removeNote": { needs: "contacts.write", run: (_, [nid]) => (contacts.removeNote(orgs.active(), str(nid)), { ok: true }) },
+  "contacts.importCsv": { needs: "contacts.write", run: (_, [csv]) => contacts.importCsv(orgs.active(), big(csv)) },
+  "contacts.preview": { needs: "contacts.read", run: (_, [text, mapping]) => contacts.preview(orgs.active(), big(text), mapping) },
+  "contacts.importFile": { needs: "contacts.write", run: (_, [text, o]) => contacts.importFile(orgs.active(), big(text), obj(o)) },
+  "contacts.exportCsv": { needs: "contacts.read", run: (_, [sel]) => contacts.exportCsv(orgs.active(), selection(sel)) },
+  "contacts.exportVcard": { needs: "contacts.read", run: (_, [sel]) => contacts.exportVcard(orgs.active(), selection(sel)) },
+  "contacts.company": { needs: "contacts.read", run: (_, [cid]) => contacts.companyPage(orgs.active(), str(cid)) },
+  "contacts.addCompany": { needs: "contacts.write", run: (_, [c]) => contacts.addCompany(orgs.active(), obj(c)) },
+  "contacts.updateCompany": { needs: "contacts.write", run: (_, [cid, c]) => contacts.updateCompany(orgs.active(), str(cid), obj(c)) },
   "contacts.removeCompany": { needs: "contacts.write", run: (_, [cid]) => (contacts.removeCompany(orgs.active(), str(cid)), { ok: true }) },
+  "contacts.removed": { needs: "contacts.read", run: () => contacts.removed(orgs.active()) },
+  "contacts.restore": { needs: "contacts.write", run: (_, [what, rid]) => contacts.restore(orgs.active(), what === "company" ? "company" : "person", str(rid)) },
+  "contacts.forget": { needs: "contacts.write", run: (_, [what, rid]) => (contacts.forget(orgs.active(), what === "company" ? "company" : "person", str(rid)), { ok: true }) },
+  "contacts.addTag": { needs: "contacts.write", run: (_, [name, color]) => contacts.addTag(orgs.active(), name, color) },
+  "contacts.updateTag": { needs: "contacts.write", run: (_, [tid, p]) => contacts.updateTag(orgs.active(), str(tid), obj(p)) },
+  "contacts.removeTag": { needs: "contacts.write", run: (_, [tid]) => (contacts.removeTag(orgs.active(), str(tid)), { ok: true }) },
+  "contacts.addField": { needs: "contacts.write", run: (_, [f]) => contacts.addField(orgs.active(), obj(f)) },
+  "contacts.updateField": { needs: "contacts.write", run: (_, [fid, p]) => contacts.updateField(orgs.active(), str(fid), obj(p)) },
+  "contacts.removeField": { needs: "contacts.write", run: (_, [fid]) => (contacts.removeField(orgs.active(), str(fid)), { ok: true }) },
+  "contacts.restoreField": { needs: "contacts.write", run: (_, [fid]) => contacts.restoreField(orgs.active(), str(fid)) },
+  "contacts.saveList": { needs: "contacts.write", run: (_, [name, f, lid]) => contacts.saveList(orgs.active(), name, f, lid ? str(lid) : undefined) },
+  "contacts.removeList": { needs: "contacts.write", run: (_, [lid]) => (contacts.removeList(orgs.active(), str(lid)), { ok: true }) },
+  "contacts.relate": { needs: "contacts.write", run: (_, [a, b, how, note]) => contacts.relate(orgs.active(), str(a), str(b), how, note) },
+  "contacts.unrelate": { needs: "contacts.write", run: (_, [lid]) => (contacts.unrelate(orgs.active(), str(lid)), { ok: true }) },
+  "contacts.bulk": { needs: "contacts.write", run: (_, [sel, change]) => contacts.bulk(orgs.active(), selection(sel), obj(change)) },
+  "contacts.twins": { needs: "contacts.read", run: () => contacts.twins(orgs.active()) },
+  "contacts.notTwins": { needs: "contacts.write", run: (_, [a, b]) => (contacts.notTwins(orgs.active(), str(a), str(b)), { ok: true }) },
+  "contacts.merge": { needs: "contacts.write", run: (_, [keep, gone, pick]) => contacts.merge(orgs.active(), str(keep), str(gone), obj(pick)) },
   "sales.list": { needs: "sales.read", run: () => ({ deals: deals.list(orgs.active()), stages: STAGES.map((id) => ({ id, name: STAGE_WORDS[id] })) }) },
   "sales.add": { needs: "sales.write", run: (_, [d]) => deals.add(orgs.active(), (d ?? {}) as object) },
   "sales.update": { needs: "sales.write", run: (_, [id, d]) => deals.update(orgs.active(), str(id), (d ?? {}) as object) },

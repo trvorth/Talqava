@@ -55,14 +55,50 @@
     onTheme: (fn) => themeWatchers.push(fn),
     contacts: {
       list: (q = "") => call("contacts.list", q),
+      /** People a filter finds: { q, kind, tags, company, place, has, addedWithin, quietFor, touchedWithin, starred, field, sort, list }. Gives { total, people }. */
+      find: (filter = {}, offset = 0, limit = 200) => call("contacts.find", filter, offset, limit),
+      /** Companies, tags, fields, saved lists, kinds and how many people there are. */
+      overview: () => call("contacts.overview"),
       person: (id) => call("contacts.person", id),
       addPerson: (p) => call("contacts.addPerson", p),
       updatePerson: (id, p) => call("contacts.updatePerson", id, p),
       removePerson: (id) => call("contacts.removePerson", id),
       addNote: (id, text) => call("contacts.addNote", id, text),
+      updateNote: (noteId, patch) => call("contacts.updateNote", noteId, patch),
+      removeNote: (noteId) => call("contacts.removeNote", noteId),
       importCsv: (csv) => call("contacts.importCsv", csv),
+      /** What a CSV or vCard file would bring in, before anything is saved. mapping: a field id per CSV column. */
+      preview: (text, mapping) => call("contacts.preview", text, mapping),
+      /** options: { mapping, twins: "skip" | "fill", tag } */
+      importFile: (text, options = {}) => call("contacts.importFile", text, options),
+      /** selection: { ids } or { filter }. Gives the file's text. */
+      exportCsv: (selection = {}) => call("contacts.exportCsv", selection),
+      exportVcard: (selection = {}) => call("contacts.exportVcard", selection),
+      company: (id) => call("contacts.company", id),
+      addCompany: (c) => call("contacts.addCompany", c),
       updateCompany: (id, c) => call("contacts.updateCompany", id, c),
       removeCompany: (id) => call("contacts.removeCompany", id),
+      /** Recently removed: people and companies kept for 30 days. */
+      removed: () => call("contacts.removed"),
+      restore: (what, id) => call("contacts.restore", what, id),
+      forget: (what, id) => call("contacts.forget", what, id),
+      addTag: (name, color) => call("contacts.addTag", name, color),
+      updateTag: (id, patch) => call("contacts.updateTag", id, patch),
+      removeTag: (id) => call("contacts.removeTag", id),
+      addField: (f) => call("contacts.addField", f),
+      updateField: (id, patch) => call("contacts.updateField", id, patch),
+      removeField: (id) => call("contacts.removeField", id),
+      restoreField: (id) => call("contacts.restoreField", id),
+      saveList: (name, filter, id) => call("contacts.saveList", name, filter, id),
+      removeList: (id) => call("contacts.removeList", id),
+      relate: (a, b, how, note) => call("contacts.relate", a, b, how, note),
+      unrelate: (linkId) => call("contacts.unrelate", linkId),
+      /** change: { tag, untag, kind, starred, remove } */
+      bulk: (selection, change) => call("contacts.bulk", selection, change),
+      twins: () => call("contacts.twins"),
+      notTwins: (a, b) => call("contacts.notTwins", a, b),
+      /** pick: which single fields to take from the one that goes, e.g. { name: "gone" } */
+      merge: (keep, gone, pick = {}) => call("contacts.merge", keep, gone, pick),
     },
     sales: {
       list: () => call("sales.list"),
@@ -110,6 +146,8 @@
       open: (page) => call("ui.open", page),
       /** Opens a document or note in Office's full editor: who may see it, comments, attachments and history. */
       openFile: (id) => call("ui.openFile", id),
+      /** Hands the owner a file to keep (a CSV, a vCard, a text file): Office saves it where their browser saves downloads. */
+      save: (text, name, type = "text/plain") => call("ui.save", { text, name, type }),
     },
     team: {
       /** Opens Office's new-task box with this filled in; the owner sends it, or not. */

@@ -32,6 +32,22 @@ async function answerHere(app: any, name: string, args: any[]) {
     if (!OPENABLE.has(page)) throw new Error("Office has no such page.");
     return void go(page);
   }
+  if (name === "ui.save") {
+    // Only plain text kinds of file, named plainly, so an app cannot hand over a program to run.
+    const a = args[0] ?? {};
+    const type = ({ "text/csv": "text/csv", "text/vcard": "text/vcard", "text/plain": "text/plain", "application/json": "application/json" } as Record<string, string>)[String(a.type)] ?? "text/plain";
+    const name = String(a.name ?? "").replace(/[^\w .()-]+/g, "").trim().slice(0, 100) || "file.txt";
+    if (!/\.(csv|vcf|txt|json)$/i.test(name)) throw new Error("Apps can save CSV, vCard, text and JSON files.");
+    const text = String(a.text ?? "");
+    if (text.length > 50_000_000) throw new Error("That file is too large to save.");
+    const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+    const link = h("a", { href: url, download: name }) as HTMLAnchorElement;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return void toast(`Saved ${name} to your downloads.`);
+  }
   const may = (p: string, what: string) => {
     if (!app.permissions.includes(p)) throw new Error(`${app.name} did not ask to ${what}, so it may not.`);
   };
@@ -68,7 +84,7 @@ async function answerHere(app: any, name: string, args: any[]) {
   }
   return undefined;
 }
-const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "library.upload", "library.raw", "team.ask"]);
+const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "ui.save", "library.upload", "library.raw", "team.ask"]);
 
 /** Opens an added app in the page body. screen says which of its screens, for an app with several (Files). */
 export function appFrameView(app: any, screen = "") {

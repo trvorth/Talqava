@@ -10,9 +10,15 @@ import { orgs } from "./orgs.ts";
 import type { Org } from "./orgs.ts";
 import { openOrgDb } from "./library.ts";
 import { audit } from "./audit.ts";
-import { contacts, type By } from "./contacts.ts";
+import { contacts, onMerge, type By } from "./contacts.ts";
 import { defineTool } from "../core/tooling.ts";
 import type { Tool } from "../core/types.ts";
+
+// When two people in Contacts are merged, their deals go with the one kept. Before Sales was ever opened there is
+// no deals table, and nothing to move.
+onMerge((d, from, to) => {
+  if (d.prepare("select 1 from sqlite_master where type = 'table' and name = 'deals'").get()) d.prepare("update deals set person = ? where person = ?").run(to, from);
+});
 
 /** How far along a deal is, in order. Won and lost are closed. */
 export const STAGES = ["lead", "talking", "proposal", "won", "lost"] as const;
