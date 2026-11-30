@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 export AWS_PROFILE="${AWS_PROFILE:-talqava}" AWS_PAGER=""
 REGION=us-east-2
-VAULT_REGION="${VAULT_REGION:-us-west-2}"
+VAULT_REGION="${VAULT_REGION:-us-east-2}"
 MAIN=talqava-user-data
 VAULT=talqava-user-data-vault
 SECRET=talqava/appwrite-export-key

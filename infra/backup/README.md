@@ -14,8 +14,7 @@ time, and every step is safe to run again. No keys are kept in this folder.
 
 ## What is written but not set up
 
-These steps have **never been run**. They wait for a decision on where the
-second copy lives.
+These steps have **never been run**. They wait for the owner's go-ahead.
 
 | Step | What it makes |
 | --- | --- |
@@ -24,14 +23,14 @@ second copy lives.
 | `export` | A nightly copy of the Appwrite accounts and tables, at 03:00 New York time. |
 | `run-export` | Takes that nightly copy straight away. |
 
-**Why they wait.** The plan puts the vault in Oregon. AWS refuses that: a
-project on the new AWS experience can only store files in its own Region
-(Ohio). Turning on AWS's advanced features lifts the limit, but it cannot be
-undone and it removes the project's spend limit. The steps after it depend on
-the vault. They stop if the vault is missing or belongs to anyone else, so
-nothing can be sent to a stranger's bucket of the same name.
+**Where the vault is.** Ohio, the same Region as the main store. Oregon and
+Virginia were considered, but AWS does not let a project on the new AWS
+experience store files outside its own Region. So the vault protects against
+deletion, mistakes and a stolen key. It does not protect against losing the
+whole Region or the AWS project itself; that needs a second provider.
 
-To use another Region, set `VAULT_REGION` when running the steps.
+The steps stop if the vault is missing or belongs to anyone else, so nothing
+can be sent to a stranger's bucket of the same name.
 
 ## How long things are kept, once it is all running
 
