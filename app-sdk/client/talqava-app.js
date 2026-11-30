@@ -126,11 +126,28 @@
       /** The file itself, as a Blob, to show with URL.createObjectURL. */
       raw: (id) => call("library.raw", id),
       /** Adds a File (or Blob) under name, which may carry sub-folders, into folder ("" for the top). */
-      upload: (file, name, folder = "") => call("library.upload", file, name, folder),
+      upload: (file, name, folder = "", replace = false) => call("library.upload", file, name, folder, replace),
       makeFolder: (parent, name) => call("library.makeFolder", parent, name),
       /** items: [{ kind: "file" | "folder", path }]; name renames a single item. */
       move: (items, to, name) => call("library.move", items, to, name),
       remove: (items) => call("library.remove", items),
+      /** Saves files and folders to the computer's downloads: one file as it is, more as a zip. */
+      download: (items) => call("library.download", items),
+      /** Stars, a colour and tags on a file or folder: { starred, color, tags }. */
+      mark: (path, patch) => call("library.mark", path, patch),
+      /** Notes that a file was opened, for Recent. */
+      opened: (path) => call("library.opened", path),
+      /** Earlier versions of a file, newest first, and bringing one back (what is there now is kept as a version). */
+      versions: (path) => call("library.versions", path),
+      restoreVersion: (path, id) => call("library.restoreVersion", path, id),
+      /** Finds words inside the files, as agents do. */
+      search: (q) => call("library.search", q),
+      /** What takes up room: by folder, by kind, and the largest files. */
+      summary: () => call("library.summary"),
+      /** Deleted files and folders, kept 30 days; putting one back, or removing it for good ("all" for everything). */
+      deleted: () => call("library.deleted"),
+      restore: (id) => call("library.restore", id),
+      purge: (id) => call("library.purge", id),
     },
     /** A small store of the app's own, kept by Office and kept when the app is removed. */
     storage: {

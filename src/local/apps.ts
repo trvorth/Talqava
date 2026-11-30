@@ -27,6 +27,7 @@ import { STAGES, STAGE_WORDS, deals } from "./deals.ts";
 import { workspace, type Page, type PageInfo } from "./workspace.ts";
 import { library, syncLibrary, type LibraryDoc, type LibraryFolder } from "./library.ts";
 import type { Access } from "./library.ts";
+import { drive, type Mark } from "./drive.ts";
 import { HttpError } from "./refusals.ts";
 import { orgs } from "./orgs.ts";
 import { APPS_DIR, DATA, ROOT, appInstalled, getConfig, readJson, saveConfig, writeJson } from "./store.ts";
@@ -296,8 +297,9 @@ const readers = ({ access: a }: { access: Access }) => (a.private ? "Private" : 
 const fileInfo = (p: PageInfo) => ({ id: p.id, kind: p.kind, title: p.title, summary: p.summary, folder: p.folder, tags: p.tags, pinned: p.pinned, remindAt: p.remindAt, private: p.access.private, readers: readers(p), protected: p.protected, parent: p.parent, icon: p.icon, position: p.position, attached: p.attached, comments: p.comments, suggestions: p.suggestions, createdAt: p.createdAt, updatedAt: p.updatedAt, updatedBy: p.updatedBy });
 const fileText = (p: Page) => ({ ...fileInfo(p), markdown: p.markdown, rev: p.rev, files: p.files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size })) });
 // The library: files from the computer. Opening one in the computer's own apps, and who may use it, stay with Office.
-const libFile = (d: LibraryDoc) => ({ id: d.id, path: d.path, name: d.name, type: d.type, size: d.size, modified: d.modified, readable: d.readable, problem: d.problem, private: d.access.private, readers: readers(d), level: d.level });
-const libFolder = (f: LibraryFolder) => ({ path: f.path, name: f.name, files: f.files, folders: f.folders, private: f.access.private, readers: readers(f) });
+const marked = (m?: Mark) => ({ starred: m?.starred ?? false, color: m?.color ?? "", tags: m?.tags ?? [], openedAt: m?.openedAt ?? 0 });
+const libFile = (d: LibraryDoc, m?: Mark, versions = 0) => ({ id: d.id, path: d.path, name: d.name, type: d.type, size: d.size, modified: d.modified, readable: d.readable, problem: d.problem, private: d.access.private, readers: readers(d), level: d.level, versions, ...marked(m) });
+const libFolder = (f: LibraryFolder, m?: Mark) => ({ path: f.path, name: f.name, files: f.files, folders: f.folders, private: f.access.private, readers: readers(f), ...marked(m) });
 const libItems = (v: unknown) => (Array.isArray(v) ? v : []).slice(0, 500).map((i: any) => ({ kind: i?.kind === "folder" ? ("folder" as const) : ("file" as const), path: str(i?.path, 1000) }));
 /** The kinds of file an app may make. Sheets and slides come as their screens move. */
 const MAKES = new Set(["note", "doc", "page"]);
@@ -386,9 +388,28 @@ const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: 
     run: async () => {
       const org = orgs.active();
       await syncLibrary(org).catch(() => {});
-      return { files: library.list(org).map(libFile), folders: library.folders(org).map(libFolder), deleted: library.deleted(org).length };
+      const marks = drive.marks(org);
+      const versions = drive.versionCounts(org);
+      return { files: library.list(org).map((d) => libFile(d, marks.get(d.path), versions.get(d.path))), folders: library.folders(org).map((f) => libFolder(f, marks.get(f.path))), deleted: library.deleted(org).length, tags: drive.tags(org) };
     },
   },
+  // The drive: stars, colours, tags, recent, earlier versions, Deleted, search and what takes up room (drive.ts).
+  "library.mark": { needs: "files.write", run: (_, [p, patch]) => drive.mark(orgs.active(), str(p, 1000), obj(patch)) },
+  "library.opened": { needs: "files.read", run: (_, [p]) => (drive.opened(orgs.active(), str(p, 1000)), { ok: true }) },
+  "library.versions": { needs: "files.read", run: (_, [p]) => drive.versions(orgs.active(), str(p, 1000)) },
+  "library.restoreVersion": { needs: "files.write", run: (_, [p, vid]) => drive.restoreVersion(orgs.active(), str(p, 1000), str(vid, 40)) },
+  "library.search": {
+    needs: "files.read",
+    run: async (_, [q]) => {
+      const org = orgs.active();
+      await syncLibrary(org).catch(() => {});
+      return library.search(org, null, str(q, 200), 30);
+    },
+  },
+  "library.summary": { needs: "files.read", run: () => drive.summary(orgs.active()) },
+  "library.deleted": { needs: "files.read", run: () => library.deleted(orgs.active()) },
+  "library.restore": { needs: "files.write", run: (_, [tid]) => library.restore(orgs.active(), str(tid, 40)) },
+  "library.purge": { needs: "files.write", run: (_, [tid]) => library.purge(orgs.active(), tid === "all" ? "all" : str(tid, 40)) },
   "library.text": { needs: "files.read", run: (_, [id]) => library.read(orgs.active(), null, Number(id), 1, 60_000) },
   "library.makeFolder": { needs: "files.write", run: (_, [parent, name]) => library.makeFolder(orgs.active(), str(parent, 1000), str(name)) },
   "library.move": { needs: "files.write", run: (_, [items, to, name]) => library.move(orgs.active(), libItems(items), str(to, 1000), name === undefined || name === null ? undefined : str(name)) },

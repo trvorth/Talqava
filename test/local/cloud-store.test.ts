@@ -7,7 +7,8 @@ import crypto from "node:crypto";
 
 delete process.env.TALQAVA_ACCOUNT_URL;
 const C = await import("../../src/local/cloud-store.ts");
-const S3 = await import("../../appwrite/functions/support/src/s3.js");
+// The function is plain JavaScript that runs on the accounts service; its signing is checked here.
+const S3: any = await import("../../appwrite/functions/support/src/s3.js" as string);
 
 const session = { token: "t0ken", userId: "user1" };
 const key = crypto.randomBytes(32);

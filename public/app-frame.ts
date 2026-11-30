@@ -61,9 +61,10 @@ async function answerHere(app: any, name: string, args: any[]) {
   // Files from the computer go to the library through Office's own upload, and come back to be shown as they are.
   if (name === "library.upload") {
     may("files.write", "add files to your library");
-    const [file, rel, folder] = args;
+    const [file, rel, folder, replace] = args;
     if (!(file instanceof Blob)) throw new Error("Choose a file to add.");
-    const res = await fetch(`/api/library/upload?name=${encodeURIComponent(String(rel ?? "file").slice(0, 500))}&folder=${encodeURIComponent(String(folder ?? "").slice(0, 1000))}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
+    // replace: put it in place of the file with that name, which is kept as an earlier version.
+    const res = await fetch(`/api/library/upload?name=${encodeURIComponent(String(rel ?? "file").slice(0, 500))}&folder=${encodeURIComponent(String(folder ?? "").slice(0, 1000))}${replace === true ? "&replace=1" : ""}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
     const out = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(out.error ?? "That file could not be added.");
     return out;
@@ -75,6 +76,22 @@ async function answerHere(app: any, name: string, args: any[]) {
     if (Number(res.headers.get("content-length")) > 40_000_000) throw new Error("That file is too large to show here. Open it on this computer.");
     return await res.blob();
   }
+  if (name === "library.download") {
+    // Files and folders, saved where the browser saves downloads: one file as it is, more as a zip.
+    may("files.read", "see your files");
+    const chosen = (Array.isArray(args[0]) ? args[0] : []).slice(0, 500).map((i: any) => ({ kind: i?.kind === "folder" ? "folder" : "file", path: String(i?.path ?? "").slice(0, 1000) }));
+    if (!chosen.length) throw new Error("Choose something to download.");
+    const res = await fetch("/api/library/download", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items: chosen }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That could not be downloaded.");
+    const fileName = decodeURIComponent(res.headers.get("x-file-name") ?? "Files.zip");
+    const url = URL.createObjectURL(await res.blob());
+    const link = h("a", { href: url, download: fileName }) as HTMLAnchorElement;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return void toast(`Saved ${fileName} to your downloads.`);
+  }
   if (name === "team.ask") {
     if (!app.permissions.includes("team.ask")) throw new Error(`${app.name} did not ask to hand work to your team, so it may not.`);
     if (!activeOrg().members.length) throw new Error("There is nobody on your team yet. Add someone under Team first.");
@@ -84,7 +101,7 @@ async function answerHere(app: any, name: string, args: any[]) {
   }
   return undefined;
 }
-const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "ui.save", "library.upload", "library.raw", "team.ask"]);
+const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "ui.save", "library.upload", "library.raw", "library.download", "team.ask"]);
 
 /** Opens an added app in the page body. screen says which of its screens, for an app with several (Files). */
 export function appFrameView(app: any, screen = "") {

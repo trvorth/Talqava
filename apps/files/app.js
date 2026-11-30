@@ -503,15 +503,37 @@ function linkMenu(menu, q, at) {
   placeMenu(menu, at);
 }
 
-// ---------- the library: files from the computer ----------
-const L = { data: { files: [], folders: [], deleted: 0 }, path: "", find: "", preview: null, url: null };
+// ---------- the library: a full drive of the files on this computer ----------
+// Folders, any kind of file, stars, colours and tags, Recent, earlier versions, Deleted, search by name and inside
+// files, list or grid, sorting, picking several at once, zip downloads and what takes up room. Everything here works
+// with no account; the files stay real files in the library folder on this computer.
+const L = {
+  data: { files: [], folders: [], deleted: 0, tags: [] },
+  path: "",
+  place: "folder", // folder, starred, recent, tag, deleted, room, found
+  tag: "",
+  find: "",
+  hits: [],
+  layout: "list",
+  sort: "name",
+  desc: false,
+  picked: new Set(),
+  preview: null,
+  url: null,
+  thumbs: new Map(),
+  deletedList: [],
+  room: null,
+};
 const PICTURE = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
 const VIDEO = new Set(["mp4", "webm", "mov"]);
 const SOUND = new Set(["mp3", "m4a", "wav", "ogg"]);
+const COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"];
 const parentOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 const baseOf = (p) => p.slice(p.lastIndexOf("/") + 1);
-const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
-const keepPlace = () => talqava.storage.set("library", { path: L.path }).catch(() => {});
+const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
+const keyOf = (item) => `${item.kind}:${item.path}`;
+const itemOf = (key) => ({ kind: key.startsWith("folder:") ? "folder" : "file", path: key.slice(key.indexOf(":") + 1) });
+const keepPlace = () => talqava.storage.set("library", { path: L.path, layout: L.layout, sort: L.sort, desc: L.desc }).catch(() => {});
 
 async function libLoad() {
   try {
@@ -522,60 +544,108 @@ async function libLoad() {
   }
   if (L.path && !L.data.folders.some((f) => f.path === L.path)) L.path = "";
   if (L.preview && !L.data.files.some((f) => f.id === L.preview)) L.preview = null;
+  const exists = new Set([...L.data.files.map((f) => `file:${f.path}`), ...L.data.folders.map((f) => `folder:${f.path}`)]);
+  for (const k of [...L.picked]) if (!exists.has(k)) L.picked.delete(k);
+  if (L.place === "deleted") L.deletedList = await talqava.library.deleted().catch(() => []);
   libDraw();
 }
-const go = (path) => ((L.path = path), (L.find = ""), (L.preview = null), keepPlace(), libDraw());
+const go = (path, place = "folder", extra = {}) => {
+  Object.assign(L, { path, place, find: "", hits: [], preview: null, ...extra });
+  L.picked.clear();
+  keepPlace();
+  if (place === "deleted") return libLoad();
+  if (place === "room") return talqava.library.summary().then((r) => ((L.room = r), libDraw()), (err) => banner(err.message));
+  libDraw();
+};
 
+// ---------- adding files ----------
 async function libUpload(list, into = L.path) {
+  list = list.filter((x) => x.file.size > 0);
+  if (!list.length) return;
+  // A file with the same name already there: replace it (the old one is kept as an earlier version), or keep both.
+  const there = new Set(L.data.files.map((f) => f.path));
+  const clash = list.filter((x) => there.has(into ? `${into}/${x.rel}` : x.rel));
+  let replace = false;
+  if (clash.length) {
+    const choice = h("select", { "aria-label": "What to do" }, h("option", { value: "replace" }, "Replace them, and keep the old ones as earlier versions"), h("option", { value: "both" }, "Keep both, with a number added to the new name"));
+    const picked = await dialog(
+      clash.length === 1 ? `“${baseOf(clash[0].rel)}” is already here` : `${clash.length} files are already here`,
+      h("div", { class: "form" }, h("p", { class: "note" }, clash.slice(0, 5).map((x) => x.rel).join(", ") + (clash.length > 5 ? "…" : "")), h("label", {}, "What to do", choice)),
+      ["Add", () => choice.value],
+    );
+    if (!picked) return;
+    replace = picked === "replace";
+  }
   const status = $side.querySelector(".status");
   const failed = [];
   let n = 0;
-  for (const { file, rel } of list.filter((x) => x.file.size > 0)) {
+  for (const { file, rel } of list) {
     if (status) status.textContent = `Adding ${++n} of ${list.length}: ${rel}…`;
-    await talqava.library.upload(file, rel, into).catch((err) => failed.push(`${rel}: ${err.message}`));
+    await talqava.library.upload(file, rel, into, replace && there.has(into ? `${into}/${rel}` : rel)).catch((err) => failed.push(`${rel}: ${err.message}`));
   }
   if (status) status.textContent = "";
   if (failed.length) banner(`Not added: ${failed.join(", ")}`);
-  else if (n) talqava.ui.toast(`Added ${count(n, "file", "files")}.`);
+  else talqava.ui.toast(`Added ${count(n, "file", "files")}.`);
   await libLoad();
 }
 
+// ---------- the side ----------
 function libSide() {
   const files = h("input", { type: "file", multiple: true, hidden: true });
   files.addEventListener("change", () => libUpload([...files.files].map((file) => ({ file, rel: file.name }))));
   const folder = h("input", { type: "file", multiple: true, hidden: true, webkitdirectory: "" });
   folder.addEventListener("change", () => libUpload([...folder.files].map((file) => ({ file, rel: file.webkitRelativePath || file.name }))));
-  const q = h("input", { type: "search", class: "search", value: L.find, placeholder: "Find a file by name", "aria-label": "Find a file by name" });
+  const q = h("input", { type: "search", class: "search", value: L.find, placeholder: "Find files (press / )", "aria-label": "Find files by name" });
   q.addEventListener("input", () => {
     L.find = q.value;
+    L.hits = [];
+    L.picked.clear();
     libDraw();
     const again = $side.querySelector("input[type=search]");
     again.focus();
     again.setSelectionRange(again.value.length, again.value.length);
   });
-  const top = L.data.folders.filter((f) => !f.path.includes("/"));
-  const pick = (label, path, n) => h("button", { class: `plain pick ${L.path === path && !L.find ? "on" : ""}`, onclick: () => go(path) }, h("span", { class: "grow" }, label), h("span", { class: "note small" }, String(n)));
+  q.addEventListener("keydown", (e) => e.key === "Enter" && q.value.trim() && searchInside(q.value.trim()));
+  const on = (place, extra = true) => !L.find && L.place === place && extra;
+  const pick = (label, n, isOn, click) => h("button", { class: `plain pick ${isOn ? "on" : ""}`, "aria-current": isOn ? "page" : null, onclick: click }, h("span", { class: "grow" }, label), n == null ? null : h("span", { class: "note small" }, String(n)));
+  const top = L.data.folders.filter((f) => !f.path.includes("/")).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const total = L.data.files.reduce((n, f) => n + f.size, 0);
   fill(
     $side,
-    h("div", { class: "row sidehead" }, h("button", { class: `plain home ${L.path || L.find ? "" : "on"}`, onclick: () => go("") }, "Library"), h("button", { class: "small", onclick: () => files.click() }, "+ Add files")),
-    h("div", { class: "row wrap sidebtns" }, h("button", { class: "plain small", onclick: () => folder.click() }, "Add a folder from your computer"), h("button", { class: "plain small", onclick: newFolder }, "New folder")),
+    h("div", { class: "row sidehead" }, h("button", { class: `plain home ${on("folder", !L.path) ? "on" : ""}`, onclick: () => go("") }, "Library"), h("button", { class: "small primary", onclick: () => files.click() }, "+ Add files")),
+    h("div", { class: "row wrap sidebtns" }, h("button", { class: "plain small", onclick: () => folder.click() }, "Add a folder"), h("button", { class: "plain small", onclick: newFolder }, "New folder")),
     files,
     folder,
     h("p", { class: "status note small", role: "status" }),
     q,
-    h("div", { class: "label" }, "Folders"),
-    pick("Library", "", L.data.files.filter((f) => !f.path.includes("/")).length),
-    top.map((f) => pick(f.name, f.path, f.files)),
-    L.data.deleted ? h("p", { class: "note small calm" }, `${count(L.data.deleted, "item is", "items are")} in Deleted, kept for 30 days.`) : null,
+    L.find.trim() ? h("button", { class: "plain small link", onclick: () => searchInside(L.find.trim()) }, `Search inside files for “${L.find.trim()}”`) : null,
+    h("div", { class: "label" }, "Places"),
+    pick("All files", L.data.files.length, on("folder", !L.path), () => go("")),
+    pick("Starred", L.data.files.filter((f) => f.starred).length + L.data.folders.filter((f) => f.starred).length, on("starred"), () => go("", "starred")),
+    pick("Recent", null, on("recent"), () => go("", "recent")),
+    pick("Deleted", L.data.deleted, on("deleted"), () => go("", "deleted")),
+    L.data.tags.length ? [h("div", { class: "label" }, "Tags"), L.data.tags.map((t) => pick(`# ${t.name}`, t.count, on("tag", L.tag === t.name), () => go("", "tag", { tag: t.name })))] : null,
+    top.length ? [h("div", { class: "label" }, "Folders"), top.map((f) => pick(h("span", {}, f.color ? h("span", { class: `dot c-${f.color}`, "aria-hidden": "true" }) : null, f.name), f.files, on("folder", L.path === f.path || L.path.startsWith(`${f.path}/`)), () => go(f.path)))] : null,
+    h("div", { class: "label" }, "On this computer"),
+    pick(`${size(total)} in ${count(L.data.files.length, "file", "files")}`, null, on("room"), () => go("", "room")),
   );
 }
 
+async function searchInside(q) {
+  const hits = await act(() => talqava.library.search(q));
+  if (!hits) return;
+  Object.assign(L, { place: "found", hits, preview: null });
+  L.picked.clear();
+  libDraw();
+}
+
+// ---------- doing things to files and folders ----------
 async function newFolder() {
   const box = h("input", { "aria-label": "Folder name", maxlength: 120 });
   const name = await dialog("New folder", h("div", { class: "form" }, h("label", {}, `In ${L.path ? baseOf(L.path) : "the Library"}`, box)), ["Make folder", () => box.value.trim()]);
   if (!name) return;
   const made = await act(() => talqava.library.makeFolder(L.path, name));
-  if (made) (L.path = made.path), keepPlace(), await libLoad();
+  if (made) (L.path = made.path), (L.place = "folder"), keepPlace(), await libLoad();
 }
 
 async function rename(item) {
@@ -586,55 +656,306 @@ async function rename(item) {
   if (await act(() => talqava.library.move([item], parentOf(item.path), name), `Renamed to “${name}”.`)) await libLoad();
 }
 
-async function moveItem(item) {
-  const places = [{ path: "", name: "Library (the top)" }, ...L.data.folders.filter((f) => !(item.kind === "folder" && (f.path === item.path || f.path.startsWith(`${item.path}/`)))).map((f) => ({ path: f.path, name: f.path.split("/").join(" › ") }))];
-  const box = h("select", { "aria-label": "Move to" }, places.map((p) => h("option", { value: p.path }, p.name)));
-  box.value = parentOf(item.path);
-  const to = await dialog(`Move “${baseOf(item.path)}”`, h("div", { class: "form" }, h("label", {}, "Move to", box)), ["Move", () => box.value]);
-  if (to == null || to === parentOf(item.path)) return;
-  if (await act(() => talqava.library.move([item], to), `Moved to ${to ? baseOf(to) : "the top of the Library"}.`)) await libLoad();
+/** Renames several at once: words found in their names are replaced, and they can be numbered in order. */
+async function renameMany(items) {
+  const find = h("input", { "aria-label": "Find in names", placeholder: "e.g. IMG_" });
+  const put = h("input", { "aria-label": "Replace with", placeholder: "e.g. Trip " });
+  const numbered = h("input", { type: "checkbox", style: "width:auto" });
+  const shown = h("ul", { class: "note small" });
+  const named = (item, i) => {
+    const base = baseOf(item.path);
+    const dot = item.kind === "file" && base.lastIndexOf(".") > 0 ? base.lastIndexOf(".") : base.length;
+    let stem = base.slice(0, dot);
+    if (find.value) stem = stem.split(find.value).join(put.value);
+    else if (put.value) stem = put.value + stem;
+    if (numbered.checked) stem = `${put.value || stem} ${String(i + 1).padStart(String(items.length).length, "0")}`.trim();
+    return stem + base.slice(dot);
+  };
+  const redraw = () => fill(shown, items.slice(0, 6).map((it, i) => h("li", {}, `${baseOf(it.path)} → ${named(it, i)}`)), items.length > 6 ? h("li", {}, "…") : null);
+  for (const el of [find, put, numbered]) el.addEventListener("input", redraw);
+  redraw();
+  const ok = await dialog(
+    `Rename ${count(items.length, "item", "items")}`,
+    h("div", { class: "form" }, h("div", { class: "row two" }, h("label", {}, "Find", find), h("label", {}, "Replace with", put)), h("label", { class: "row" }, numbered, "Number them in order instead, after the words above"), shown),
+    ["Rename", () => true],
+  );
+  if (!ok) return;
+  let done = 0;
+  for (const [i, item] of items.entries()) {
+    const name = named(item, i);
+    if (name && name !== baseOf(item.path) && (await act(() => talqava.library.move([item], parentOf(item.path), name)))) done++;
+  }
+  talqava.ui.toast(`Renamed ${count(done, "item", "items")}.`);
+  await libLoad();
 }
 
-async function removeItem(item) {
-  const what = `“${baseOf(item.path)}”${item.kind === "folder" ? " and everything in it" : ""}`;
+async function moveItems(items) {
+  const inside = (f) => items.some((i) => i.kind === "folder" && (f.path === i.path || f.path.startsWith(`${i.path}/`)));
+  const places = [{ path: "", name: "Library (the top)" }, ...L.data.folders.filter((f) => !inside(f)).map((f) => ({ path: f.path, name: f.path.split("/").join(" › ") }))];
+  const box = h("select", { "aria-label": "Move to" }, places.map((p) => h("option", { value: p.path }, p.name)));
+  box.value = parentOf(items[0].path);
+  const to = await dialog(items.length === 1 ? `Move “${baseOf(items[0].path)}”` : `Move ${count(items.length, "item", "items")}`, h("div", { class: "form" }, h("label", {}, "Move to", box)), ["Move", () => box.value]);
+  if (to == null) return;
+  const going = items.filter((i) => parentOf(i.path) !== to);
+  if (going.length && (await act(() => talqava.library.move(going, to), `Moved to ${to ? baseOf(to) : "the top of the Library"}.`))) L.picked.clear(), await libLoad();
+}
+
+async function removeItems(items) {
+  const what = items.length === 1 ? `“${baseOf(items[0].path)}”${items[0].kind === "folder" ? " and everything in it" : ""}` : count(items.length, "item", "items");
   if (!(await talqava.ui.confirm(`Delete ${what}?`, "It goes to Deleted, where you can put it back for 30 days. Agents can no longer use it.", "Delete"))) return;
-  if (item.kind === "file" && L.data.files.find((f) => f.id === L.preview)?.path === item.path) L.preview = null;
-  if (await act(() => talqava.library.remove([item]), `Deleted ${what}.`)) await libLoad();
+  if (items.some((i) => i.kind === "file" && L.data.files.find((f) => f.id === L.preview)?.path === i.path)) L.preview = null;
+  if (await act(() => talqava.library.remove(items), `Deleted ${what}.`)) L.picked.clear(), await libLoad();
+}
+
+const download = (items) => act(() => talqava.library.download(items));
+const markOf = (item) => (item.kind === "folder" ? L.data.folders : L.data.files).find((x) => x.path === item.path) ?? { starred: false, color: "", tags: [] };
+
+async function star(items, starred) {
+  for (const i of items) await act(() => talqava.library.mark(i.path, { starred }));
+  await libLoad();
+}
+
+async function colorItems(items) {
+  const box = h("select", { "aria-label": "Colour" }, h("option", { value: "" }, "No colour"), COLORS.map((c) => h("option", { value: c }, c[0].toUpperCase() + c.slice(1))));
+  box.value = markOf(items[0]).color;
+  const color = await dialog("Colour", h("div", { class: "form" }, h("label", {}, "Mark with", box)), ["Set colour", () => box.value]);
+  if (color == null) return;
+  for (const i of items) await act(() => talqava.library.mark(i.path, { color }));
+  await libLoad();
+}
+
+async function tagItems(items) {
+  const shared = items.map((i) => markOf(i).tags).reduce((a, b) => a.filter((t) => b.includes(t)));
+  const box = h("input", { value: shared.join(", "), "aria-label": "Tags", placeholder: "e.g. invoices, 2026" });
+  const known = L.data.tags.length ? h("p", { class: "note small" }, `In use: ${L.data.tags.map((t) => t.name).join(", ")}`) : null;
+  const want = await dialog(items.length === 1 ? `Tags for “${baseOf(items[0].path)}”` : `Tags for ${count(items.length, "item", "items")}`, h("div", { class: "form" }, h("label", {}, "Tags, separated by commas", box), known), ["Save tags", () => tagsOf(box.value)]);
+  if (!want) return;
+  for (const i of items) {
+    const now = markOf(i).tags;
+    // With several, tags they all had and that were taken off go; everything else each one had stays.
+    const tags = items.length === 1 ? want : [...new Set([...now.filter((t) => !shared.includes(t)), ...want])];
+    await act(() => talqava.library.mark(i.path, { tags }));
+  }
+  await libLoad();
+}
+
+// ---------- what is shown ----------
+function sorted(list, kind) {
+  const by = {
+    name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }),
+    modified: (a, b) => (a.modified ?? 0) - (b.modified ?? 0),
+    size: (a, b) => (kind === "file" ? a.size - b.size : a.files - b.files),
+    type: (a, b) => (a.type ?? "").localeCompare(b.type ?? "") || a.name.localeCompare(b.name),
+    opened: (a, b) => a.openedAt - b.openedAt,
+  }[L.place === "recent" ? "opened" : L.sort];
+  const out = [...list].sort(by);
+  return L.desc !== (L.place === "recent") ? out.reverse() : out;
+}
+
+function shownNow() {
+  const find = L.find.trim().toLowerCase();
+  const F = L.data.files;
+  const D = L.data.folders;
+  if (find) return { title: `Named like “${L.find.trim()}”`, folders: D.filter((f) => f.name.toLowerCase().includes(find)), files: F.filter((f) => f.name.toLowerCase().includes(find)), wide: true };
+  if (L.place === "starred") return { title: "Starred", folders: D.filter((f) => f.starred), files: F.filter((f) => f.starred), wide: true };
+  if (L.place === "recent") return { title: "Recent", folders: [], files: F.filter((f) => f.openedAt).slice(0, 200), wide: true };
+  if (L.place === "tag") return { title: `# ${L.tag}`, folders: D.filter((f) => f.tags.includes(L.tag)), files: F.filter((f) => f.tags.includes(L.tag)), wide: true };
+  return { title: null, folders: D.filter((f) => parentOf(f.path) === L.path), files: F.filter((f) => parentOf(f.path) === L.path), wide: false };
 }
 
 function libDraw() {
   libSide();
   if (L.url) URL.revokeObjectURL(L.url), (L.url = null);
-  const find = L.find.trim().toLowerCase();
-  const folders = (find ? L.data.folders.filter((f) => f.name.toLowerCase().includes(find)) : L.data.folders.filter((f) => parentOf(f.path) === L.path)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const files = (find ? L.data.files.filter((f) => f.name.toLowerCase().includes(find)) : L.data.files.filter((f) => parentOf(f.path) === L.path)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (L.place === "deleted" && !L.find) return drawDeleted();
+  if (L.place === "room" && !L.find) return drawRoom();
+  if (L.place === "found" && !L.find.trim()) L.place = "folder";
+  if (L.place === "found") return drawFound();
+  const now = shownNow();
+  const folders = sorted(now.folders, "folder");
+  const files = sorted(now.files, "file");
   const crumbs = [["", "Library"], ...L.path.split("/").filter(Boolean).map((_, i, all) => [all.slice(0, i + 1).join("/"), all[i]])];
-  const acts = (item) =>
+  const preview = L.data.files.find((f) => f.id === L.preview);
+  const all = [...folders.map((f) => ({ kind: "folder", path: f.path })), ...files.map((f) => ({ kind: "file", path: f.path }))];
+  fill(
+    $main,
+    h("div", { class: "intro" }, h("h1", {}, now.title ?? "Library"), now.title ? null : h("p", { class: "lead" }, "Your files, kept on this computer. Drop files here to add them. Each file or folder is either open to your agents or private.")),
+    now.title ? null : h("nav", { class: "row wrap crumbs", "aria-label": "Folder path" }, crumbs.map(([p, name], i) => [i ? h("span", { class: "note", "aria-hidden": "true" }, "›") : null, h("button", { class: `plain crumb ${i === crumbs.length - 1 ? "here" : ""}`, "aria-current": i === crumbs.length - 1 ? "page" : null, onclick: () => go(p) }, name)])),
+    toolbarOf(all),
+    preview ? previewOf(preview) : null,
+    folders.length || files.length
+      ? L.layout === "grid"
+        ? h("div", { class: "fgrid" }, folders.map((f) => tileOf(f, "folder", now.wide)), files.map((d) => tileOf(d, "file", now.wide)))
+        : h("div", { class: "card flist" }, folders.map((f) => rowOf(f, "folder", now.wide)), files.map((d) => rowOf(d, "file", now.wide)))
+      : h("div", { class: "card quiet drop" }, h("b", {}, L.find ? "Nothing by that name." : L.place === "starred" ? "Nothing starred yet." : L.place === "recent" ? "Nothing opened yet." : "Nothing here yet."), L.find || L.place !== "folder" ? null : h("p", { class: "note" }, "Drop files here, or press + Add files.")),
+  );
+  if (L.layout === "grid") loadThumbs(files);
+}
+
+function toolbarOf(all) {
+  const picked = [...L.picked].map(itemOf);
+  if (picked.length) {
+    const files = picked.filter((i) => i.kind === "file");
+    const allStarred = picked.every((i) => markOf(i).starred);
+    return h(
+      "div",
+      { class: "row wrap selbar", role: "toolbar", "aria-label": "Chosen items" },
+      h("b", { class: "grow" }, `${count(picked.length, "item", "items")} chosen`),
+      h("button", { class: "small", onclick: () => star(picked, !allStarred) }, allStarred ? "Unstar" : "Star"),
+      h("button", { class: "small", onclick: () => tagItems(picked) }, "Tags"),
+      h("button", { class: "small", onclick: () => colorItems(picked) }, "Colour"),
+      h("button", { class: "small", onclick: () => moveItems(picked) }, "Move"),
+      h("button", { class: "small", onclick: () => renameMany(picked) }, "Rename"),
+      h("button", { class: "small", onclick: () => download(picked) }, files.length === 1 && picked.length === 1 ? "Download" : "Download as zip"),
+      h("button", { class: "small danger", onclick: () => removeItems(picked) }, "Delete"),
+      h("button", { class: "plain small", onclick: () => (L.picked.clear(), libDraw()) }, "Clear"),
+    );
+  }
+  const sortBox = h("select", { class: "sortbox", "aria-label": "Sort by", disabled: L.place === "recent" }, [["name", "Name"], ["modified", "Date changed"], ["size", "Size"], ["type", "Kind"]].map(([v, t]) => h("option", { value: v }, t)));
+  sortBox.value = L.sort;
+  sortBox.addEventListener("change", () => ((L.sort = sortBox.value), keepPlace(), libDraw()));
+  return h(
+    "div",
+    { class: "row wrap viewbar" },
+    all.length ? h("button", { class: "plain small", onclick: () => (all.forEach((i) => L.picked.add(keyOf(i))), libDraw()) }, "Choose all") : null,
+    h("span", { class: "grow" }),
+    h("label", { class: "row inline" }, h("span", { class: "note small" }, "Sort"), sortBox),
+    h("button", { class: "plain small", "aria-label": L.desc ? "Sorted high to low" : "Sorted low to high", onclick: () => ((L.desc = !L.desc), keepPlace(), libDraw()) }, L.desc ? "↓" : "↑"),
+    h("div", { class: "row seg", role: "group", "aria-label": "Show as" }, h("button", { class: `small ${L.layout === "list" ? "on" : ""}`, "aria-pressed": L.layout === "list", onclick: () => ((L.layout = "list"), keepPlace(), libDraw()) }, "List"), h("button", { class: `small ${L.layout === "grid" ? "on" : ""}`, "aria-pressed": L.layout === "grid", onclick: () => ((L.layout = "grid"), keepPlace(), libDraw()) }, "Grid")),
+  );
+}
+
+const badge = (type) => h("span", { class: "fkind", "aria-hidden": "true" }, (type || "file").slice(0, 4).toUpperCase());
+const chips = (x) => [x.color ? h("span", { class: `dot c-${x.color}`, title: x.color, "aria-label": `Colour: ${x.color}` }) : null, x.tags.map((t) => h("span", { class: "tag" }, `#${t}`))];
+const subOf = (x, kind, wide) =>
+  kind === "folder"
+    ? `${count(x.files, "file", "files")}${x.folders ? `, ${count(x.folders, "folder", "folders")}` : ""} · ${x.readers}${wide && parentOf(x.path) ? ` · in ${parentOf(x.path)}` : ""}`
+    : `${size(x.size)}${x.modified ? ` · ${day(new Date(x.modified).toISOString())}` : ""}${x.versions ? ` · ${count(x.versions, "earlier version", "earlier versions")}` : ""} · ${x.readers}${wide && parentOf(x.path) ? ` · in ${parentOf(x.path)}` : ""}`;
+const openItem = (x, kind) => (kind === "folder" ? go(x.path) : ((L.preview = L.preview === x.id ? null : x.id), L.preview && talqava.library.opened(x.path).catch(() => {}), libDraw()));
+
+function pickBox(x, kind) {
+  const k = keyOf({ kind, path: x.path });
+  const box = h("input", { type: "checkbox", class: "pickbox", "aria-label": `Choose ${x.name}`, checked: L.picked.has(k) });
+  box.addEventListener("change", () => (box.checked ? L.picked.add(k) : L.picked.delete(k), libDraw()));
+  return box;
+}
+const starBtn = (x, kind) => h("button", { class: `plain star ${x.starred ? "on" : ""}`, "aria-label": x.starred ? `Unstar ${x.name}` : `Star ${x.name}`, "aria-pressed": x.starred, onclick: (e) => (e.stopPropagation(), star([{ kind, path: x.path }], !x.starred)) }, x.starred ? "★" : "☆");
+
+function rowOf(x, kind, wide) {
+  const item = { kind, path: x.path };
+  const on = kind === "file" && x.id === L.preview;
+  return h(
+    "div",
+    { class: `frow ${on || L.picked.has(keyOf(item)) ? "on" : ""}` },
+    pickBox(x, kind),
+    h("button", { class: "plain fmain", onclick: () => openItem(x, kind) }, kind === "folder" ? h("span", { class: `fkind folder ${x.color ? `c-${x.color}` : ""}`, "aria-hidden": "true" }, "▸") : badge(x.type), h("span", { class: "words" }, h("b", {}, x.name), h("span", { class: "note small" }, subOf(x, kind, wide)))),
+    h("span", { class: "row marks" }, chips(x)),
+    starBtn(x, kind),
     h(
       "span",
       { class: "rowacts" },
-      [["Rename", rename], ["Move", moveItem], ["Delete", removeItem]].map(([label, fn]) => h("button", { class: `plain small ${label === "Delete" ? "danger" : ""}`, "aria-label": `${label} ${baseOf(item.path)}`, onclick: (e) => (e.stopPropagation(), fn(item)) }, label)),
-    );
-  const row = (item, kind, name, sub, on, open) => h("div", { class: `frow ${on ? "on" : ""}` }, h("button", { class: "plain fmain", onclick: open }, kind, h("span", { class: "words" }, h("b", {}, name), h("span", { class: "note small" }, sub))), acts(item));
-  const badge = (type) => h("span", { class: "fkind", "aria-hidden": "true" }, (type || "file").slice(0, 4).toUpperCase());
-  const preview = L.data.files.find((f) => f.id === L.preview);
+      [["Rename", () => rename(item)], ["Move", () => moveItems([item])], ["Download", () => download([item])], ["Delete", () => removeItems([item])]].map(([label, fn]) => h("button", { class: `plain small ${label === "Delete" ? "danger" : ""}`, "aria-label": `${label} ${x.name}`, onclick: (e) => (e.stopPropagation(), fn()) }, label)),
+    ),
+  );
+}
+
+function tileOf(x, kind) {
+  const item = { kind, path: x.path };
+  const pic = kind === "file" && PICTURE.has(x.type) && L.thumbs.get(x.id);
+  return h(
+    "div",
+    { class: `ftile ${L.picked.has(keyOf(item)) || (kind === "file" && x.id === L.preview) ? "on" : ""}` },
+    h("div", { class: "row tilehead" }, pickBox(x, kind), h("span", { class: "grow" }), starBtn(x, kind)),
+    h("button", { class: "plain tilebody", onclick: () => openItem(x, kind), "aria-label": x.name }, pic ? h("img", { src: pic, alt: "" }) : kind === "folder" ? h("span", { class: `bigkind folder ${x.color ? `c-${x.color}` : ""}`, "aria-hidden": "true" }, "▸") : h("span", { class: "bigkind", "data-id": kind === "file" && PICTURE.has(x.type) ? x.id : null, "aria-hidden": "true" }, (x.type || "file").slice(0, 4).toUpperCase())),
+    h("b", { class: "tilename" }, x.name),
+    h("span", { class: "row wrap" }, chips(x)),
+  );
+}
+
+/** Small pictures for the grid, loaded a few at a time, and only for pictures under 8 MB. */
+async function loadThumbs(files) {
+  const want = files.filter((f) => PICTURE.has(f.type) && f.size < 8_000_000 && !L.thumbs.has(f.id)).slice(0, 40);
+  for (const f of want) {
+    L.thumbs.set(f.id, null);
+    const blob = await talqava.library.raw(f.id).catch(() => null);
+    if (!blob) continue;
+    L.thumbs.set(f.id, URL.createObjectURL(blob));
+    const spot = $main.querySelector(`.bigkind[data-id="${f.id}"]`);
+    if (spot) spot.replaceWith(h("img", { src: L.thumbs.get(f.id), alt: "" }));
+  }
+}
+
+function drawFound() {
+  const byId = new Map(L.data.files.map((f) => [f.id, f]));
+  const seen = new Set();
+  const hits = L.hits.filter((x) => !seen.has(x.document) && seen.add(x.document) && byId.has(x.document));
   fill(
     $main,
-    h("div", { class: "intro" }, h("h1", {}, "Library"), h("p", { class: "lead" }, "Your files, kept on this computer. Drop files here to add them. Each file or folder is either open to your agents or private.")),
-    h("nav", { class: "row wrap crumbs", "aria-label": "Folder path" }, find ? h("span", { class: "note" }, `Files named like “${L.find.trim()}”`) : crumbs.map(([p, name], i) => [i ? h("span", { class: "note", "aria-hidden": "true" }, "›") : null, h("button", { class: `plain crumb ${i === crumbs.length - 1 ? "here" : ""}`, "aria-current": i === crumbs.length - 1 ? "page" : null, onclick: () => go(p) }, name)])),
-    preview ? previewOf(preview) : null,
-    folders.length || files.length
+    h("div", { class: "intro" }, h("h1", {}, `Inside files: “${L.find.trim()}”`), h("p", { class: "lead" }, "Words found inside your files, on this computer.")),
+    L.preview ? previewOf(byId.get(L.preview)) : null,
+    hits.length
       ? h(
           "div",
           { class: "card flist" },
-          folders.map((f) => row({ kind: "folder", path: f.path }, h("span", { class: "fkind folder", "aria-hidden": "true" }, "▸"), f.name, `${count(f.files, "file", "files")}${f.folders ? `, ${count(f.folders, "folder", "folders")}` : ""} · ${f.readers}${find && parentOf(f.path) ? ` · in ${parentOf(f.path)}` : ""}`, false, () => go(f.path))),
-          files.map((d) => row({ kind: "file", path: d.path }, badge(d.type), d.name, `${size(d.size)}${d.modified ? ` · ${day(new Date(d.modified).toISOString())}` : ""} · ${d.readers}${find && parentOf(d.path) ? ` · in ${parentOf(d.path)}` : ""}`, d.id === L.preview, () => ((L.preview = L.preview === d.id ? null : d.id), libDraw()))),
+          hits.map((x) => {
+            const f = byId.get(x.document);
+            return h("div", { class: `frow ${f.id === L.preview ? "on" : ""}` }, h("button", { class: "plain fmain", onclick: () => openItem(f, "file") }, badge(f.type), h("span", { class: "words" }, h("b", {}, f.name), h("span", { class: "note small" }, `${x.text.replace(/\s+/g, " ").slice(0, 160)}…`))));
+          }),
         )
-      : h("div", { class: "card quiet drop" }, h("b", {}, find ? "Nothing by that name." : "Nothing here yet."), find ? null : h("p", { class: "note" }, "Drop files here, or press + Add files.")),
+      : h("div", { class: "card quiet drop" }, h("b", {}, "No file has those words inside."), h("p", { class: "note" }, "Pictures and files that could not be read are found by name only.")),
+  );
+}
+
+async function drawDeleted() {
+  const list = L.deletedList;
+  fill(
+    $main,
+    h("div", { class: "intro" }, h("h1", {}, "Deleted"), h("p", { class: "lead" }, "Files and folders you deleted, kept for 30 days. Put one back, or remove it for good.")),
+    list.length ? h("div", { class: "row end" }, h("button", { class: "small danger", onclick: async () => (await talqava.ui.confirm("Empty Deleted?", `${count(list.length, "item", "items")} will be removed for good. This cannot be undone.`, "Remove for good")) && (await act(() => talqava.library.purge("all"), "Deleted is empty.")) && libLoad() }, "Empty Deleted")) : null,
+    list.length
+      ? h(
+          "div",
+          { class: "card flist" },
+          list.map((t) =>
+            h(
+              "div",
+              { class: "frow" },
+              h("span", { class: "plain fmain" }, t.kind === "folder" ? h("span", { class: "fkind folder", "aria-hidden": "true" }, "▸") : badge(t.name.includes(".") ? t.name.split(".").pop() : ""), h("span", { class: "words" }, h("b", {}, t.name), h("span", { class: "note small" }, `${size(t.size)} · deleted ${day(t.at)} · from ${parentOf(t.from) || "the Library"}`))),
+              h("span", { class: "row" }, h("button", { class: "small", onclick: async () => (await act(() => talqava.library.restore(t.id), `Put back “${t.name}”.`)) && libLoad() }, "Put back"), h("button", { class: "plain small danger", onclick: async () => (await talqava.ui.confirm(`Remove “${t.name}” for good?`, "This cannot be undone.", "Remove for good")) && (await act(() => talqava.library.purge(t.id))) && libLoad() }, "Remove")),
+            ),
+          ),
+        )
+      : h("div", { class: "card quiet drop" }, h("b", {}, "Nothing deleted.")),
+  );
+}
+
+function drawRoom() {
+  const r = L.room;
+  if (!r) return fill($main, h("p", { class: "note" }, "Loading…"));
+  const bar = (rows, label) => {
+    const most = Math.max(1, ...rows.map((x) => x.bytes));
+    return h("div", { class: "card quiet" }, h("h2", {}, label), rows.map((x) => h("div", { class: "barrow" }, h("span", { class: "barname" }, x.name || "Library (top)"), h("span", { class: "bar" }, h("span", { style: `width:${Math.max(2, (x.bytes / most) * 100)}%` })), h("span", { class: "note small" }, size(x.bytes)))));
+  };
+  fill(
+    $main,
+    h("div", { class: "intro" }, h("h1", {}, "What takes up room"), h("p", { class: "lead" }, `${size(r.bytes)} in ${count(r.files, "file", "files")}, plus ${size(r.versions)} of earlier versions. All of it on this computer.`)),
+    r.byFolder.length ? bar(r.byFolder, "By folder") : null,
+    r.byKind.length ? bar(r.byKind.map((x) => ({ ...x, name: x.name.toUpperCase() })), "By kind of file") : null,
+    r.largest.length
+      ? h(
+          "div",
+          { class: "card flist" },
+          h("h2", { class: "pad" }, "Largest files"),
+          r.largest.map((x) => {
+            const f = L.data.files.find((d) => d.id === x.id);
+            return f ? h("div", { class: "frow" }, h("button", { class: "plain fmain", onclick: () => go(parentOf(f.path), "folder", { preview: f.id }) }, badge(f.type), h("span", { class: "words" }, h("b", {}, f.name), h("span", { class: "note small" }, `${size(f.size)} · in ${parentOf(f.path) || "the Library"}`))), h("span", { class: "rowacts" }, h("button", { class: "plain small danger", onclick: () => removeItems([{ kind: "file", path: f.path }]) }, "Delete"))) : null;
+          }),
+        )
+      : null,
   );
 }
 
 function previewOf(d) {
+  if (!d) return null;
   const view = h("div", { class: "pview" }, h("p", { class: "note" }, "Loading…"));
   const shown = PICTURE.has(d.type) || VIDEO.has(d.type) || SOUND.has(d.type);
   if (shown)
@@ -653,12 +974,34 @@ function previewOf(d) {
       .catch((err) => fill(view, h("p", { class: "note" }, err.message)));
   else fill(view, h("p", { class: "note" }, d.problem ? "Kept, and found by its name only." : "No preview for this kind of file. Open it on this computer to see it."));
   const office = () => talqava.ui.openFile(`library:${d.id}`);
+  const item = { kind: "file", path: d.path };
+  const versions = h("div", { class: "versions" });
+  if (d.versions)
+    talqava.library.versions(d.path).then(
+      (list) =>
+        L.preview === d.id &&
+        fill(
+          versions,
+          h("div", { class: "label" }, "Earlier versions"),
+          list.map((v) => h("div", { class: "row" }, h("span", { class: "grow note" }, `${day(new Date(v.at).toISOString())} · ${size(v.size)}`), h("button", { class: "plain small", onclick: async () => (await talqava.ui.confirm("Bring back this version?", "What is there now is kept as an earlier version, so nothing is lost.", "Bring it back")) && (await act(() => talqava.library.restoreVersion(d.path, v.id), "Brought back the earlier version.")) && libLoad() }, "Bring back"))),
+        ),
+      () => {},
+    );
   return h(
     "section",
     { class: "card quiet preview", "aria-label": `Preview of ${d.name}` },
-    h("div", { class: "row" }, h("b", { class: "grow" }, d.name), h("span", { class: `tag ${d.private ? "" : "shared"}` }, d.readers), h("button", { class: "plain small", "aria-label": "Close preview", onclick: () => ((L.preview = null), libDraw()) }, "✕")),
+    h("div", { class: "row" }, h("b", { class: "grow" }, d.name), chips(d), h("span", { class: `tag ${d.private ? "" : "shared"}` }, d.readers), starBtn(d, "file"), h("button", { class: "plain small", "aria-label": "Close preview", onclick: () => ((L.preview = null), libDraw()) }, "✕")),
     view,
-    h("div", { class: "row wrap" }, h("button", { class: "small primary", onclick: office }, d.type === "pdf" ? "Read it, or open it on this computer" : "Open it on this computer"), h("button", { class: "small", onclick: office }, "Who can use it")),
+    h(
+      "div",
+      { class: "row wrap" },
+      h("button", { class: "small primary", onclick: office }, d.type === "pdf" ? "Read it, or open it on this computer" : "Open it on this computer"),
+      h("button", { class: "small", onclick: () => download([item]) }, "Download"),
+      h("button", { class: "small", onclick: () => tagItems([item]) }, "Tags"),
+      h("button", { class: "small", onclick: () => colorItems([item]) }, "Colour"),
+      h("button", { class: "small", onclick: office }, "Who can use it"),
+    ),
+    versions,
   );
 }
 
@@ -669,7 +1012,23 @@ document.addEventListener("drop", (e) => {
   if (s.screen !== "library" || !e.dataTransfer?.files.length) return;
   e.preventDefault();
   document.body.classList.remove("dropping");
-  libUpload([...e.dataTransfer.files].map((file) => ({ file, rel: file.name })));
+  libUpload([...e.dataTransfer.files].map((file) => ({ file, rel: file.name })), L.place === "folder" ? L.path : "");
+});
+// Keys: / finds, Escape lets go, Delete deletes what is chosen, Ctrl or Cmd + A chooses everything shown.
+document.addEventListener("keydown", (e) => {
+  if (s.screen !== "library" || document.querySelector("dialog[open]")) return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox";
+  if (e.key === "/" && !typing) return e.preventDefault(), $side.querySelector("input[type=search]")?.focus();
+  if (typing) return;
+  if (e.key === "Escape" && (L.picked.size || L.preview)) return L.picked.clear(), (L.preview = null), libDraw();
+  if ((e.key === "Delete" || e.key === "Backspace") && L.picked.size) return e.preventDefault(), removeItems([...L.picked].map(itemOf));
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && ["folder", "starred", "tag"].includes(L.place)) {
+    e.preventDefault();
+    const now = shownNow();
+    now.folders.forEach((f) => L.picked.add(`folder:${f.path}`));
+    now.files.forEach((f) => L.picked.add(`file:${f.path}`));
+    libDraw();
+  }
 });
 
 // ---------- start ----------
@@ -679,7 +1038,8 @@ talqava.ready.then(async (info) => {
     s.screen = "library";
     document.title = "Library";
     $side.setAttribute("aria-label", "Library");
-    L.path = (await talqava.storage.get("library").catch(() => null))?.path ?? "";
+    const kept = (await talqava.storage.get("library").catch(() => null)) ?? {};
+    Object.assign(L, { path: kept.path ?? "", layout: kept.layout === "grid" ? "grid" : "list", sort: ["name", "modified", "size", "type"].includes(kept.sort) ? kept.sort : "name", desc: kept.desc === true });
     return libLoad();
   }
   s.screen = Object.hasOwn(SCREENS, info.screen) ? info.screen : "notes";

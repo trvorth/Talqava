@@ -18,6 +18,7 @@ import { defineTool, htmlToText } from "../core/index.ts";
 import type { Tool } from "../core/index.ts";
 import { DATA, getConfig } from "./store.ts";
 import { memberOf, orgs } from "./orgs.ts";
+import { drive } from "./drive.ts";
 import type { Org } from "./orgs.ts";
 
 export const EVERYONE = "Everyone";
@@ -704,6 +705,8 @@ export const library = {
         db.exec("rollback");
         throw err;
       }
+      // Stars, tags and earlier versions go with it (drive.ts).
+      drive.followMove(org.id, from, rel, item.kind === "folder");
       moved.push(rel);
     }
     await syncLibrary(org);
@@ -763,7 +766,7 @@ export const library = {
     const cutoff = Date.now() - KEEP_DELETED_DAYS * 24 * 3600 * 1000;
     const all = readTrash(org.id);
     const keep = all.filter((t) => new Date(t.at).getTime() >= cutoff && fs.existsSync(path.join(trashHome(org.id), t.id)));
-    for (const t of all) if (!keep.includes(t)) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true });
+    for (const t of all) if (!keep.includes(t)) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true }), drive.forget(org.id, t.from);
     if (keep.length !== all.length) writeTrash(org.id, keep);
     return keep.map(({ access: _a, folderAccess: _f, ...t }) => t).reverse();
   },
@@ -791,7 +794,7 @@ export const library = {
   purge(org: Org, id: unknown | "all") {
     const trash = readTrash(org.id);
     const gone = id === "all" ? trash : trash.filter((t) => t.id === id);
-    for (const t of gone) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true });
+    for (const t of gone) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true }), drive.forget(org.id, t.from);
     writeTrash(org.id, trash.filter((t) => !gone.includes(t)));
     return { removed: gone.length };
   },
