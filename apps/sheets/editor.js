@@ -142,6 +142,9 @@ function buildEditor() {
   };
   e.textColor = colorTool("Text colour", "A", "color");
   e.fillColor = colorTool("Fill colour", "◧", "fill");
+  ed.painterBtn = tool("Copy the look of this cell to others (double-click to keep it on)", "🖌", () => startPainter());
+  ed.painterBtn.setAttribute("aria-pressed", "false");
+  ed.painterBtn.addEventListener("dblclick", () => (stopPainter(), startPainter(true)));
   const sep = () => h("span", { class: "toolsep", "aria-hidden": "true" });
   const toolbar = h(
     "div",
@@ -149,6 +152,7 @@ function buildEditor() {
     tool(`Undo (${KEY}Z)`, "↶", () => undo(true)),
     tool(`Redo (${KEY}Y)`, "↷", () => undo(false)),
     tool(`Print or save as PDF (${KEY}P)`, "⎙", () => printSheet()),
+    ed.painterBtn,
     sep(),
     e.fmt,
     tool("Money: choose the currency", "$", () => null, { attrs: { onclick: null } }),
@@ -236,6 +240,8 @@ function buildEditor() {
       { label: "Cut", key: `${KEY}X`, run: () => (focusGrid(), document.execCommand("cut")) },
       { label: "Copy", key: `${KEY}C`, run: () => (focusGrid(), document.execCommand("copy")) },
       { label: `Paste: press ${KEY}V`, off: true },
+      { label: "Paste values only", key: `${KEY}Shift+V`, off: !ed.clip, run: () => pasteValues() },
+      { label: "Copy the look (format painter)", run: () => startPainter() },
       "-",
       { label: "Fill down", key: `${KEY}D`, off: area(ed.sel) < 2, run: () => fillFromEdge("down") },
       { label: "Fill right", key: `${KEY}R`, off: area(ed.sel) < 2, run: () => fillFromEdge("right") },
@@ -374,6 +380,7 @@ function cellMenu(at) {
     { label: "Cut", key: `${KEY}X`, run: () => (focusGrid(), document.execCommand("cut")) },
     { label: "Copy", key: `${KEY}C`, run: () => (focusGrid(), document.execCommand("copy")) },
     { label: `Paste: press ${KEY}V`, off: true },
+    { label: "Paste values only", key: `${KEY}Shift+V`, off: !ed.clip, run: () => pasteValues() },
     "-",
     whole.cols ? null : { label: nr > 1 ? `Insert ${nr} rows above` : "Insert a row above", run: () => insertLines("row", false) },
     whole.cols ? null : { label: nr > 1 ? `Insert ${nr} rows below` : "Insert a row below", run: () => insertLines("row", true) },

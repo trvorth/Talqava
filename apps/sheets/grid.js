@@ -874,6 +874,7 @@ function dragEnd() {
   const d = ed?.drag;
   if (!d) return;
   ed.drag = null;
+  if (ed.painter && (d.kind === "sel" || d.kind === "col" || d.kind === "row")) return paintSel();
   if (d.kind === "fill" && d.to) {
     const n = d.dir === "down" ? d.to.r2 - ed.sel.r2 : d.dir === "up" ? ed.sel.r1 - d.to.r1 : d.dir === "right" ? d.to.c2 - ed.sel.c2 : ed.sel.c1 - d.to.c1;
     fillCells(d.dir, n);
@@ -971,6 +972,7 @@ function gridKeys(e) {
     if (k === " " && e.shiftKey) return; // leave to the browser
     if (k === " ") return e.preventDefault(), selectCols(ed.sel.c1, ed.sel.c2, false);
     if (low === "k") return e.preventDefault(), editNote();
+    if (low === "v" && e.shiftKey) ed.valuesOnly = true;
     return; // copy, cut and paste come as their own events
   }
   if (k === " " && e.shiftKey) return e.preventDefault(), selectRows(ed.sel.r1, ed.sel.r2);
@@ -1017,6 +1019,7 @@ function gridKeys(e) {
       e.preventDefault();
       return startEdit();
     case "Escape":
+      if (ed.painter) return stopPainter();
       if (ed.clip) (ed.clip = null), render();
       return;
     case " ":
@@ -1091,6 +1094,8 @@ function paste(e) {
   if (!ed || ed.editing || document.activeElement !== ed.keys) return;
   e.preventDefault();
   const text = e.clipboardData.getData("text/plain");
+  // Ctrl+Shift+V pastes only what the cells show: no formulas, no looks.
+  if (ed.valuesOnly) return (ed.valuesOnly = false), pasteValues(text);
   const sh = sheet();
   const at = { col: ed.sel.c1, row: ed.sel.r1 };
   const list = [];
@@ -1130,6 +1135,20 @@ function paste(e) {
     if (rows.length * (rows[0]?.length ?? 0) > 200_000) return banner("That is too much to paste at once. Paste it in parts, or bring it in as a file.");
     rows.forEach((line, i) => line.forEach((v, j) => at.col + j < E.MAX_COLS && at.row + i < E.MAX_ROWS && list.push([at.col + j, at.row + i, v])));
   }
+  putPasted(list, at);
+}
+/** Pastes what copied cells show, as plain values: formulas become their answers, and the cells keep their own looks. */
+function pasteValues(text = ed?.clip?.tsv) {
+  if (!ed || text == null) return talqava.ui.toast(`Copy some cells first, then paste with ${KEY}Shift+V.`);
+  const at = { col: ed.sel.c1, row: ed.sel.r1 };
+  const rows = parseCsv(String(text).replace(/\r?\n$/, ""), "\t");
+  if (rows.length * (rows[0]?.length ?? 0) > 200_000) return banner("That is too much to paste at once. Paste it in parts, or bring it in as a file.");
+  const list = [];
+  rows.forEach((line, i) => line.forEach((v, j) => at.col + j < E.MAX_COLS && at.row + i < E.MAX_ROWS && list.push([at.col + j, at.row + i, String(v).startsWith("=") ? `'${v}` : v])));
+  before();
+  putPasted(list, at);
+}
+function putPasted(list, at) {
   if (!list.length) return;
   const maxC = Math.max(...list.map((x) => x[0]));
   const maxR = Math.max(...list.map((x) => x[1]));
@@ -1224,6 +1243,29 @@ function clearContents() {
   const list = filledIn(ed.sel).map(([c, r]) => [c, r, ""]);
   if (!list.length) return;
   setCells(list);
+}
+/** The format painter: takes the look of the active cell, and gives it to the next cells chosen. Twice keeps it on. */
+function startPainter(keep = false) {
+  if (ed.painter) return stopPainter();
+  const sh = sheet();
+  ed.painter = { style: { ...E.styleAt(sh, ed.active.col, ed.active.row) }, format: E.formatOf(sh, ed.active.col, ed.active.row), keep };
+  document.body.classList.add("painting");
+  ed.painterBtn?.setAttribute("aria-pressed", "true");
+  talqava.ui.toast(keep ? "Choose cells to give this look to. Press Esc when done." : "Choose the cells to give this look to.");
+}
+function stopPainter() {
+  ed.painter = null;
+  document.body.classList.remove("painting");
+  ed.painterBtn?.setAttribute("aria-pressed", "false");
+}
+function paintSel() {
+  const p = ed.painter;
+  before();
+  E.clearStyle(sheet(), ed.sel);
+  if (Object.keys(p.style).length) E.setStyle(sheet(), ed.sel, p.style);
+  E.setFormat(sheet(), ed.sel, p.format);
+  if (!p.keep) stopPainter();
+  changed();
 }
 function clearLooks() {
   before();
