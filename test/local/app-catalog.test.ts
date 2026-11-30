@@ -86,7 +86,7 @@ test("adding, removing and adding again: the app's package comes and goes, what 
     return { list0, added, gone, kept, back: store.hasApp("contacts"), people: (await apps.appCall("contacts", "contacts.list", [])).people.map((p) => p.name) };
   `,
   );
-  assert.deepEqual(r.list0, [["contacts", false], ["files", false]]);
+  assert.deepEqual(r.list0, [["contacts", false], ["files", false], ["projects", false], ["sales", false], ["sheets", false], ["slides", false]]);
   assert.equal(r.added, true);
   assert.equal(r.gone, false);
   assert.deepEqual(r.kept, ["Dana Reyes"]);
@@ -182,4 +182,43 @@ test("a newer version is offered as an update, says what more it asks for, and k
   assert.deepEqual(r.before.asksMore, ["Hand work to your team. You see the task and say yes before it starts"]);
   assert.equal(r.now, "1.1.0");
   assert.deepEqual(r.people, ["Ava Lin"]);
+});
+
+test("Sales keeps deals beside Contacts: they outlive the app, and it may not change Contacts", () => {
+  const r = inOffice(
+    freshData(),
+    `
+    await apps.addApp("contacts");
+    await apps.addApp("sales");
+    const dana = contacts.addPerson(orgs.active(), { name: "Dana Reyes", company: "Reyes Bakery" });
+    const d = await apps.appCall("sales", "sales.add", [{ title: "Spring catering", value: "2,500", person: dana.id, closeBy: "2026-12-31" }]);
+    const moved = await apps.appCall("sales", "sales.update", [d.id, { stage: "won" }]);
+    const bad = await apps.appCall("sales", "sales.add", [{ title: "x", closeBy: "next week" }]).then(() => "added", (e) => e.message);
+    const write = await apps.appCall("sales", "contacts.addPerson", [{ name: "Sneaky" }]).then(() => "allowed", (e) => e.message);
+    apps.removeApp("sales");
+    await apps.addApp("sales");
+    const back = (await apps.appCall("sales", "sales.list", [])).deals;
+    return { d, moved, bad, write, back };
+  `,
+  );
+  assert.equal(r.d.stage, "lead");
+  assert.equal(r.d.value, 2500);
+  assert.equal(r.d.personName, "Dana Reyes");
+  assert.equal(r.d.companyName, "Reyes Bakery");
+  assert.equal(r.moved.stage, "won");
+  assert.ok(r.moved.closedAt);
+  assert.match(r.bad, /close date/);
+  assert.match(r.write, /did not ask to add, change and remove people/);
+  assert.deepEqual(r.back.map((x: any) => [x.title, x.stage]), [["Spring catering", "won"]]);
+});
+
+test("whoever had Sheets and Slides or Projects switched on under Labs gets them as apps, once", () => {
+  const data = freshData();
+  fs.writeFileSync(path.join(data, "config.json"), JSON.stringify({ agentName: "Ada", sessionSecret: "a".repeat(64), appsChosen: true, apps: [], labs: ["office", "git", "projects"] }));
+  const r = inOffice(data, `const c = store.getConfig(); apps.ensureAdded(); return { apps: c.apps, labs: c.labs, sheets: store.hasApp("sheets"), projects: store.hasApp("projects") };`);
+  assert.deepEqual(r.apps, ["sheets", "slides", "projects"]);
+  assert.deepEqual(r.labs, ["git"]);
+  assert.equal(r.sheets, true);
+  assert.equal(r.projects, true);
+  assert.deepEqual(inOffice(data, `store.saveConfig({ apps: [] }); return store.getConfig().apps;`), [], "removing them then sticks");
 });

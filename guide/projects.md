@@ -4,7 +4,7 @@ A project is one folder for a body of work, such as a client, a launch or a mont
 
 ## In short
 
-- Find projects under **Tasks**, **By project**. The tab appears once a project has tasks, or when Projects is on under **Settings**, **More**, **Labs**.
+- Find projects under **Tasks**, **By project**. The tab appears once a project has tasks, or once you add the **Projects** app under **Apps**.
 - A project's chats keep their own memory, so one client's details stay out of another's work.
 - Removing a project keeps its tasks. Its chats move to General.
 

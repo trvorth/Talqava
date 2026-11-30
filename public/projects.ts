@@ -5,6 +5,7 @@
 import { api, attempt, fill, go, h, icon, lab, loadSpaces, setSpace, state, ui } from "/app.js";
 import { TASK_STATUS_WORDS, newTaskDialog, openTask } from "/tasks.js";
 import { openPage } from "/workspace.js";
+import { kindShown } from "/apps.js";
 import { projectDialog } from "/goals.js";
 import { ago, dueWords, money, officeDay } from "/words.js";
 
@@ -121,7 +122,7 @@ export async function projectView() {
       openPage(made.id);
     }, col);
   const files = () => [
-    h("div", { class: "row wrap" }, h("span", { class: "grow note" }, "Agents working on this project are told about its files."), ["doc", "note", ...(lab("office") ? ["sheet", "deck"] : [])].map((k) => h("button", { class: "small", onclick: () => newFile(k) }, `+ ${FILE_KIND[k]}`))),
+    h("div", { class: "row wrap" }, h("span", { class: "grow note" }, "Agents working on this project are told about its files."), ["doc", "note", ...["sheet", "deck"].filter(kindShown)].map((k) => h("button", { class: "small", onclick: () => newFile(k) }, `+ ${FILE_KIND[k]}`))),
     (data.files ?? []).length ? h("section", { class: "card" }, data.files.map((f) => h("button", { class: "plain projectrow", onclick: () => openPage(f.id) }, h("span", { class: "grow" }, f.title), h("span", { class: "note small" }, `${FILE_KIND[f.kind] ?? "File"}, ${f.updatedBy}, ${officeDay(f.updatedAt)}`)))) : null,
   ];
   const chats = () => [

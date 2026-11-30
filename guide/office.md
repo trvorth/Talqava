@@ -63,7 +63,7 @@ Text, headings, lists and tables come across. Fonts, colours and pictures do not
 
 ## Sheets and Slides
 
-Spreadsheets that calculate and presentation decks are set aside. Switch on **Sheets and Slides** under **Settings**, **More**, **Labs**.
+Spreadsheets that calculate and presentation decks are apps of their own: add **Sheets** or **Slides** under **Apps**.
 
 - **Sheets**: type numbers, words, or formulas such as `=SUM(B2:B6)`. **Lock for agents** keeps cells safe. Agents' cell changes wait for you. Import and export CSV and Excel.
 - **Slides**: a title, a few points and speaker notes per slide. **Present** shows them full screen. Export to PowerPoint.

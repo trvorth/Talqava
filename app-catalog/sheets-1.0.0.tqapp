@@ -1,0 +1,6 @@
+{
+ "talqava": "signed",
+ "keyId": "talqava-test",
+ "signature": "Cn0jL2QqDFqOhfA5Siftto5Rl6fbw1p6aOnnQlgfaT8XHDmDFTCoOXiC2OAT4n3UcEqXRmWtsmyQsi+W8tq9CQ==",
+ "body": "{\"format\":1,\"kind\":\"app\",\"manifest\":{\"id\":\"sheets\",\"name\":\"Sheets\",\"full\":\"Talqava Sheets\",\"version\":\"1.0.0\",\"about\":\"Spreadsheets that calculate: budgets, price lists, forecasts and anything kept in rows.\",\"glyph\":\"sheets\",\"maker\":\"Talqava\",\"licence\":\"MIT\",\"source\":\"https://github.com/Talqava/apps\",\"keeps\":\"Your spreadsheets, with the other files on this computer.\",\"uses\":\"Nothing outside this computer. Excel files are opened and saved here.\",\"team\":\"Your agents may read sheets and make new ones. Changing a sheet you made waits for your yes.\",\"permissions\":[\"files.read\",\"files.write\"],\"screens\":\"office\",\"office\":\"0.1.0\"},\"files\":{}}"
+}

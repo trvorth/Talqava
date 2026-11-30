@@ -4,7 +4,7 @@
 // rest) from app.ts, which in turn shows these screens: the two files point at each other, which works because
 // nothing here runs until a screen is opened. As the building blocks move into a file of their own, the pointer
 // back to app.ts goes away.
-import { api, areaOf, attempt, fill, go, h, icon, lab, libDialog, state, toast, ui } from "/app.js";
+import { api, areaOf, attempt, fill, go, h, icon, libDialog, state, toast, ui } from "/app.js";
 import { appFrameView } from "/app-frame.js";
 import { contactsNews, filesNews } from "/app-lines.js";
 import { ago } from "/words.js";
@@ -13,7 +13,13 @@ import { ago } from "/words.js";
  * Office's own pages for the apps whose screens it still draws, and for Contacts' place in the menu. Every other app
  * opens in its own sealed frame (app-frame.ts) on the "app" page.
  */
-const PLACES = { files: { area: "files", view: "office" }, contacts: { area: "contacts", view: "contacts" } };
+const PLACES = {
+  files: { area: "files", view: "office", views: ["office"], main: true },
+  contacts: { area: "contacts", view: "contacts", views: ["contacts"], main: true },
+  sheets: { area: "files", view: "sheets", views: ["sheets"] },
+  slides: { area: "files", view: "slides", views: ["slides"] },
+  projects: { area: "tasks", view: "projects", views: ["projects", "project"] },
+};
 
 /**
  * The apps that can live in Talqava Office: the ones added, and the ones the signed app catalog offers. An app is a
@@ -26,20 +32,23 @@ export const APPS: any[] = [];
 export async function loadApps() {
   try {
     const got = await api("GET", "apps");
-    APPS.splice(0, APPS.length, ...got.apps.map((a: any) => ({ ...a, ...(PLACES[a.id] ?? { area: null, view: "app" }) })));
+    APPS.splice(0, APPS.length, ...got.apps.map((a: any) => ({ ...a, ...(PLACES[a.id] ?? { area: null, view: "app", views: [] }) })));
   } catch {}
 }
 /** The app a page belongs to, if any. */
-export const appOf = (view) => (view === "app" ? (APPS.find((a) => a.id === state.appId) ?? null) : (APPS.find((a) => a.area && a.area === areaOf(view)) ?? null));
+export const appOf = (view) => (view === "app" ? (APPS.find((a) => a.id === state.appId) ?? null) : (APPS.find((a) => a.views.includes(view)) ?? APPS.find((a) => a.main && a.area === areaOf(view)) ?? null));
 
 /** Whether the owner has added this app. (Someone who used Files before apps had to be added keeps it.) */
 export const hasApp = (id) => (state.config?.apps ?? []).includes(id);
 /** Whether a page may open: an app's front page opens once the app is added, and Apps is shown until then. */
 export const appOpen = (view) => {
   if (view === "app") return hasApp(state.appId);
-  const a = APPS.find((x) => x.view === view);
-  return !a || hasApp(a.id);
+  const a = APPS.find((x) => x.views.includes(view));
+  // Projects stay open while projects are in use, so nobody loses the way to their own work.
+  return !a || hasApp(a.id) || (a.id === "projects" && Boolean(state.projectsInUse));
 };
+/** Whether a kind of file is shown: sheets with the Sheets app, decks with the Slides app, the rest always. */
+export const kindShown = (kind) => (kind !== "sheet" || hasApp("sheets")) && (kind !== "deck" || hasApp("slides"));
 /** Opens an app. */
 export const openApp = (a) => (a.view === "app" ? go("app", a.id) : go(a.view));
 
@@ -138,7 +147,7 @@ export async function appsView() {
   if (hasApp("files"))
     try {
       const data = await api("GET", "workspace/office");
-      const all = (data.files ?? []).filter((f: any) => lab("office") || (f.kind !== "sheet" && f.kind !== "deck"));
+      const all = (data.files ?? []).filter((f: any) => kindShown(f.kind));
       news.files = filesNews(all.map((f: any) => ({ title: f.title, kind: f.kind, when: f.updatedAt, by: f.updatedBy })), all.filter((f: any) => f.suggestions).length, ago);
     } catch {}
   if (hasApp("contacts"))

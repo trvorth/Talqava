@@ -8,6 +8,8 @@
 export const PERMISSIONS = {
   "contacts.read": "See the people and companies in Contacts",
   "contacts.write": "Add, change and remove people and companies in Contacts, and write notes about them",
+  "sales.read": "See the deals in your sales pipeline",
+  "sales.write": "Add, change and remove deals",
   "files.read": "See your documents, notes, pages and files",
   "files.write": "Make and change documents, notes, pages and files",
   "team.ask": "Hand work to your team. You see the task and say yes before it starts",

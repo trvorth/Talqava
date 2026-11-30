@@ -23,6 +23,7 @@ import { openCatalog, openPackage, type AppPackage, type Catalog, type CatalogEn
 import { TRUSTED_APP_KEYS } from "./app-keys.ts";
 import { backend } from "./backend.ts";
 import { contacts } from "./contacts.ts";
+import { STAGES, STAGE_WORDS, deals } from "./deals.ts";
 import { HttpError } from "./refusals.ts";
 import { orgs } from "./orgs.ts";
 import { APPS_DIR, DATA, ROOT, appInstalled, getConfig, readJson, saveConfig, writeJson } from "./store.ts";
@@ -35,7 +36,7 @@ export const BUNDLED = () => path.resolve(setting("APP_CATALOG_DIR") || path.joi
 /** This version of Office, for apps that need a newer one. */
 const OFFICE_VERSION: string = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
 /** Apps whose screens Office still draws, while they move out of it. Only these may say screens: "office". */
-const OFFICE_SCREENS = new Set(["files"]);
+const OFFICE_SCREENS = new Set(["files", "sheets", "slides", "projects"]);
 /** How long the service's catalog is kept before it is asked for again. */
 const ONLINE_FOR = 6 * 60 * 60_000;
 /** An app's own store: at most this many bytes. */
@@ -289,6 +290,10 @@ const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: 
   "contacts.importCsv": { needs: "contacts.write", run: (_, [csv]) => contacts.importCsv(orgs.active(), csv) },
   "contacts.updateCompany": { needs: "contacts.write", run: (_, [cid, c]) => contacts.updateCompany(orgs.active(), str(cid), (c ?? {}) as object) },
   "contacts.removeCompany": { needs: "contacts.write", run: (_, [cid]) => (contacts.removeCompany(orgs.active(), str(cid)), { ok: true }) },
+  "sales.list": { needs: "sales.read", run: () => ({ deals: deals.list(orgs.active()), stages: STAGES.map((id) => ({ id, name: STAGE_WORDS[id] })) }) },
+  "sales.add": { needs: "sales.write", run: (_, [d]) => deals.add(orgs.active(), (d ?? {}) as object) },
+  "sales.update": { needs: "sales.write", run: (_, [id, d]) => deals.update(orgs.active(), str(id), (d ?? {}) as object) },
+  "sales.remove": { needs: "sales.write", run: (_, [id]) => (deals.remove(orgs.active(), str(id)), { ok: true }) },
   "storage.get": { needs: null, run: (id, [key]) => readJson<Record<string, unknown>>(storeFile(id), {})[str(key, 100)] ?? null },
   "storage.set": {
     needs: null,

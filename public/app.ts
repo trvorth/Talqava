@@ -398,20 +398,20 @@ const AREAS = {
  * Nothing is deleted when one is off; what was made with it is kept.
  */
 export const LABS = [
-  ["office", "Sheets and Slides", "Spreadsheets that calculate and presentation decks, under Files.", "Talqava Sheets and Talqava Slides"],
   ["org", "Organization designer", "Example structures to copy, how you run the organization, and each position's goals and decisions.", "Talqava Company"],
   ["company", "Company features", "People with their own sign-in and roles, single sign-on, and rules for sensitive information, under Security.", "Talqava Company"],
   ["templates", "The full marketplace", "Ready-made teams, company templates, playbooks and every agent by category, where Add someone shows a short list."],
   ["git", "Git repositories", "Let agents work on code in repositories on this computer, under Connections.", "Talqava Code"],
   ["goals", "Goals", "Measurable goals for the organization and each group, and which projects serve them, under Tasks.", "Talqava Projects"],
-  ["projects", "Projects", "A card for each piece of work, with its tasks, files and chats kept together, as a tab of Tasks.", "Talqava Projects"],
   ["desk", "Work in progress page", "The older control-room page under Team: every running task, the week's figures by department, and ready-made tasks."],
   ["chart", "Organization chart views", "The extra views of who reports to whom: the chart, the list, access and the organization's memory.", "Talqava Company"],
 ];
 export const lab = (id) => (state.config?.labs ?? []).includes(id);
 /** Pages that belong to a set-aside part. */
-const LAB_VIEWS = { sheets: "office", slides: "office", home: "desk", projects: "projects" };
-const viewShown = (view) => !LAB_VIEWS[view] || lab(LAB_VIEWS[view]) || (view === "projects" && Boolean(state.projectsInUse));
+const LAB_VIEWS = { home: "desk" };
+/** Pages that belong to an app other than the place they sit in: shown once the app is added. */
+const APP_VIEWS = { sheets: "sheets", slides: "slides", projects: "projects" };
+const viewShown = (view) => (!LAB_VIEWS[view] || lab(LAB_VIEWS[view])) && (!APP_VIEWS[view] || hasApp(APP_VIEWS[view]) || (view === "projects" && Boolean(state.projectsInUse)));
 /**
  * Pages that are part of one place and have no tab of their own: documents, notes, workspace pages and the library
  * are all reached from Files, which lists them together. Their own pages still open, with Files marked as where you are.
@@ -433,15 +433,16 @@ const lastIn = (area) => {
 export function renderAreaTabs() {
   if (!ui.tabs) return;
   const area = areaOf(state.view);
-  ui.tabs.hidden = !area;
-  if (!area) return fill(ui.tabs);
-  const at = tabOf(area, state.view);
+  ui.tabs.hidden = !area && state.view !== "app";
+  if (!area && state.view !== "app") return fill(ui.tabs);
+  const at = area ? tabOf(area, state.view) : state.view;
   try {
-    localStorage.setItem(`talqava.area.${area}`, at);
+    if (area) localStorage.setItem(`talqava.area.${area}`, at);
   } catch {}
   // Inside an app, the bar says which app this is and leads back to Apps.
   const app = appOf(state.view);
-  if (app) return (ui.tabs.hidden = false), ui.tabs.setAttribute("aria-label", app.name), fill(ui.tabs, h("button", { class: "plain appback", onclick: () => go("apps") }, "Apps"), h("span", { class: "appsep", "aria-hidden": "true" }, "/"), h("button", { class: `areatab ${state.view === app.view ? "on" : ""}`, onclick: () => go(app.view) }, app.name));
+  if (app) return (ui.tabs.hidden = false), ui.tabs.setAttribute("aria-label", app.name), fill(ui.tabs, h("button", { class: "plain appback", onclick: () => go("apps") }, "Apps"), h("span", { class: "appsep", "aria-hidden": "true" }, "/"), h("button", { class: `areatab ${state.view === app.view ? "on" : ""}`, onclick: () => (app.view === "app" ? go("app", app.id) : go(app.view)) }, app.name));
+  if (!area) return (ui.tabs.hidden = true), fill(ui.tabs);
   // A place with one page has no tabs to choose between, so the bar is left out.
   if (AREAS[area].views.filter(([v]) => !FOLDED[v] && viewShown(v)).length < 2) return (ui.tabs.hidden = true), fill(ui.tabs);
   ui.tabs.setAttribute("aria-label", `Parts of ${AREAS[area].name}`);
@@ -705,10 +706,10 @@ function renderSpent() {
 
 // ---------- the command box ----------
 /** Pages that are set aside are left out of the box too, unless their part is switched on (or, for projects, in use). */
-const COMMAND_LABS = { Contacts: "app", Sheets: "office", Slides: "office", Projects: "projects", Organization: "org", "Security: people and sign-in": "company", "Security: sensitive information": "company" };
-/** Pages that belong to an app are left out until the app is added. */
-const COMMAND_APPS = { Files: "files", Documents: "files", Sheets: "files", Slides: "files", Notes: "files", "Workspace (pages)": "files", "Library (files)": "files" };
-const commandShown = (name) => (!COMMAND_APPS[name] || hasApp(COMMAND_APPS[name])) && (!COMMAND_LABS[name] || lab(COMMAND_LABS[name]) || (name === "Projects" && Boolean(state.projectsInUse)) || (name === "Organization" && lab("chart")) || (name === "Contacts" && hasApp("contacts")));
+const COMMAND_LABS = { Organization: "org", "Security: people and sign-in": "company", "Security: sensitive information": "company" };
+/** Pages that belong to an app are left out until the app is added (Projects also while projects are in use). */
+const COMMAND_APPS = { Files: "files", Documents: "files", Sheets: "sheets", Slides: "slides", Notes: "files", "Workspace (pages)": "files", "Library (files)": "files", Contacts: "contacts", Projects: "projects" };
+const commandShown = (name) => (!COMMAND_APPS[name] || hasApp(COMMAND_APPS[name]) || (name === "Projects" && Boolean(state.projectsInUse))) && (!COMMAND_LABS[name] || lab(COMMAND_LABS[name]) || (name === "Organization" && lab("chart")));
 const COMMANDS: [string, () => void][] = [
   ["Home", () => go("start")],
   ["New session", () => go("chat")],

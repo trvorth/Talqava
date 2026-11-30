@@ -2280,7 +2280,7 @@ test("a schedule with an agent becomes a task in its queue; without one, or if t
     assert.equal(after.find((x) => x.id === chat.conversationId)!.archived, true);
     // The set-aside parts: all off to begin with; only known ones can be switched on, and switching one on shows it.
     assert.deepEqual((await call("GET", "state")).data.labs, []);
-    assert.deepEqual((await call("PUT", "settings", { labs: ["git", "made-up", "office"] })).data.labs, ["office", "git"]);
+    assert.deepEqual((await call("PUT", "settings", { labs: ["git", "made-up", "office"] })).data.labs, ["git"]);
     assert.deepEqual((await call("PUT", "settings", { labs: [] })).data.labs, []);
   } finally {
     server.close();

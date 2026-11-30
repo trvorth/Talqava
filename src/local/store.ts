@@ -153,6 +153,8 @@ export interface Config {
   apps?: string[];
   /** Set once the apps list stands on its own. Settings from before it had Files come with Office, so Files is added to them once. */
   appsChosen?: boolean;
+  /** Set once the Labs switches that became apps (Sheets and Slides, Projects) have been turned into apps. */
+  labsToApps?: boolean;
   /** The last model check of each model, by ref. */
   modelChecks: Record<string, CheckResult>;
   /** Repositories bots may work on, by their top folder. */
@@ -225,6 +227,16 @@ export function getConfig(): Config {
     cfg.appsChosen = true;
     write = true;
   }
+  // Sheets and Slides (one Labs switch, "office") and Projects were Labs switches; now they are apps. Whoever had one
+  // switched on gets the app, once. apps.ts puts its package in place when Office starts.
+  if (!cfg.labsToApps) {
+    const was = cfg.labs ?? [];
+    const more = [...(was.includes("office") ? ["sheets", "slides"] : []), ...(was.includes("projects") ? ["projects"] : [])].filter((id) => !(cfg.apps ?? []).includes(id));
+    if (more.length) cfg.apps = [...(cfg.apps ?? []), ...more];
+    cfg.labs = was.filter((id) => id !== "office" && id !== "projects");
+    cfg.labsToApps = true;
+    write = true;
+  }
   if (write) writeJson(CONFIG_FILE(), cfg);
   return cfg;
 }
@@ -236,7 +248,7 @@ export const APPS_DIR = () => path.join(DATA, "apps");
 export const appInstalled = (id: string) => /^[a-z][a-z0-9-]{1,30}$/.test(id) && fs.existsSync(path.join(APPS_DIR(), id, "package.tqapp"));
 /** Whether the owner has added this app. None come with Office. */
 export const hasApp = (id: string) => (getConfig().apps ?? []).includes(id) && appInstalled(id);
-export const LABS = ["office", "org", "company", "templates", "git", "goals", "desk", "chart", "projects"];
+export const LABS = ["org", "company", "templates", "git", "goals", "desk", "chart"];
 
 export function saveConfig(patch: Partial<Config>): Config {
   const cfg = { ...getConfig(), ...patch };

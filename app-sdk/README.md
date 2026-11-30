@@ -61,6 +61,8 @@ An app may do only what it lists, and Office refuses anything else, whatever the
 | --- | --- |
 | `contacts.read` | See the people and companies in Contacts |
 | `contacts.write` | Add, change and remove people and companies in Contacts, and write notes about them |
+| `sales.read` | See the deals in your sales pipeline |
+| `sales.write` | Add, change and remove deals |
 | `files.read` | See your documents, notes, pages and files |
 | `files.write` | Make and change documents, notes, pages and files |
 | `team.ask` | Hand work to your team. You see the task and say yes before it starts |
@@ -103,6 +105,11 @@ await talqava.contacts.addNote(id, text);
 await talqava.contacts.importCsv(csvText);
 await talqava.contacts.updateCompany(id, { name, website });
 await talqava.contacts.removeCompany(id);
+
+await talqava.sales.list();                 // { deals, stages }
+await talqava.sales.add({ title, stage, value, person, closeBy, note });
+await talqava.sales.update(id, { ... });
+await talqava.sales.remove(id);
 
 await talqava.storage.get(key);
 await talqava.storage.set(key, value);       // any JSON value

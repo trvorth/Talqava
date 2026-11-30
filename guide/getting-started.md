@@ -69,7 +69,7 @@ The box at the top of every page finds anything: a file, a task, an agent or a p
 
 ## Parts that are set aside
 
-Some parts are built but hidden until you switch them on, under **Settings**, **More**, **Labs**: Sheets and Slides, the Organization designer, Company features, the full Marketplace, Git repositories, Goals, Projects, and the older chart views. Nothing is deleted when a part is off.
+Some parts are built but hidden until you switch them on, under **Settings**, **More**, **Labs**: the Organization designer, Company features, the full Marketplace, Git repositories, Goals, and the older chart views. Sheets, Slides and Projects are apps now: add them under **Apps**. Nothing is deleted when a part is off.
 
 ## Good habits
 

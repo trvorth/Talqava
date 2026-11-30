@@ -1,0 +1,6 @@
+{
+ "talqava": "signed",
+ "keyId": "talqava-test",
+ "signature": "Gy+sEItRD6EiUOF9ibGymwmueJ45DSyik1SPGl2Moynk0TpLD6mEPs9lqjURLhOrcm92bAQ0xd/hypzdAngyCg==",
+ "body": "{\"format\":1,\"kind\":\"app\",\"manifest\":{\"id\":\"slides\",\"name\":\"Slides\",\"full\":\"Talqava Slides\",\"version\":\"1.0.0\",\"about\":\"Presentation decks: pitches, proposals and updates, one slide at a time.\",\"glyph\":\"slides\",\"maker\":\"Talqava\",\"licence\":\"MIT\",\"source\":\"https://github.com/Talqava/apps\",\"keeps\":\"Your decks, with the other files on this computer.\",\"uses\":\"Nothing outside this computer.\",\"team\":\"Your agents may read decks and make new ones. Changing a deck you made waits for your yes.\",\"permissions\":[\"files.read\",\"files.write\"],\"screens\":\"office\",\"office\":\"0.1.0\"},\"files\":{}}"
+}

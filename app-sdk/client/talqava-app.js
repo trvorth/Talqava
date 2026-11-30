@@ -64,6 +64,12 @@
       updateCompany: (id, c) => call("contacts.updateCompany", id, c),
       removeCompany: (id) => call("contacts.removeCompany", id),
     },
+    sales: {
+      list: () => call("sales.list"),
+      add: (d) => call("sales.add", d),
+      update: (id, d) => call("sales.update", id, d),
+      remove: (id) => call("sales.remove", id),
+    },
     /** A small store of the app's own, kept by Office and kept when the app is removed. */
     storage: {
       get: (key) => call("storage.get", key),
@@ -82,7 +88,7 @@
       ask: (task) => call("team.ask", task),
     },
   };
-  Object.freeze(talqava.contacts), Object.freeze(talqava.storage), Object.freeze(talqava.ui), Object.freeze(talqava.team);
+  Object.freeze(talqava.contacts), Object.freeze(talqava.sales), Object.freeze(talqava.storage), Object.freeze(talqava.ui), Object.freeze(talqava.team);
   window.talqava = Object.freeze(talqava);
   window.parent.postMessage({ talqava: 1, event: "loaded" }, "*");
 })();
