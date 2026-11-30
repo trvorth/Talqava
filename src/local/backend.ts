@@ -57,9 +57,12 @@ export interface TermsAcceptance {
 /** A refusal, already said as a plain sentence. */
 export class BackendError extends Error {
   kind: "unreachable" | "signed-out" | "refused";
-  constructor(kind: BackendError["kind"], message: string) {
+  /** The service's own status number, when it answered. */
+  status?: number;
+  constructor(kind: BackendError["kind"], message: string, status?: number) {
     super(message);
     this.kind = kind;
+    this.status = status;
   }
 }
 
