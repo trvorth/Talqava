@@ -25,6 +25,7 @@ function fakeSite() {
   const code = "123456";
   let signedIn = true;
   let failDelete = false;
+  let labels: string[] = [];
   const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
   const err = (status: number, type: string) => json(status, { message: type, code: status, type });
   const get = (async (url: string, init: RequestInit = {}) => {
@@ -42,7 +43,7 @@ function fakeSite() {
       return json(201, { $id: "sess1", userId: "user1", secret: "" }, { "set-cookie": `a_session_6b0c9eb9003662dc21cf=${secret}; expires=Wed, 01 Jan 2031 00:00:00 GMT; path=/; secure; httponly` });
     }
     if (!signedIn || !String(headers.cookie ?? "").includes(`a_session_6b0c9eb9003662dc21cf=${secret}`)) return err(401, "general_unauthorized_scope");
-    if (route === "/account" && method === "GET") return json(200, { $id: "user1", email: "owner@example.com", name, registration: "2026-11-29T00:00:00Z" });
+    if (route === "/account" && method === "GET") return json(200, { $id: "user1", email: "owner@example.com", name, registration: "2026-11-29T00:00:00Z", labels });
     if (route === "/account/name") return ((name = body.name), json(200, {}));
     if (route === "/account/prefs" && method === "GET") return json(200, prefs);
     if (route === "/account/prefs") return ((prefs = body.prefs), json(200, prefs));
@@ -85,7 +86,7 @@ function fakeSite() {
     }
     return err(404, "general_route_not_found");
   }) as typeof fetch;
-  return { get, asked, kept, code, secret, prefs: () => prefs, revoke: () => (signedIn = false), failDelete: (on: boolean) => (failDelete = on) };
+  return { get, asked, kept, code, secret, prefs: () => prefs, revoke: () => (signedIn = false), failDelete: (on: boolean) => (failDelete = on), label: (l: string[]) => (labels = l) };
 }
 
 /** Signs in on the pretend service, the way the owner does: email, then the code. */
@@ -194,6 +195,16 @@ test("a large backup goes in 5 MB pieces, and only the newest 3 are kept", async
   for (const day of ["20", "21", "22", "23"]) fs.rmSync(path.join(dir, `talqava-2026-11-${day}-02-00.tqbackup`), { force: true });
   for (const b of left.backups) await A.removeOffsiteBackup(b.id, site.get);
   assert.equal(site.kept.length, 0);
+});
+
+test("an account's plan comes from its label; an unknown one is free", async () => {
+  const site = fakeSite();
+  await signIn(site);
+  site.label(["plus"]);
+  assert.deepEqual((await A.offsiteBackups(site.get)).space, { used: 0, cap: 5_000_000_000, keep: 30 });
+  assert.match(site.asked.map((a) => decodeURIComponent(a.url)).join(" "), /"limit","values":\[100\]/, "all 30 are listed, not the first page");
+  site.label(["toString"]);
+  assert.equal((await A.offsiteBackups(site.get)).space.keep, 3);
 });
 
 test("nightly backups go off-site only when turned on, and once each", async () => {

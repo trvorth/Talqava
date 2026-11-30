@@ -15,7 +15,7 @@ const FILES = "/storage/buckets/backups/files";
 const SUPPORT_FUNCTION = "support";
 const TERMS_FUNCTION = "terms";
 /** What each plan may keep, by its label. The same numbers are enforced by appwrite/functions/support. */
-const PLANS: Record<string, Plan> = { free: { name: "Free", cap: 50_000_000, keep: 3 } };
+const PLANS: Record<string, Plan> = { free: { name: "Free", cap: 50_000_000, keep: 3 }, plus: { name: "Plus", cap: 5_000_000_000, keep: 30 } };
 /** Files larger than this are sent in pieces of this size. */
 const CHUNK = 5 * 1024 * 1024;
 
@@ -153,7 +153,7 @@ export const appwrite: Backend = {
 
   checksum: (raw) => crypto.createHash("md5").update(raw).digest("hex"),
   async listBackups(session, get) {
-    const got = await ask<{ files: { $id: string; name: string; signature: string; sizeOriginal: number; $createdAt: string; chunksTotal?: number; chunksUploaded?: number }[] }>("GET", FILES, { session }, get);
+    const got = await ask<{ files: { $id: string; name: string; signature: string; sizeOriginal: number; $createdAt: string; chunksTotal?: number; chunksUploaded?: number }[] }>("GET", `${FILES}?queries[]=${encodeURIComponent(JSON.stringify({ method: "limit", values: [100] }))}`, { session }, get);
     // Pieces of an upload that never finished are left out.
     return got.files.filter((f) => !f.chunksTotal || f.chunksUploaded === f.chunksTotal).map((f) => ({ id: f.$id, name: f.name, bytes: f.sizeOriginal, checksum: f.signature, receivedAt: f.$createdAt }));
   },

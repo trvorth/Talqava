@@ -11,7 +11,7 @@ const BUCKET = "backups";
 const TOPIC = "support";
 
 /** What each plan may keep off-site. An account is on a plan when it has the plan's label, which only we can give it. */
-export const PLANS = { free: { cap: 50_000_000, keep: 3 } };
+export const PLANS = { free: { cap: 50_000_000, keep: 3 }, plus: { cap: 5_000_000_000, keep: 30 } };
 
 const client = () => new Client().setEndpoint(process.env.APPWRITE_FUNCTION_API_ENDPOINT).setProject(process.env.APPWRITE_FUNCTION_PROJECT_ID);
 
