@@ -14,10 +14,11 @@ import { orgs } from "./orgs.ts";
 import type { Org } from "./orgs.ts";
 import { openOrgDb } from "./library.ts";
 import { audit } from "./audit.ts";
-import { parseCsv } from "./tables.ts";
-import { defineTool } from "../core/tooling.ts";
-import type { Tool } from "../core/types.ts";
-import { readVcards, writeVcard, type Card } from "./vcard.ts";
+import type { Card } from "./vcard.ts";
+import * as files from "./contacts-files.ts";
+import * as tidy from "./contacts-tidy.ts";
+
+export { onMerge } from "./contacts-tidy.ts";
 
 export type { Card } from "./vcard.ts";
 
@@ -189,23 +190,23 @@ export interface By {
   id: string;
   name: string;
 }
-const OWNER: By = { id: "owner", name: "You" };
+export const OWNER: By = { id: "owner", name: "You" };
 
-type Row = Record<string, string | number | null>;
+export type Row = Record<string, string | number | null>;
 const ready = new WeakSet<DatabaseSync>();
 const DAY = 86_400_000;
 /** How long something removed is kept before it is gone. */
 export const KEEP_REMOVED_DAYS = 30;
 const now = () => new Date().toISOString();
-const plain = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : "");
-const text = (value: unknown, max: number) => plain(value).replace(/\s+/g, " ").trim().slice(0, max);
+export const plain = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : "");
+export const text = (value: unknown, max: number) => plain(value).replace(/\s+/g, " ").trim().slice(0, max);
 const long = (value: unknown, max: number) => plain(value).replace(/\r\n?/g, "\n").trim().slice(0, max);
 /** Folded for finding: no capitals, no accents. */
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** Two names are the same whatever their capitals, accented letters included. */
-const same = (a: string, b: string) => fold(a) === fold(b);
-const digits = (s: string) => s.replace(/\D/g, "");
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const same = (a: string, b: string) => fold(a) === fold(b);
+export const digits = (s: string) => s.replace(/\D/g, "");
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const json = <T>(v: unknown, fallback: T): T => {
   if (typeof v !== "string" || !v) return fallback;
   try {
@@ -215,7 +216,7 @@ const json = <T>(v: unknown, fallback: T): T => {
   }
 };
 
-function db(orgId: string): DatabaseSync {
+export function db(orgId: string): DatabaseSync {
   const d = openOrgDb(orgId);
   if (ready.has(d)) return d;
   d.exec(`
@@ -301,14 +302,14 @@ function db(orgId: string): DatabaseSync {
 function purgeOld(d: DatabaseSync) {
   const before = new Date(Date.now() - KEEP_REMOVED_DAYS * DAY).toISOString();
   const gone = (d.prepare("select id from people where removed_at is not null and removed_at < ?").all(before) as { id: string }[]).map((r) => r.id);
-  for (const id of gone) forget(d, id);
+  for (const id of gone) forgetPerson(d, id);
   for (const { id } of d.prepare("select id from companies where removed_at is not null and removed_at < ?").all(before) as { id: string }[]) {
     d.prepare("delete from contact_history where owner = ?").run(id);
     d.prepare("delete from companies where id = ?").run(id);
   }
   d.prepare("delete from contact_fields where removed_at is not null and removed_at < ?").run(before);
 }
-function forget(d: DatabaseSync, id: string) {
+export function forgetPerson(d: DatabaseSync, id: string) {
   d.prepare("delete from people_notes where person = ?").run(id);
   d.prepare("delete from people_links where a = ? or b = ?").run(id, id);
   d.prepare("delete from contact_history where owner = ?").run(id);
@@ -316,14 +317,14 @@ function forget(d: DatabaseSync, id: string) {
   d.prepare("delete from people where id = ?").run(id);
 }
 
-const PEOPLE = `
+export const PEOPLE = `
   select p.*, coalesce(c.name, '') company_name,
     (select count(*) from people_notes n where n.person = p.id) notes,
     coalesce((select max(at) from people_notes n where n.person = p.id), p.created_at) last_touch,
     (select group_concat(body, ' ') from people_notes n where n.person = p.id) note_words
   from people p left join companies c on c.id = p.company and c.removed_at is null`;
 
-const toPerson = (r: Row): Person => {
+export const toPerson = (r: Row): Person => {
   const emails = json<Detail[]>(r.emails, []);
   const phones = json<Detail[]>(r.phones, []);
   return {
@@ -355,7 +356,7 @@ const toPerson = (r: Row): Person => {
   };
 };
 
-const toCompany = (r: Row): Company => ({
+export const toCompany = (r: Row): Company => ({
   id: String(r.id),
   name: String(r.name),
   website: String(r.website),
@@ -375,7 +376,7 @@ const toCompany = (r: Row): Company => ({
 // ---------- the people, kept in memory per organization until something changes ----------
 // Searching 10,000 people as each letter is typed needs them at hand: each is read from the database once, with the
 // words they can be found by, and read again only after a change.
-interface Held {
+export interface Held {
   people: Person[];
   byId: Map<string, Person>;
   hay: Map<string, string>;
@@ -386,7 +387,7 @@ interface Held {
 }
 const held = new Map<string, Held>();
 /** Something that touches many people changed (a company renamed, a tag removed): everyone is read again. */
-const changed = (org: Org) => held.delete(org.id);
+export const changed = (org: Org) => held.delete(org.id);
 const byName = (a: Person, b: Person) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id);
 
 function index(h: Held, r: Row) {
@@ -416,7 +417,7 @@ function unindex(h: Held, id: string) {
   if (i >= 0) h.people.splice(i, 1);
 }
 
-function hold(org: Org): Held {
+export function hold(org: Org): Held {
   const known = held.get(org.id);
   if (known) return known;
   const rows = db(org.id).prepare(`${PEOPLE} where p.removed_at is null`).all() as unknown as Row[];
@@ -428,7 +429,7 @@ function hold(org: Org): Held {
 }
 
 /** One person changed: only they are read again, so bringing in thousands stays quick. */
-function refresh(org: Org, id: string) {
+export function refresh(org: Org, id: string) {
   const h = held.get(org.id);
   if (!h) return;
   unindex(h, id);
@@ -446,12 +447,12 @@ function refresh(org: Org, id: string) {
 }
 
 // ---------- history: who changed what ----------
-function remember(org: Org, what: "person" | "company", owner: string, by: By, action: string, changes: Change[] = []) {
+export function remember(org: Org, what: "person" | "company", owner: string, by: By, action: string, changes: Change[] = []) {
   db(org.id).prepare("insert into contact_history (id, what, owner, at, by, by_name, action, changes) values (?, ?, ?, ?, ?, ?, ?, ?)").run(newId(), what, owner, now(), by.id, by.name, action, JSON.stringify(changes));
 }
-const record = (by: By, action: string, detail?: string) => audit({ actor: by.id === "owner" ? "owner" : "agent", actorName: by.name, kind: "contacts", action, detail });
+export const record = (by: By, action: string, detail?: string) => audit({ actor: by.id === "owner" ? "owner" : "agent", actorName: by.name, kind: "contacts", action, detail });
 /** A value as the history shows it. */
-const shown = (v: unknown): string => {
+export const shown = (v: unknown): string => {
   if (v == null || v === "") return "";
   if (Array.isArray(v)) return v.map((x) => (typeof x === "object" && x ? Object.values(x as object).filter(Boolean).join(" ") : String(x))).filter(Boolean).join(", ");
   if (typeof v === "object") return Object.values(v as object).filter(Boolean).join(", ");
@@ -461,7 +462,7 @@ const shown = (v: unknown): string => {
 
 // ---------- reading what is given ----------
 const LABEL = (v: unknown, fallback: string) => text(v, 30).toLowerCase() || fallback;
-function details(v: unknown, fallback: string, max: number, check?: (s: string) => string): Detail[] {
+export function details(v: unknown, fallback: string, max: number, check?: (s: string) => string): Detail[] {
   const list = Array.isArray(v) ? v : [];
   const out: Detail[] = [];
   for (const x of list.slice(0, 20)) {
@@ -486,7 +487,7 @@ function addresses(v: unknown): Address[] {
     .map((x) => address(x))
     .filter((a): a is Address => a != null);
 }
-function address(x: unknown): Address | null {
+export function address(x: unknown): Address | null {
   if (!x || typeof x !== "object") return null;
   const a = x as Record<string, unknown>;
   const out = { label: LABEL(a.label, "work"), street: long(a.street, 300), city: text(a.city, 100), region: text(a.region, 100), postcode: text(a.postcode, 30), country: text(a.country, 100) };
@@ -499,7 +500,7 @@ function birthday(v: unknown): string {
   if (/^--\d{2}-\d{2}$/.test(s)) return s;
   throw new Error("A birthday is a date like 1980-04-23, or --04-23 when the year is not known.");
 }
-const kind = (v: unknown): Kind => {
+export const kind = (v: unknown): Kind => {
   const k = text(v, 20).toLowerCase();
   if (!k) return "";
   if ((KINDS as readonly string[]).includes(k)) return k as Kind;
@@ -530,7 +531,7 @@ function customValues(org: Org, applies: "person" | "company", v: unknown, was: 
   }
   return out;
 }
-function fieldValue(f: Field, raw: unknown): unknown {
+export function fieldValue(f: Field, raw: unknown): unknown {
   if (raw == null || raw === "") return "";
   switch (f.type) {
     case "number":
@@ -572,7 +573,7 @@ function fieldValue(f: Field, raw: unknown): unknown {
   }
 }
 
-function tagIds(org: Org, v: unknown): string[] {
+export function tagIds(org: Org, v: unknown): string[] {
   const list = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,;]/) : [];
   const known = tagRows(org);
   const out: string[] = [];
@@ -591,7 +592,7 @@ function tagIds(org: Org, v: unknown): string[] {
   return out;
 }
 const TAG_COLORS = ["green", "blue", "amber", "red", "purple", "teal", "pink", "grey"];
-const tagRows = (org: Org) => db(org.id).prepare("select id, name, color from contact_tags order by name collate nocase").all() as unknown as { id: string; name: string; color: string }[];
+export const tagRows = (org: Org) => db(org.id).prepare("select id, name, color from contact_tags order by name collate nocase").all() as unknown as { id: string; name: string; color: string }[];
 
 /** What a person may be given, when added or changed. Anything left out stays as it was. */
 export interface PersonInput {
@@ -643,7 +644,7 @@ function phonesOf(input: PersonInput, was?: Person): Detail[] {
 }
 
 /** Someone else, not removed, who already has one of these emails. */
-function emailTwin(org: Org, emails: Detail[], not = ""): Person | undefined {
+export function emailTwin(org: Org, emails: Detail[], not = ""): Person | undefined {
   const h = hold(org);
   for (const e of emails) {
     const id = h.emails.get(e.value);
@@ -986,52 +987,12 @@ export const contacts = {
     changed(org);
   },
 
-  // ---------- Recently removed ----------
-  removed(org: Org): { people: Person[]; companies: Company[] } {
-    const d = db(org.id);
-    return {
-      people: (d.prepare(`${PEOPLE} where p.removed_at is not null order by p.removed_at desc`).all() as unknown as Row[]).map(toPerson),
-      companies: (d.prepare("select c.*, 0 people from companies c where c.removed_at is not null order by c.removed_at desc").all() as unknown as Row[]).map(toCompany),
-    };
-  },
-
+  // ---------- Recently removed (contacts-tidy.ts) ----------
+  removed: (org: Org) => tidy.removed(org),
   /** Puts a removed person or company back. An email someone else has taken since is left off, and said so. */
-  restore(org: Org, what: "person" | "company", id: string, by: By = OWNER): { name: string; dropped: string[] } {
-    const d = db(org.id);
-    if (what === "company") {
-      const r = d.prepare("select name from companies where id = ? and removed_at is not null").get(String(id)) as { name: string } | undefined;
-      if (!r) throw new Error("That company is not in Recently removed.");
-      if (this.companies(org).some((c) => same(c.name, r.name))) throw new Error(`There is already a company called ${r.name}. Rename that one first.`);
-      d.prepare("update companies set removed_at = null where id = ?").run(String(id));
-      remember(org, "company", String(id), by, "Put back");
-      record(by, `Put the company “${r.name}” back in Contacts`);
-      changed(org);
-      return { name: r.name, dropped: [] };
-    }
-    const r = d.prepare("select * from people where id = ? and removed_at is not null").get(String(id)) as unknown as Row | undefined;
-    if (!r) throw new Error("That person is not in Recently removed.");
-    const p = toPerson(r);
-    const taken = new Set(hold(org).people.flatMap((x) => x.emails.map((e) => e.value)));
-    const keep = p.emails.filter((e) => !taken.has(e.value));
-    const dropped = p.emails.filter((e) => taken.has(e.value)).map((e) => e.value);
-    d.prepare("update people set removed_at = null, merged_into = null, emails = ?, email = ? where id = ?").run(JSON.stringify(keep), keep[0]?.value ?? "", p.id);
-    remember(org, "person", p.id, by, "Put back", dropped.length ? [{ field: "Emails", from: dropped.join(", "), to: "" }] : []);
-    record(by, `Put ${p.name} back in Contacts`);
-    refresh(org, p.id);
-    return { name: p.name, dropped };
-  },
-
+  restore: (org: Org, what: "person" | "company", id: string, by: By = OWNER) => tidy.restore(org, what, id, by),
   /** Removes for good, now, something already in Recently removed. */
-  forget(org: Org, what: "person" | "company", id: string, by: By = OWNER): void {
-    const d = db(org.id);
-    const table = what === "company" ? "companies" : "people";
-    const r = d.prepare(`select name from ${table} where id = ? and removed_at is not null`).get(String(id)) as { name: string } | undefined;
-    if (!r) throw new Error("That is not in Recently removed.");
-    if (what === "company") (d.prepare("update people set company = null where company = ?").run(String(id)), d.prepare("delete from contact_history where owner = ?").run(String(id)), d.prepare("delete from companies where id = ?").run(String(id)));
-    else forget(d, String(id));
-    record(by, `Removed ${r.name} from Contacts for good`);
-    changed(org);
-  },
+  forget: (org: Org, what: "person" | "company", id: string, by: By = OWNER) => tidy.forget(org, what, id, by),
 
   // ---------- tags ----------
   tags(org: Org): Tag[] {
@@ -1233,198 +1194,24 @@ export const contacts = {
     return { changed: n };
   },
 
-  // ---------- twins ----------
+  // ---------- twins and merging (contacts-tidy.ts) ----------
   /** People who are likely the same person: the same email, the same phone, or nearly the same name. */
-  twins(org: Org, limit = 200): { a: Person; b: Person; why: string }[] {
-    const h = hold(org);
-    const d = db(org.id);
-    const notTwins = new Set((d.prepare("select a, b from contact_not_twins").all() as { a: string; b: string }[]).map((r) => `${r.a} ${r.b}`));
-    const seen = new Set<string>();
-    const out: { a: Person; b: Person; why: string }[] = [];
-    const pair = (a: Person, b: Person, why: string) => {
-      const [x, y] = a.id < b.id ? [a, b] : [b, a];
-      const key = `${x.id} ${y.id}`;
-      if (seen.has(key) || notTwins.has(key)) return;
-      seen.add(key);
-      out.push({ a: x, b: y, why });
-    };
-    const group = (keyOf: (p: Person) => string[], why: string) => {
-      const by = new Map<string, Person[]>();
-      for (const p of h.people) for (const k of keyOf(p)) if (k) by.set(k, [...(by.get(k) ?? []), p]);
-      for (const list of by.values()) for (let i = 0; i < list.length && out.length < limit; i++) for (let j = i + 1; j < list.length && j < i + 20; j++) pair(list[i], list[j], why);
-    };
-    group((p) => p.emails.map((e) => e.value), "The same email address");
-    // The last nine digits, so +1 555 010 0100 and (555) 010-0100 are one number.
-    group((p) => p.phones.map((x) => digits(x.value)).filter((x) => x.length >= 7).map((x) => x.slice(-9)), "The same phone number");
-    group((p) => [nameKey(p.name)], "The same name");
-    // Nearly the same name at the same company: "Jon Smith" and "John Smith" at Smith & Co.
-    const atCompany = new Map<string, Person[]>();
-    for (const p of h.people) if (p.company) atCompany.set(p.company, [...(atCompany.get(p.company) ?? []), p]);
-    for (const list of atCompany.values()) {
-      if (list.length > 500) continue;
-      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (near(nameKey(list[i].name), nameKey(list[j].name))) pair(list[i], list[j], "Nearly the same name, at the same company");
-    }
-    return out.slice(0, limit);
-  },
+  twins: (org: Org, limit = 200) => tidy.twins(org, limit),
   /** The owner says these two are different people: they are not suggested again. */
-  notTwins(org: Org, a: string, b: string): void {
-    const [x, y] = [String(a), String(b)].sort();
-    db(org.id).prepare("insert or ignore into contact_not_twins (a, b) values (?, ?)").run(x, y);
-  },
+  notTwins: (org: Org, a: string, b: string) => tidy.notTwins(org, a, b),
+  /** Makes two people one; see contacts-tidy.ts. */
+  merge: (org: Org, keep: string, gone: string, pick: Record<string, unknown> = {}, by: By = OWNER) => tidy.merge(org, keep, gone, pick, by),
 
-  /**
-   * Makes two people one. `keep` stays; `gone` goes to Recently removed, marked as merged. For each single field,
-   * `pick` says which one's value to keep ("gone"); otherwise the kept one's wins, or the other's where it is empty.
-   * Emails, phones, addresses, links, tags, notes, links to other people, history and anything else that points to
-   * the one that goes (Sales deals) all move to the one kept.
-   */
-  merge(org: Org, keep: string, gone: string, pick: Record<string, unknown> = {}, by: By = OWNER): Person {
-    const a = this.person(org, keep).person;
-    const b = this.person(org, gone).person;
-    if (a.id === b.id) throw new Error("Choose two different people to merge.");
-    const d = db(org.id);
-    const one = <K extends keyof Person>(k: K): Person[K] => (pick[k] === "gone" ? b[k] : a[k] === "" || a[k] == null ? b[k] : a[k]);
-    const union = <T>(x: T[], y: T[], key: (t: T) => string) => [...x, ...y.filter((t) => !x.some((s) => key(s) === key(t)))];
-    const merged = {
-      name: one("name"), nickname: one("nickname"), role: one("role"), department: one("department"), company: pick.company === "gone" ? b.company : (a.company ?? b.company), kind: one("kind"), birthday: one("birthday"), about: pick.about === "gone" ? b.about : [a.about, b.about].filter(Boolean).join(a.about && b.about ? "\n\n" : ""),
-      emails: union(a.emails, b.emails, (e) => e.value), phones: union(a.phones, b.phones, (e) => digits(e.value)), addresses: union(a.addresses, b.addresses, (x) => fold(`${x.street} ${x.city} ${x.postcode}`)), links: union(a.links, b.links, (e) => e.value.toLowerCase()),
-      tags: [...new Set([...a.tags, ...b.tags])], custom: { ...b.custom, ...a.custom }, starred: a.starred || b.starred, photo: pick.photo === "gone" ? b.photo : a.photo || b.photo, thumb: pick.photo === "gone" ? b.thumb : a.photo ? a.thumb : b.thumb,
-    };
-    d.exec("begin");
-    try {
-      // The one that goes gives up its emails first, so nobody is said to have them twice.
-      d.prepare("update people set emails = '[]', email = '', removed_at = ?, merged_into = ? where id = ?").run(now(), a.id, b.id);
-      d.prepare("update people set name = ?, nickname = ?, email = ?, phone = ?, role = ?, department = ?, company = ?, kind = ?, birthday = ?, emails = ?, phones = ?, addresses = ?, links = ?, tags = ?, custom = ?, starred = ?, about = ?, photo = ?, thumb = ?, updated_at = ? where id = ?").run(
-        merged.name, merged.nickname, merged.emails[0]?.value ?? "", merged.phones[0]?.value ?? "", merged.role, merged.department, merged.company, merged.kind, merged.birthday, JSON.stringify(merged.emails), JSON.stringify(merged.phones),
-        JSON.stringify(merged.addresses), JSON.stringify(merged.links), JSON.stringify(merged.tags), JSON.stringify(merged.custom), merged.starred ? 1 : 0, merged.about, merged.photo, merged.thumb, now(), a.id,
-      );
-      d.prepare("update people_notes set person = ? where person = ?").run(a.id, b.id);
-      d.prepare("update people_links set a = ? where a = ?").run(a.id, b.id);
-      d.prepare("update people_links set b = ? where b = ?").run(a.id, b.id);
-      d.prepare("delete from people_links where a = b").run();
-      for (const hook of mergeHooks) hook(d, b.id, a.id);
-      d.exec("commit");
-    } catch (err) {
-      d.exec("rollback");
-      throw err;
-    }
-    remember(org, "person", a.id, by, `Merged with ${b.name}`, [{ field: "Merged", from: b.name, to: merged.name }]);
-    remember(org, "person", b.id, by, `Merged into ${merged.name}`);
-    record(by, `Merged ${b.name} into ${merged.name} in Contacts`);
-    refresh(org, b.id);
-    refresh(org, a.id);
-    return hold(org).byId.get(a.id)!;
-  },
-
-  // ---------- bringing in and sending out ----------
+  // ---------- bringing in and sending out (contacts-files.ts) ----------
   /** What a file would bring in, before anything is saved: the columns and where they go, a few people, and twins. */
-  preview(org: Org, textIn: unknown, mapping?: unknown): ImportPreview {
-    const read = readFile(org, plain(textIn), mapping);
-    const known = new Set(hold(org).people.flatMap((p) => p.emails.map((e) => e.value)));
-    const twins = read.cards.filter((c) => c.emails.some((e) => known.has(e.value.toLowerCase()))).length;
-    return { format: read.format, columns: read.columns, total: read.cards.length + read.noName, noName: read.noName, twins, sample: read.cards.slice(0, 5), fields: importFields(org) };
-  },
-
-  /**
-   * Brings in people from a CSV or vCard file. A person whose email is already in Contacts is left out ("skip"), or
-   * has what they lack filled in ("fill"). A line with no name is left out and counted. An email that does not look
-   * right is dropped and the person is still brought in.
-   */
-  importFile(org: Org, textIn: unknown, options: { mapping?: unknown; twins?: unknown; tag?: unknown } = {}, by: By = OWNER): ImportResult {
-    const read = readFile(org, plain(textIn), options.mapping);
-    const out: ImportResult = { added: 0, filled: 0, skipped: read.noName, noName: read.noName, already: 0, badEmail: 0, problems: [] };
-    const tag = options.tag ? tagIds(org, [options.tag])[0] : null;
-    const d = db(org.id);
-    d.exec("begin");
-    try {
-    for (const c of read.cards) {
-      const emails = c.emails.filter((e) => (EMAIL.test(e.value.toLowerCase()) ? true : (out.badEmail++, false)));
-      const twin = emailTwin(org, details(emails, "work", 200, (s) => s.toLowerCase()));
-      const input = { ...c, emails, tags: [...c.tags, ...(tag ? [tag] : [])] };
-      try {
-        if (twin) {
-          out.already++;
-          if (options.twins !== "fill") {
-            out.skipped++;
-            continue;
-          }
-          this.updatePerson(org, twin.id, fillIn(org, twin, input), by, true);
-          out.filled++;
-          continue;
-        }
-        const p = this.addPerson(org, input, by, true);
-        if (c.note) this.addNote(org, p.id, c.note, by, true);
-        out.added++;
-      } catch (err) {
-        out.skipped++;
-        if (out.problems.length < 20) out.problems.push(`${c.name}: ${(err as Error).message}`);
-      }
-    }
-      d.exec("commit");
-    } catch (err) {
-      d.exec("rollback");
-      changed(org);
-      throw err;
-    }
-    record(by, `Brought ${out.added} ${out.added === 1 ? "person" : "people"} into Contacts from a file${out.filled ? `, and filled in ${out.filled}` : ""}`);
-    return out;
-  },
-
+  preview: (org: Org, textIn: unknown, mapping?: unknown) => files.preview(org, textIn, mapping),
+  /** Brings in people from a CSV or vCard file; see contacts-files.ts. */
+  importFile: (org: Org, textIn: unknown, options: { mapping?: unknown; twins?: unknown; tag?: unknown } = {}, by: By = OWNER) => files.importFile(org, textIn, options, by),
   /** Version 1's import: a CSV, people already here left out. */
-  importCsv(org: Org, csv: unknown): { added: number; skipped: number; noName: number; already: number; badEmail: number } {
-    const text = plain(csv);
-    if (/^\s*BEGIN:VCARD/i.test(text)) throw new Error("That is a vCard file. Bring it in as a vCard.");
-    const rows = parseCsv(text);
-    if (rows.length < 2) throw new Error("That file has no people in it. The first line should name the columns: name, email, phone, company.");
-    const r = this.importFile(org, text, { twins: "skip" });
-    return { added: r.added, skipped: r.skipped, noName: r.noName, already: r.already, badEmail: r.badEmail };
-  },
-
-  exportCsv(org: Org, sel: Selection = {}): string {
-    const people = this.selected(org, sel);
-    const tagName = new Map(tagRows(org).map((t) => [t.id, t.name]));
-    const fields = this.fields(org).filter((f) => f.applies === "person");
-    const most = (k: "emails" | "phones" | "addresses" | "links") => Math.max(1, ...people.map((p) => p[k].length));
-    const [ne, np, na, nl] = [most("emails"), most("phones"), Math.min(3, most("addresses")), most("links")];
-    const head = ["Name", "Nickname", "Job title", "Department", "Company", "Kind", "Birthday"];
-    for (let i = 1; i <= ne; i++) head.push(`Email ${i} label`, `Email ${i}`);
-    for (let i = 1; i <= np; i++) head.push(`Phone ${i} label`, `Phone ${i}`);
-    for (let i = 1; i <= na; i++) head.push(`Address ${i} label`, `Address ${i} street`, `Address ${i} city`, `Address ${i} region`, `Address ${i} postcode`, `Address ${i} country`);
-    for (let i = 1; i <= nl; i++) head.push(`Link ${i} label`, `Link ${i}`);
-    head.push("Tags", "Starred", "About", ...fields.map((f) => f.label), "Added");
-    const rows = people.map((p) => {
-      const r: unknown[] = [p.name, p.nickname, p.role, p.department, p.companyName, KIND_WORDS[p.kind] ?? "", p.birthday];
-      for (let i = 0; i < ne; i++) r.push(p.emails[i]?.label ?? "", p.emails[i]?.value ?? "");
-      for (let i = 0; i < np; i++) r.push(p.phones[i]?.label ?? "", p.phones[i]?.value ?? "");
-      for (let i = 0; i < na; i++) {
-        const a = p.addresses[i];
-        r.push(a?.label ?? "", a?.street ?? "", a?.city ?? "", a?.region ?? "", a?.postcode ?? "", a?.country ?? "");
-      }
-      for (let i = 0; i < nl; i++) r.push(p.links[i]?.label ?? "", p.links[i]?.value ?? "");
-      r.push(p.tags.map((t) => tagName.get(t)).filter(Boolean).join("; "), p.starred ? "Yes" : "", p.about, ...fields.map((f) => shown(p.custom[f.id])), p.createdAt.slice(0, 10));
-      return r;
-    });
-    return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
-  },
-
-  exportVcard(org: Org, sel: Selection = {}): string {
-    const tagName = new Map(tagRows(org).map((t) => [t.id, t.name]));
-    const d = db(org.id);
-    return this.selected(org, sel)
-      .map((p) => {
-        const photo = String((d.prepare("select photo from people where id = ?").get(p.id) as { photo: string } | undefined)?.photo ?? "");
-        return writeVcard({ ...p, photo, tagNames: p.tags.map((t) => tagName.get(t) ?? "").filter(Boolean), kindWord: KIND_WORDS[p.kind] ?? "" });
-      })
-      .join("");
-  },
+  importCsv: (org: Org, csv: unknown) => files.importCsv(org, csv),
+  exportCsv: (org: Org, sel: Selection = {}) => files.exportCsv(org, sel),
+  exportVcard: (org: Org, sel: Selection = {}) => files.exportVcard(org, sel),
 };
-
-/** A CSV cell. A value a spreadsheet would run as a formula gets a leading apostrophe. */
-function csvCell(v: unknown): string {
-  let t = v == null ? "" : String(v);
-  if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`;
-  return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-}
 
 function fieldOptions(type: FieldType, v: unknown): string[] {
   if (type !== "choice" && type !== "choices") return [];
@@ -1434,275 +1221,5 @@ function fieldOptions(type: FieldType, v: unknown): string[] {
   return out;
 }
 
-/** A name for matching: no capitals, accents, dots or commas, words in order (so "Reyes, Dana" is "Dana Reyes"). */
-function nameKey(name: string): string {
-  const words = fold(name).replace(/[.,'’"()-]/g, " ").split(/\s+/).filter(Boolean);
-  return words.length > 1 ? [...words].sort().join(" ") : "";
-}
-/** Two names one or two letters apart (and long enough for that to mean something). */
-function near(a: string, b: string): boolean {
-  if (!a || !b || a === b) return a === b && Boolean(a);
-  if (Math.abs(a.length - b.length) > 2 || Math.min(a.length, b.length) < 6) return false;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[b.length] <= 2;
-}
 
-/** What an import adds to someone already here: only what they lack, and new emails, phones, addresses and tags. */
-function fillIn(org: Org, p: Person, c: Card & { tags: string[] }): PersonInput {
-  const out: PersonInput = {};
-  for (const k of ["nickname", "role", "department", "birthday", "about"] as const) if (!p[k] && c[k]) out[k] = c[k];
-  if (!p.company && c.company) out.company = c.company;
-  if (!p.kind && c.kind) out.kind = c.kind;
-  const more = <T>(have: T[], add: T[], key: (t: T) => string) => (add.some((t) => !have.some((h) => key(h) === key(t))) ? [...have, ...add.filter((t) => !have.some((h) => key(h) === key(t)))] : undefined);
-  out.emails = more(p.emails, c.emails, (e) => e.value.toLowerCase());
-  out.phones = more(p.phones, c.phones, (e) => digits(e.value));
-  out.addresses = more(p.addresses, c.addresses, (a) => fold(`${a.street} ${a.city}`));
-  out.links = more(p.links, c.links, (e) => e.value.toLowerCase());
-  const tags = tagIds(org, c.tags);
-  if (tags.some((t) => !p.tags.includes(t))) out.tags = [...new Set([...p.tags, ...tags])];
-  const custom = Object.fromEntries(Object.entries(c.custom).filter(([k]) => p.custom[k] == null || p.custom[k] === ""));
-  if (Object.keys(custom).length) out.custom = custom;
-  if (!p.thumb && c.photo) out.photo = c.photo;
-  return out;
-}
-
-export interface ImportPreview {
-  format: "csv" | "vcard";
-  /** For a CSV: each column, what it was taken to be (a field from `fields`, or "" for left out), and a value from it. */
-  columns: { head: string; field: string; sample: string }[];
-  total: number;
-  noName: number;
-  /** People in the file whose email is already in Contacts. */
-  twins: number;
-  sample: Card[];
-  fields: { id: string; label: string }[];
-}
-export interface ImportResult {
-  added: number;
-  filled: number;
-  skipped: number;
-  noName: number;
-  already: number;
-  badEmail: number;
-  problems: string[];
-}
-
-/** Where a CSV column can go. Several columns may go to emails, phones, links or tags. */
-function importFields(org: Org): { id: string; label: string }[] {
-  return [
-    ["name", "Name"], ["first", "First name"], ["middle", "Middle name"], ["last", "Last name"], ["nickname", "Nickname"], ["role", "Job title"], ["department", "Department"], ["company", "Company"], ["kind", "Kind"], ["birthday", "Birthday"],
-    ["email:work", "Email (work)"], ["email:home", "Email (home)"], ["email:other", "Email (other)"],
-    ["phone:mobile", "Phone (mobile)"], ["phone:work", "Phone (work)"], ["phone:home", "Phone (home)"], ["phone:other", "Phone (other)"],
-    ["street", "Street"], ["city", "City"], ["region", "State or region"], ["postcode", "Postcode or ZIP"], ["country", "Country"],
-    ["link:website", "Website"], ["link:linkedin", "LinkedIn"], ["tags", "Tags"], ["note", "A note"], ["about", "About"],
-    ...contacts.fields(org).filter((f) => f.applies === "person").map((f) => [`custom:${f.id}`, f.label]),
-  ].map(([id, label]) => ({ id, label }));
-}
-
-/**
- * The usual column names of Google Contacts, Outlook, Apple, HubSpot and spreadsheets, and where each goes. Exact
- * names only (after capitals, dashes and underscores are evened out): "job title" is a job but "title" alone may be
- * "Mr.", so it is taken only when no better column is there.
- */
-const HEADS: [string, string[]][] = [
-  ["name", ["name", "full name", "fullname", "display name", "contact name", "contact"]],
-  ["first", ["first name", "firstname", "given name", "first"]],
-  ["middle", ["middle name", "additional name"]],
-  ["last", ["last name", "lastname", "family name", "surname", "last"]],
-  ["nickname", ["nickname", "nick name"]],
-  ["role", ["job title", "role", "position", "organization 1 title", "organization title", "title"]],
-  ["department", ["department", "organization 1 department", "organization department"]],
-  ["company", ["company", "company name", "organization", "organisation", "organization 1 name", "organization name", "business"]],
-  ["birthday", ["birthday", "birth date", "date of birth", "dob"]],
-  ["kind", ["kind", "type", "contact type", "lifecycle stage"]],
-  ["email:work", ["email", "e mail", "email address", "e mail address", "e mail 1 value", "email 1 value", "primary email", "work email", "business email", "email 1", "e mail 1"]],
-  ["email:home", ["home email", "personal email", "e mail 2 address", "e mail 2 value", "email 2 value", "email 2", "e mail 2"]],
-  ["email:other", ["other email", "e mail 3 address", "e mail 3 value", "email 3 value", "email 3", "e mail 3"]],
-  ["phone:mobile", ["phone", "phone number", "mobile", "mobile phone", "cell", "cell phone", "telephone", "tel", "phone 1 value", "phone 1"]],
-  ["phone:work", ["business phone", "work phone", "company main phone", "phone 2 value", "phone 2", "office phone"]],
-  ["phone:home", ["home phone", "phone 3 value", "phone 3"]],
-  ["phone:other", ["other phone", "primary phone", "phone 4 value"]],
-  ["street", ["street", "address", "address line", "street address", "business street", "home street", "address 1 street", "address 1 formatted"]],
-  ["city", ["city", "town", "business city", "home city", "address 1 city"]],
-  ["region", ["state", "region", "province", "county", "business state", "home state", "address 1 region", "state/province"]],
-  ["postcode", ["postcode", "post code", "postal code", "zip", "zip code", "business postal code", "home postal code", "address 1 postal code"]],
-  ["country", ["country", "country/region", "business country/region", "home country/region", "address 1 country"]],
-  ["link:website", ["website", "web page", "web site", "url", "website 1 value", "business web page"]],
-  ["link:linkedin", ["linkedin", "linkedin url", "linkedin profile"]],
-  ["tags", ["tags", "tag", "labels", "groups", "categories", "group membership"]],
-  ["about", ["about", "background", "description", "notes", "note"]],
-];
-const evenHead = (h: string) => h.trim().toLowerCase().replace(/[_]+/g, " ").replace(/\s*-\s*/g, " ").replace(/\s+/g, " ");
-
-function readFile(org: Org, textIn: string, mapping?: unknown): { format: "csv" | "vcard"; cards: Card[]; noName: number; columns: ImportPreview["columns"] } {
-  const t = textIn.replace(/^﻿/, "");
-  if (!t.trim()) throw new Error("That file is empty.");
-  if (/^\s*BEGIN:VCARD/i.test(t)) {
-    const all = readVcards(t);
-    const fields = new Set(contacts.fields(org).filter((f) => f.applies === "person").map((f) => f.id));
-    const cards = all.filter((c) => c.name).map((c) => ({ ...c, custom: Object.fromEntries(Object.entries(c.custom).filter(([k]) => fields.has(k))) }));
-    if (!all.length) throw new Error("That vCard file has no cards in it.");
-    return { format: "vcard", cards, noName: all.length - cards.length, columns: [] };
-  }
-  const rows = parseCsv(t);
-  if (rows.length < 2) throw new Error("That file has no people in it. The first line should name the columns: name, email, phone, company.");
-  const heads = rows[0].map(evenHead);
-  const allowed = new Set(importFields(org).map((f) => f.id));
-  let map: string[];
-  if (Array.isArray(mapping)) map = heads.map((_, i) => (allowed.has(String(mapping[i] ?? "")) ? String(mapping[i]) : ""));
-  else {
-    map = heads.map(() => "");
-    // Each field takes the first column called by its best name; "title" only when there is no "job title".
-    for (const [field, names] of HEADS) {
-      for (const n of names) {
-        const i = heads.findIndex((h, j) => h === n && !map[j]);
-        if (i < 0) continue;
-        if (field.startsWith("email") || field.startsWith("phone") || field.startsWith("link") || field === "tags") {
-          map[i] = field;
-          continue;
-        }
-        if (!map.includes(field)) map[i] = field;
-        break;
-      }
-    }
-    // A custom field is matched by its own name.
-    for (const f of contacts.fields(org).filter((x) => x.applies === "person")) {
-      const i = heads.findIndex((h, j) => h === evenHead(f.label) && !map[j]);
-      if (i >= 0) map[i] = `custom:${f.id}`;
-    }
-  }
-  if (!map.includes("name") && !map.includes("first") && !map.includes("last")) throw new Error("That file has no column called name. The first line should name the columns: name, email, phone, company.");
-  const fields = new Map(contacts.fields(org).map((f) => [f.id, f]));
-  const cards: Card[] = [];
-  let noName = 0;
-  for (const r of rows.slice(1)) {
-    const c: Card = { name: "", nickname: "", role: "", department: "", company: "", kind: "", birthday: "", emails: [], phones: [], addresses: [], links: [], tags: [], custom: {}, about: "", note: "", photo: "" };
-    const parts: Record<string, string> = {};
-    const place: Partial<Address> = {};
-    map.forEach((field, i) => {
-      const v = (r[i] ?? "").trim();
-      if (!field || !v) return;
-      const [base, label] = field.split(":");
-      if (base === "email" || base === "phone" || base === "link") (c[`${base}s` as "emails" | "phones" | "links"] as Detail[]).push({ label, value: v });
-      else if (base === "custom") {
-        const f = fields.get(label);
-        if (f) {
-          try {
-            c.custom[f.id] = fieldValue(f, v);
-          } catch {
-            /* a value that does not fit the field is left out */
-          }
-        }
-      } else if (base === "tags") c.tags.push(...v.split(/\s*[,;]\s*|\s+:::\s+/).map((x) => x.replace(/^\*\s*/, "")).filter((x) => x && !/^my ?contacts$/i.test(x)));
-      else if (["street", "city", "region", "postcode", "country"].includes(base)) place[base as "city"] = v;
-      else if (["first", "middle", "last"].includes(base)) parts[base] = v;
-      else if (base === "kind") c.kind = KINDS.find((k) => k === v.toLowerCase() || KIND_WORDS[k].toLowerCase() === v.toLowerCase()) ?? "";
-      else if (base === "birthday") c.birthday = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "";
-      else (c as unknown as Record<string, string>)[base] = v;
-    });
-    if (!c.name) c.name = [parts.first, parts.middle, parts.last].filter(Boolean).join(" ");
-    c.name = text(c.name, 120);
-    const a = address({ label: "work", ...place });
-    if (a) c.addresses.push(a);
-    // A phone or email column may hold several, as Google writes them: "a@x.com ::: b@y.com".
-    for (const k of ["emails", "phones"] as const) c[k] = c[k].flatMap((d) => d.value.split(/\s+:::\s+/).map((value) => ({ label: d.label, value })));
-    if (!c.name) {
-      noName++;
-      continue;
-    }
-    cards.push(c);
-  }
-  const columns = rows[0].map((head, i) => ({ head, field: map[i], sample: rows.slice(1).find((r) => r[i]?.trim())?.[i]?.trim().slice(0, 60) ?? "" }));
-  return { format: "csv", cards, noName, columns };
-}
-
-// Other records that point at a person (Sales deals) follow them when they are merged into someone else.
-const mergeHooks: ((d: DatabaseSync, from: string, to: string) => void)[] = [];
-export const onMerge = (hook: (d: DatabaseSync, from: string, to: string) => void) => void mergeHooks.push(hook);
-
-// ---------- for agents ----------
-const line = (p: Person, tagName?: Map<string, string>) =>
-  `[${p.id}] ${p.name}${p.role || p.companyName ? ` (${[p.role, p.companyName].filter(Boolean).join(", ")})` : ""}${p.kind ? ` · ${KIND_WORDS[p.kind]}` : ""}${p.email ? ` · ${p.email}` : ""}${p.phone ? ` · ${p.phone}` : ""}${tagName && p.tags.length ? ` · tags: ${p.tags.map((t) => tagName.get(t)).filter(Boolean).join(", ")}` : ""} · last written about ${p.lastTouch.slice(0, 10)}`;
-
-/**
- * The tool agents use in Contacts. Looking is free; adding, changing, tagging or writing a note waits for the
- * owner's yes, like anything else that changes the owner's records. `who` says which agent is calling.
- */
-export function contactsTool(who: (conversationId: string) => By): Tool {
-  return defineTool<{ action: "find" | "read" | "quiet" | "add" | "update" | "note" | "tag"; query?: string; kind?: string; tag?: string; place?: string; days?: number; person?: string; name?: string; email?: string; phone?: string; role?: string; company?: string; text?: string; about?: string }>({
-    name: "contacts",
-    description:
-      "Contacts: the organization's people and companies (customers, leads, suppliers, partners). " +
-      "\"find\" lists people matching a few words (name, company, email, phone, city, tag, notes); leave query empty for everyone; kind, tag and place narrow it. \"read\" shows one person with every detail and the notes about them. " +
-      "\"quiet\" lists people nobody has written about for a number of days, oldest first: who to get back in touch with. " +
-      "\"add\" adds a person, \"update\" changes one, \"tag\" puts a tag on one, and \"note\" writes a note about one (what was said, what was agreed, what to do next). " +
-      "Adding, changing, tagging and writing a note ask the owner first. Find someone before adding them, so nobody is added twice.",
-    properties: {
-      action: { type: "string", enum: ["find", "read", "quiet", "add", "update", "note", "tag"] },
-      query: { type: "string", description: "For find: words to look for." },
-      kind: { type: "string", description: "For find, add and update: customer, lead, supplier, partner or other." },
-      tag: { type: "string", description: "For find: only people with this tag. For tag: the tag to put on." },
-      place: { type: "string", description: "For find: a city, state or country." },
-      days: { type: "number", description: "For quiet: how many days without a note. 30 if left out." },
-      person: { type: "string", description: "For read, update, tag and note: the person's id, as given by find." },
-      name: { type: "string", description: "For add and update: the person's name." },
-      email: { type: "string", description: "For add and update: their main email." },
-      phone: { type: "string", description: "For add and update: their main phone." },
-      role: { type: "string", description: "For add and update: what they do, e.g. Owner or Buyer." },
-      company: { type: "string", description: "For add and update: the company's name. A new name adds the company." },
-      about: { type: "string", description: "For add and update: background on who they are." },
-      text: { type: "string", description: "For note: the note itself." },
-    },
-    required: ["action"],
-    needsApproval: (input) => ["add", "update", "note", "tag"].includes(input.action),
-    async run(input, { conversation }) {
-      const org = orgs.active();
-      const by = who(conversation.id);
-      const tagName = new Map(contacts.tags(org).map((t) => [t.id, t.name]));
-      if (input.action === "find") {
-        const tag = input.tag ? contacts.tags(org).find((t) => same(t.name, input.tag!)) : null;
-        if (input.tag && !tag) return `There is no tag called “${input.tag}” in Contacts.`;
-        const { total, people } = contacts.find(org, { q: String(input.query ?? ""), kind: input.kind ? kind(input.kind) : undefined, tags: tag ? [tag.id] : undefined, place: input.place }, 0, 50);
-        if (!total) return input.query ? `Nobody in Contacts matches “${input.query}”.` : "Nobody in Contacts matches that.";
-        return `${total} ${total === 1 ? "person" : "people"}${total > 50 ? ", the first 50 shown" : ""}:\n${people.map((p) => line(p, tagName)).join("\n")}`;
-      }
-      if (input.action === "quiet") {
-        const days = Math.max(1, Math.floor(Number(input.days) || 30));
-        const found = contacts.quiet(org, days);
-        return found.length ? `${found.length} with nothing written for ${days} days or more, oldest first:\n${found.slice(0, 50).map((p) => line(p, tagName)).join("\n")}` : `Everyone in Contacts has been written about in the last ${days} days.`;
-      }
-      if (input.action === "add") return `Added to Contacts: ${line(contacts.addPerson(org, input, by), tagName)}`;
-      const id = String(input.person ?? "");
-      if (!id) throw new Error("Say which person (their id). Use find to look them up.");
-      if (input.action === "read") {
-        const { person: p, notes, relations } = contacts.person(org, id);
-        const fields = new Map(contacts.fields(org).map((f) => [f.id, f.label]));
-        const more = [
-          ...p.emails.slice(1).map((e) => `Email (${e.label}): ${e.value}`),
-          ...p.phones.slice(1).map((e) => `Phone (${e.label}): ${e.value}`),
-          ...p.addresses.map((a) => `Address (${a.label}): ${[a.street, a.city, a.region, a.postcode, a.country].filter(Boolean).join(", ")}`),
-          ...p.links.map((e) => `${e.label}: ${e.value}`),
-          ...(p.birthday ? [`Birthday: ${p.birthday}`] : []),
-          ...Object.entries(p.custom).filter(([k]) => fields.has(k)).map(([k, v]) => `${fields.get(k)}: ${shown(v)}`),
-          ...relations.map((r) => `${r.words} ${r.name}`),
-          ...(p.about ? [`About: ${p.about}`] : []),
-        ];
-        return `${line(p, tagName)}${more.length ? `\n${more.join("\n")}` : ""}\n\n${notes.length ? notes.map((n) => `${n.at.slice(0, 10)}, ${n.byName}: ${n.text}`).join("\n") : "(No notes yet.)"}`;
-      }
-      if (input.action === "update") return `Saved: ${line(contacts.updatePerson(org, id, { name: input.name, email: input.email, phone: input.phone, role: input.role, company: input.company, kind: input.kind, about: input.about }, by), tagName)}`;
-      if (input.action === "tag") {
-        if (!input.tag) throw new Error("Say which tag.");
-        const p = contacts.person(org, id).person;
-        contacts.updatePerson(org, id, { tags: [...p.tags, input.tag] }, by);
-        return `${p.name} is tagged ${input.tag}.`;
-      }
-      contacts.addNote(org, id, input.text, by);
-      return "The note is saved on their record.";
-    },
-  });
-}
+export { contactsTool } from "./contacts-tool.ts";
