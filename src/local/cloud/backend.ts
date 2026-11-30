@@ -133,13 +133,14 @@ export interface CloudBackend<S> {
   invite(session: S, org: string, email: string, role: Exclude<CloudRole, "owner">, get?: Fetch): Promise<CloudMember>;
   acceptInvite(session: S, token: string, get?: Fetch): Promise<CloudOrg>;
   listMembers(session: S, org: string, get?: Fetch): Promise<CloudMember[]>;
-  /** Owner and admins. Nobody sets or changes the owner role this way: see transferOwnership. */
+  /** Owner and admins. Nobody sets or changes the owner role this way: see handOver. */
   setRole(session: S, org: string, userId: string, role: Exclude<CloudRole, "owner">, get?: Fetch): Promise<void>;
   /**
-   * Owner only. Hands the organization to another joined member who has set up their keys: they become the owner and
-   * the caller becomes an administrator. Billing moves with it. The new owner then prints a new recovery kit.
+   * Owner only, to another joined member, in one step: they become the owner and the caller an administrator.
+   * Billing moves with it. The old printed recovery key is retired (ownerRecovery becomes null and its envelopes are
+   * deleted), so the new owner's app makes and prints a new one at once (keys.renewRecoveryKit).
    */
-  transferOwnership(session: S, org: string, toUserId: string, get?: Fetch): Promise<void>;
+  handOver(session: S, org: string, userId: string, get?: Fetch): Promise<void>;
   /** Ends their access at once. The caller then rotates the keys they held. */
   removeMember(session: S, org: string, userId: string, get?: Fetch): Promise<void>;
 

@@ -170,15 +170,15 @@ export async function recoverWithCode<S>(me: Me<S>, org: string, code: string): 
 }
 
 /**
- * Hands the organization to another member. Their own device then calls renewRecoveryKit, which retires the old
- * printed code.
+ * Hands the organization to another member. The old printed code is retired at once; the new owner's device must
+ * call renewRecoveryKit straight away and have them print it, because until then there is no printed way back in.
  */
-export async function transferOwnership<S>(me: Me<S>, org: string, toUserId: string): Promise<void> {
+export async function handOver<S>(me: Me<S>, org: string, toUserId: string): Promise<void> {
   if (toUserId === me.userId) throw new Error("You already own this organization.");
   const members = await me.backend.listMembers(me.session, org);
   const to = members.find((m) => m.userId === toUserId);
   if (!to?.joined || !to.identity) throw new Error("Hand the organization to someone who has joined and set up their Talqava keys.");
-  await me.backend.transferOwnership(me.session, org, toUserId);
+  await me.backend.handOver(me.session, org, toUserId);
 }
 
 /**

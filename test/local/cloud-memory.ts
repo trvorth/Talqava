@@ -131,13 +131,15 @@ export class MemoryCloud {
         if ((role as CloudRole) === "owner" || m.role === "owner") throw new Error("refused: nobody can set or change the owner role");
         m.role = role;
       },
-      async transferOwnership(me, org, toUserId) {
+      async handOver(me, org, toUserId) {
         const o = w.org(org);
         if (w.roleOf(o, me) !== "owner") throw new Error("refused: owner only");
         const to = o.members.find((m) => m.userId === toUserId && m.joined);
         if (!to || !w.users.get(toUserId)?.locked) throw new Error("refused: hand it to a member who joined and set up their keys");
         o.members.find((m) => m.userId === me)!.role = "admin";
         to.role = "owner";
+        o.ownerRecovery = null;
+        o.envelopes = o.envelopes.filter((e) => e.holder !== "recovery:owner");
       },
       async removeMember(me, org, userId) {
         const o = w.org(org);
