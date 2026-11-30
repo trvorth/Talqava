@@ -62,7 +62,7 @@ export const sheets = {
       for (let c = 0; c <= cols; c++) {
         const raw = sheet.cells[refName(c, r)];
         if (raw == null) continue;
-        const shown = show(value(index, c, r), formatOf(sheet, c, r));
+        const shown = value.shown(index, c, r);
         cells.push(`${refName(c, r)}: ${shown}${raw.startsWith("=") ? ` (${raw})` : ""}${isLocked(sheet, c, r) ? " [locked]" : ""}`);
       }
       if (cells.length) lines.push(cells.join(" | "));
@@ -109,7 +109,7 @@ export const sheets = {
     const lines: string[] = [];
     for (let r = 0; r <= rows; r++) {
       const cells: string[] = [];
-      for (let c = 0; c <= cols; c++) cells.push(csvField(show(value(index, c, r))));
+      for (let c = 0; c <= cols; c++) cells.push(csvField(/^(date|time|datetime|text)/.test(value.format(index, c, r)) ? value.shown(index, c, r) : show(value(index, c, r))));
       lines.push(cells.join(","));
     }
     return { name: `${`${page.title} ${file.sheets.length > 1 ? sheet.name : ""}`.replace(/[^\w -]+/g, "").trim() || "sheet"}.csv`, csv: `${lines.join("\r\n")}\r\n` };
