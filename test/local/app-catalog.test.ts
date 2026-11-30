@@ -142,7 +142,7 @@ test("an app may do only what its manifest asked for, and its own page runs only
   assert.match(r.unknown, /has no "files.delete"/);
   assert.deepEqual(r.got, { a: 1 });
   assert.equal(r.team, false);
-  assert.ok(!r.html.includes("example.com"), "a script from elsewhere is dropped");
+  assert.doesNotMatch(r.html, /<script[^>]*\bsrc=/, "a script from elsewhere is dropped");
   assert.ok(r.html.includes("body{color:red}"));
   assert.match(r.csp, /default-src 'none'/);
   assert.match(r.csp, /script-src 'sha256-[^']+' 'sha256-[^']+'(;| )/);

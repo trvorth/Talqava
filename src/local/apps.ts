@@ -242,23 +242,25 @@ export function appPage(id: string): { html: string; headers: Record<string, str
   const hashes: string[] = [];
   let html = file(pkg.manifest.entry!)!;
   // Only the package's own files are put in; anything pointing elsewhere is dropped, and could not load anyway.
+  // A script or style that could end its own tag early is refused rather than rewritten: what runs is exactly what
+  // was signed. talqava pack never makes one, so only a hand-made package meets this.
+  const fits = (text: string, tag: string) => {
+    if (new RegExp(`</${tag}|<!--`, "i").test(text)) throw new AppError(422, `This app's ${tag === "script" ? "code" : "styles"} cannot be put in its page.`);
+    return text;
+  };
   html = html.replace(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>\s*<\/script>/gi, (_, ref) => {
     const js = /^[\w./-]+$/.test(ref) ? file(at(ref)) : null;
-    if (js == null) return "";
-    const safe = js.replace(/<\/script/gi, "<\\/script");
-    hashes.push(`'sha256-${crypto.createHash("sha256").update(safe).digest("base64")}'`);
-    return `<script>${safe}</script>`;
+    return js == null ? "" : `<script>${fits(js, "script")}</script>`;
   });
   html = html.replace(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>/gi, (_, ref) => {
     const css = /^[\w./-]+$/.test(ref) ? file(at(ref)) : null;
-    return css == null ? "" : `<style>${css.replace(/<\/style/gi, "<\\/style")}</style>`;
+    return css == null ? "" : `<style>${fits(css, "style")}</style>`;
   });
-  // Inline scripts the app wrote into the page itself are allowed too: they are part of the signed package.
-  html.replace(/<script>([\s\S]*?)<\/script>/gi, (whole, js) => {
-    const h = `'sha256-${crypto.createHash("sha256").update(js).digest("base64")}'`;
+  // Every script now in the page is allowed by its SHA-256: the app's own files, and any it wrote into the page.
+  for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/gi)) {
+    const h = `'sha256-${crypto.createHash("sha256").update(m[1]).digest("base64")}'`;
     if (!hashes.includes(h)) hashes.push(h);
-    return whole;
-  });
+  }
   const csp = [`default-src 'none'`, `script-src ${hashes.join(" ") || "'none'"}`, `style-src 'unsafe-inline'`, `img-src data: blob:`, `font-src data:`, `media-src data: blob:`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'self'`].join("; ");
   html = html.replace(/<head>/i, `<head><meta name="referrer" content="no-referrer"><meta name="talqava-app" content="${escapeAttr(`${pkg.manifest.id} ${pkg.manifest.version}`)}">`);
   return { html, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cross-origin-resource-policy": "same-origin" } };
