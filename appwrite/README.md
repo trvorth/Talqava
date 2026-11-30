@@ -1,6 +1,6 @@
 # Talqava's accounts service
 
-The optional Talqava account, the off-site copy of backups, support messages and the record that the Terms of Use were agreed to all run on one [Appwrite](https://appwrite.io) project. This folder sets that project up. Appwrite's free plan allows two functions, so `terms` takes the record anyone may send, and `support` does everything for signed-in people. The app's side is in `src/local/appwrite.ts`, `src/local/account.ts` and `src/local/terms.ts`.
+The optional Talqava account, the off-site copy of backups, support messages and the record that the Terms of Use were agreed to all run on one [Appwrite](https://appwrite.io) project. This folder sets that project up. Appwrite's free plan allows two functions, so `terms` takes the record anyone may send, and `support` does everything for signed-in people. The app reaches it only through its backend adapter, `src/local/backend-appwrite.ts` (the rule is in `src/local/backend.ts`).
 
 Talqava works without any of this. Nothing here sees what is in a backup: backups are encrypted on the owner's computer, with a passphrase that never leaves it, before they are sent.
 

@@ -4,7 +4,7 @@
 // Talqava's settings on this computer (config.json in the data folder), where Settings shows it.
 //
 // So that we, who make Talqava, can show that the terms were agreed to, a short record is also sent to Talqava's
-// accounts service (see appwrite.ts): a random number for this copy of Talqava, the date on the terms, when they were
+// accounts service (see backend.ts): a random number for this copy of Talqava, the date on the terms, when they were
 // agreed to, and the version of Talqava. No name, email, address or content. If it cannot be sent (offline, the
 // service down), the agreement still counts here, and sending is tried again later until it goes. Someone who signs
 // in to a Talqava account has this computer's records filed under their account (linkTermsRecord), and records sent
@@ -13,7 +13,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { setting } from "../core/index.ts";
-import { ACCOUNT_PROJECT, ACCOUNT_URL, DEFAULT_URL, accountsOff, runServiceFunction } from "./appwrite.ts";
+import { backend } from "./backend.ts";
 import { ROOT } from "./env.ts";
 import { DATA, getConfig, readJson, saveConfig, type Config } from "./store.ts";
 
@@ -26,8 +26,7 @@ const OLD_FILE = () => path.join(DATA, "terms-agreed.json");
  * The accounts service the record of agreeing is sent to: the same one as accounts, or Talqava's own when accounts
  * are turned off. TALQAVA_TERMS_RECORD_URL=off stops sending (for a test copy or a company that forbids it).
  */
-export const TERMS_RECORD_URL = () => setting("TERMS_RECORD_URL") || (accountsOff() ? DEFAULT_URL : ACCOUNT_URL());
-const TERMS_FUNCTION = "terms";
+export const TERMS_RECORD_URL = () => setting("TERMS_RECORD_URL") || (backend.off() ? backend.homeUrl : backend.url());
 
 /** The date written at the top of the Terms of Use that ship with this copy of Talqava. */
 export function termsEffective(): string {
@@ -97,17 +96,8 @@ export function termsRecord(answer: Agreed) {
   return { installId: installId(), termsEffective: answer.effective, agreedAt: answer.at, appVersion: appVersion() };
 }
 
-/** Sends one record to the service's terms function, with the owner's session when they are signed in. */
-async function post(answer: Agreed, get: typeof fetch) {
-  const base = TERMS_RECORD_URL().replace(/\/+$/, "");
-  const run = (session?: string) => runServiceFunction(base, ACCOUNT_PROJECT(), TERMS_FUNCTION, termsRecord(answer), { session, timeout: 15_000 }, get);
-  // The session goes only to the service it came from, never to another address the record was pointed at.
-  const session = !accountsOff() && base === ACCOUNT_URL() ? getConfig().account?.token : undefined;
-  const ran = await run(session);
-  // A session that has ended must not stop the record: it goes without one.
-  if (session && ran.reached === 401) return (await run()).ok;
-  return ran.ok;
-}
+/** Sends one record, with the owner's session when they are signed in. */
+const post = (answer: Agreed, get: typeof fetch) => backend.recordTermsAcceptance(termsRecord(answer), TERMS_RECORD_URL(), getConfig().account, get);
 const canSend = () => ((url) => url !== "off" && /^https?:\/\//.test(url))(TERMS_RECORD_URL());
 
 let sending = false;
