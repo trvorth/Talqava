@@ -105,7 +105,7 @@ test("R5: people are linked with a reason, shown from both sides", () => {
   assert.throws(() => C.contacts.relate(org(), boss.id, help.id, "assistant"), /already linked/);
   assert.throws(() => C.contacts.relate(org(), boss.id, boss.id, "partner"), /themselves/);
   assert.deepEqual(C.contacts.relations(org(), help.id).map((r) => `${r.words} ${r.name}`), ["Assistant to Ruth Boss"]);
-  assert.deepEqual(C.contacts.relations(org(), boss.id).map((r) => `${r.words} ${r.name}`), ["Has as assistant Pat Helper"]);
+  assert.deepEqual(C.contacts.relations(org(), boss.id).map((r) => `${r.words} ${r.name}`), ["Assisted by Pat Helper"]);
 });
 
 test("R12: the history says who changed which field, from what to what", () => {

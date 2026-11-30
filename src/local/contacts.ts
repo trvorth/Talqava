@@ -153,7 +153,7 @@ export interface SavedList {
 
 export const LINK_KINDS: Record<string, [string, string]> = {
   reports: ["Reports to", "Manages"],
-  assistant: ["Assistant to", "Has as assistant"],
+  assistant: ["Assistant to", "Assisted by"],
   partner: ["Partner of", "Partner of"],
   referred: ["Referred by", "Referred"],
   family: ["Family of", "Family of"],

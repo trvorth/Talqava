@@ -61,7 +61,7 @@ An app may do only what it lists, and Office refuses anything else, whatever the
 | Permission | What the owner is told |
 | --- | --- |
 | `contacts.read` | See the people and companies in Contacts |
-| `contacts.write` | Add, change and remove people and companies in Contacts, and write notes about them |
+| `contacts.write` | Add, change, merge and remove people and companies in Contacts, their tags, fields and lists, and write notes about them |
 | `sales.read` | See the deals in your sales pipeline |
 | `sales.write` | Add, change and remove deals |
 | `files.read` | See your documents, notes, pages and files |
@@ -97,15 +97,34 @@ It defines `window.talqava`. Every call gives back a promise, and is refused wit
 ```js
 const me = await talqava.ready; // { app, version, permissions, hasTeam }
 
-await talqava.contacts.list(q);              // { people, companies }
-await talqava.contacts.person(id);           // { person, notes }
-await talqava.contacts.addPerson({ name, email, phone, company, role });
-await talqava.contacts.updatePerson(id, { ... });
-await talqava.contacts.removePerson(id);
+await talqava.contacts.list(q);              // { people, companies }: everyone, or everyone a few words find
+await talqava.contacts.find(filter, offset, limit); // { total, people }; filter: { q, kind, tags, company, place, has, addedWithin, quietFor, touchedWithin, starred, field, sort, list }
+await talqava.contacts.overview();           // { total, companies, tags, fields, lists, kinds, links, removed }
+await talqava.contacts.person(id);           // { person, notes, relations, history, company }
+await talqava.contacts.addPerson({ name, emails: [{ label, value }], phones, addresses, links, company, role, kind, tags, custom, ... });
+await talqava.contacts.updatePerson(id, { ... }); // only what is given changes; the history says what did
+await talqava.contacts.removePerson(id);     // to Recently removed, for 30 days
 await talqava.contacts.addNote(id, text);
-await talqava.contacts.importCsv(csvText);
-await talqava.contacts.updateCompany(id, { name, website });
+await talqava.contacts.updateNote(noteId, { text, pinned });
+await talqava.contacts.removeNote(noteId);
+await talqava.contacts.preview(fileText, mapping); // what a CSV or vCard would bring in; saves nothing
+await talqava.contacts.importFile(fileText, { mapping, twins: "skip" | "fill", tag });
+await talqava.contacts.exportCsv({ ids } | { filter }); // the file's text; hand it over with ui.save
+await talqava.contacts.exportVcard({ ids } | { filter });
+await talqava.contacts.company(id);          // { company, people, history }
+await talqava.contacts.addCompany({ name, website, industry, phone, email, address, tags, custom });
+await talqava.contacts.updateCompany(id, { ... });
 await talqava.contacts.removeCompany(id);
+await talqava.contacts.removed();            // { people, companies } in Recently removed
+await talqava.contacts.restore("person" | "company", id);
+await talqava.contacts.forget("person" | "company", id);
+await talqava.contacts.addTag(name, color);  // also updateTag(id, { name, color }), removeTag(id)
+await talqava.contacts.addField({ applies: "person" | "company", label, type, options }); // also updateField, removeField, restoreField
+await talqava.contacts.saveList(name, filter, id); // also removeList(id)
+await talqava.contacts.relate(a, b, how, note); // how: reports, assistant, partner, referred, family, other; unrelate(linkId)
+await talqava.contacts.bulk({ ids } | { filter }, { tag, untag, kind, starred, remove });
+await talqava.contacts.twins();              // [{ a, b, why }]; notTwins(a, b)
+await talqava.contacts.merge(keepId, goneId, { name: "gone" }); // notes, links and Sales deals move to the one kept
 
 await talqava.sales.list();                 // { deals, stages }
 await talqava.sales.add({ title, stage, value, person, closeBy, note });
@@ -138,6 +157,7 @@ await talqava.ui.toast("Saved.");
 await talqava.ui.confirm("Remove Dana?", "Their notes go too.", "Remove"); // true or false
 await talqava.ui.open("apps");              // one of Office's own pages
 await talqava.ui.openFile(id);              // a file in Office's full editor, or "library:<id>" in Office's library (needs files.read)
+await talqava.ui.save(text, "contacts.csv", "text/csv"); // hands the owner a CSV, vCard, text or JSON file, saved to their downloads
 await talqava.team.ask({ name, text });     // fills in a new task; the owner sends it, or not
 
 talqava.onTheme((scheme) => { /* "light" or "dark" */ });
