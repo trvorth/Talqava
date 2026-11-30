@@ -115,6 +115,11 @@
       update: (id, patch) => call("files.update", id, patch),
       remove: (id) => call("files.remove", id),
       clip: (url) => call("files.clip", url),
+      /** Finds words inside documents, notes, pages, sheets and decks: [{ page, title, heading, text }]. */
+      search: (q) => call("files.search", q),
+      /** Ready-made documents, sheets and decks, and making a new file from one. */
+      officeTemplates: () => call("files.officeTemplates"),
+      useOfficeTemplate: (id) => call("files.useOfficeTemplate", id),
       /** Ready-made sets of workspace pages, and adding one. */
       templates: () => call("files.templates"),
       addTemplate: (id) => call("files.addTemplate", id),
@@ -168,8 +173,12 @@
       confirm: (title, text, yes = "OK") => call("ui.confirm", { title, text, yes }),
       /** Opens one of Office's own pages, e.g. "apps". */
       open: (page) => call("ui.open", page),
-      /** Opens a document or note in Office's full editor: who may see it, comments, attachments and history. */
-      openFile: (id) => call("ui.openFile", id),
+      /**
+       * Opens a file in Office's full editor: who may see it, comments, attachments and history. With where "app", it
+       * opens where it is usually worked on instead: in the app that draws its kind (Sheets for a sheet), or in Office.
+       * A library file is "library:<id>".
+       */
+      openFile: (id, where = "") => call("ui.openFile", id, where),
       /** Hands the owner a file to keep (a CSV, a vCard, a text file): Office saves it where their browser saves downloads. */
       save: (text, name, type = "text/plain") => call("ui.save", { text, name, type }),
       /** Opens the print box for a page the app hands over as HTML (no scripts run in it); it can be saved as a PDF there. */

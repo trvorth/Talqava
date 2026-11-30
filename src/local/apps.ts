@@ -15,6 +15,7 @@
 // An app whose screens are its own ("frame") runs in a sealed frame with no way out but messages to Office's page,
 // which passes them to call() here. call() refuses anything the app's manifest did not ask for when it was added.
 import fs from "node:fs";
+import { listOfficeTemplates, useOfficeTemplate } from "./office-templates.ts";
 import path from "node:path";
 import crypto from "node:crypto";
 import { setting } from "../core/index.ts";
@@ -388,6 +389,11 @@ const CALLS: Record<string, { needs: Permission | null; run: (id: string, args: 
   "files.decide": { needs: "files.write", run: (_, [sid, decision, replace]) => fileText(workspace.decide(orgs.active(), str(sid, 64), decision === "accept" ? "accept" : "decline", replace === true).page) },
   "files.templates": { needs: "files.read", run: () => workspace.templates() },
   "files.addTemplate": { needs: "files.write", run: (_, [tid]) => fileText(workspace.addTemplate(orgs.active(), str(tid, 80))) },
+  /** Words inside documents, notes, pages, sheets and decks, as Office's own search finds them. */
+  "files.search": { needs: "files.read", run: (_, [q]) => workspace.search(orgs.active(), null, str(q, 200), 40) },
+  /** Ready-made documents, sheets and decks, and making a new file from one. */
+  "files.officeTemplates": { needs: "files.read", run: () => listOfficeTemplates() },
+  "files.useOfficeTemplate": { needs: "files.write", run: (_, [tid]) => fileText(useOfficeTemplate(orgs.active(), str(tid, 80))) },
   "files.clip": { needs: "files.write", run: async (_, [url]) => fileText(await workspace.clip(orgs.active(), str(url, 2000))) },
   "library.list": {
     needs: "files.read",

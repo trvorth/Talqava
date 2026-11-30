@@ -1,6 +1,5 @@
-// Talqava Files: documents, notes, pages and the files you bring in. Its screens are moving out of Office one kind of
-// file at a time; this page holds the ones that have moved (Notes, Documents, the Library and the Workspace), and
-// Office draws the rest (All files, Sheets and Slides).
+// Talqava Files: documents, notes, pages and the files you bring in. This page draws All files (overview.js), Notes,
+// Documents, the Library and the Workspace; sheets and decks are drawn by the Sheets and Slides apps.
 //
 // Documents and notes are kept by Office (talqava.files), so removing this app keeps them. A note is private until the
 // owner shares it: no agent can find or read it. Who may see a file, changes agents suggest, comments, attachments,
@@ -1034,13 +1033,24 @@ document.addEventListener("keydown", (e) => {
 // ---------- start ----------
 talqava.ready.then(async (info) => {
   s.hasTeam = Boolean(info.hasTeam);
+  if (info.screen === "office") {
+    s.screen = "office";
+    return overview(info);
+  }
   if (info.screen === "library") {
     s.screen = "library";
     document.title = "Library";
     $side.setAttribute("aria-label", "Library");
     const kept = (await talqava.storage.get("library").catch(() => null)) ?? {};
     Object.assign(L, { path: kept.path ?? "", layout: kept.layout === "grid" ? "grid" : "list", sort: ["name", "modified", "size", "type"].includes(kept.sort) ? kept.sort : "name", desc: kept.desc === true });
-    return libLoad();
+    // A file asked for elsewhere (All files, a search) opens in its folder, shown.
+    const asked = /^library:(\d+)$/.exec(info.open ?? "");
+    if (asked) Object.assign(L, { place: "folder", preview: Number(asked[1]) });
+    await libLoad();
+    const f = asked && L.data?.files.find((x) => x.id === Number(asked[1]));
+    if (f && L.path !== parentOf(f.path)) go(parentOf(f.path), "folder", { preview: f.id });
+    if (f) talqava.library.opened(f.path).catch(() => {});
+    return;
   }
   s.screen = Object.hasOwn(SCREENS, info.screen) ? info.screen : "notes";
   document.title = here().name;
@@ -1048,5 +1058,7 @@ talqava.ready.then(async (info) => {
   const kept = await talqava.storage.get(s.screen).catch(() => null);
   if (kept && typeof kept === "object") Object.assign(s, { folder: kept.folder ?? null, tag: kept.tag ?? null, open: kept.open ?? null });
   await load();
+  // A file asked for elsewhere in Office (All files, a search, a task) opens straight away.
+  if (info.open && mine().some((f) => f.id === info.open)) s.open = info.open;
   await openFile(s.open && mine().some((f) => f.id === s.open) ? s.open : null);
 });
