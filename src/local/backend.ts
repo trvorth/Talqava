@@ -78,7 +78,8 @@ export interface Backend {
   nameDevice(session: Session, name: string, get?: Fetch): Promise<void>;
   getAccount(session: Session, get?: Fetch): Promise<Account>;
   getDevices(session: Session, get?: Fetch): Promise<Device[]>;
-  getPlan(): Plan;
+  /** The account's plan. The service enforces it; this is for showing it and for saying no early. */
+  getPlan(session: Session, get?: Fetch): Promise<Plan>;
   renameAccount(session: Session, name: string, get?: Fetch): Promise<void>;
   /** Deletes the signed-in account and everything kept for it, at once. There is no way back. */
   deleteAccount(session: Session, get?: Fetch): Promise<void>;

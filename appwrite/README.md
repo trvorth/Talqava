@@ -12,16 +12,16 @@ Talqava works without any of this. Nothing here sees what is in a backup: backup
 | `backups` bucket | Encrypted backups, up to 50 MB each, `.tqbackup` only | Signed-in people add files; each file is readable and removable only by its owner |
 | `support` function and table | Messages to support, filed with the sender's account and email, and emailed to the `support` topic when an email provider is set up | Signed-in people send; only the team reads |
 | `support` function: `{ "action": "delete-account" }` | Deletes the caller's own account at once: backups, support messages, then the account. Terms records are kept, unlinked | Signed-in people, for their own account only |
+| `support` function, when a backup arrives or goes | Keeps each account within its plan, noted in the `backups` table | Runs on bucket events |
 | `terms` function and table | The record that the terms were agreed to: a random number for the copy of Talqava, the terms' date, when, and the app's version. Filed under the account once its owner signs in | Anyone |
 
 Every table has row security on and no row permissions, so only the functions (with their own short-lived keys) read or write them. No API key is stored anywhere: each function gets one from Appwrite with only the scopes listed in `appwrite.config.json`. Function logging is off, so nobody's messages end up in execution logs.
 
 ## Limits to know about
 
-- **Deleting is for the caller's own account only.** The function takes who is asking from their sign-in, never from the request. Appwrite has no permission as narrow as "delete yourself", so its key does hold `users.write`; the code is what keeps it to the caller. It holds no permission over files: backups go with the caller's own sign-in.
-- **Only the 50 MB limit for each file is enforced by the server.** The app removes older backups itself to keep 3 within 50 MB in total, but a changed copy of the app could keep more. Watch the storage used.
-
-The `backups` table is not used at present.
+- **Deleting is for the caller's own account only.** The function takes who is asking from their sign-in, never from the request. Appwrite has no permission as narrow as "delete yourself", so its key does hold `users.write`; the code is what keeps it to the caller. Backups go with the caller's own sign-in.
+- **Backup limits are enforced by the server.** When a backup arrives, the `support` function removes the same account's oldest arrivals until the plan's limits hold (free: 3 copies within 50 MB). Its key's permission over files is for this. A file that names no owner is removed. The limits come from the account's label, which only the team can set: to add a paid plan, add it to `PLANS` in `functions/support/src/main.js` and in `src/local/backend-appwrite.ts`, and give paying accounts its label. A larger plan also needs a larger file limit on the bucket.
+- **Uploads that never finish** are not counted until they do. Nothing removes them yet; watch the storage used.
 
 ## Setting it up
 

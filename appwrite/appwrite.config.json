@@ -260,16 +260,23 @@
     },
     {
       "$id": "support",
-      "name": "Support and account deletion",
+      "name": "Support, account deletion and backup limits",
       "runtime": "node-22",
       "specification": "s-0.5vcpu-512mb",
       "execute": [
         "users"
       ],
-      "events": [],
+      "events": [
+        "buckets.backups.files.*.create",
+        "buckets.backups.files.*.delete"
+      ],
       "scopes": [
+        "users.read",
         "users.write",
+        "rows.read",
         "rows.write",
+        "files.read",
+        "files.write",
         "messages.write"
       ],
       "schedule": "",

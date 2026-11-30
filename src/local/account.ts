@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { BackendError, backend, type Fetch, type RemoteBackup as StoredBackup, type Session } from "./backend.ts";
+import { BackendError, backend, type Fetch, type Plan, type RemoteBackup as StoredBackup, type Session } from "./backend.ts";
 import { linkTermsRecord } from "./terms.ts";
 import { ROOT } from "./env.ts";
 import { getConfig, saveConfig } from "./store.ts";
@@ -155,15 +155,16 @@ async function storedBackups(get: Fetch): Promise<RemoteBackup[]> {
   const kept = await ask(null, () => backend.listBackups(session(), get));
   return kept.map((b) => ({ ...b, madeAt: madeAt(b.name, b.receivedAt) })).sort((a, b) => b.madeAt.localeCompare(a.madeAt) || b.receivedAt.localeCompare(a.receivedAt));
 }
-const spaceOf = (backups: RemoteBackup[]): Space => ((plan) => ({ used: backups.reduce((n, b) => n + b.bytes, 0), cap: plan.cap, keep: plan.keep }))(backend.getPlan());
+const spaceOf = (backups: RemoteBackup[], plan: Plan): Space => ({ used: backups.reduce((n, b) => n + b.bytes, 0), cap: plan.cap, keep: plan.keep });
+const getPlan = (get: Fetch) => ask(null, () => backend.getPlan(session(), get));
 
 /** The account as the service has it: name, devices signed in, and backup space. */
 export async function accountDetails(get: Fetch = fetch) {
   const me = await ask(null, () => backend.getAccount(session(), get));
-  const [devices, backups] = await Promise.all([ask(null, () => backend.getDevices(session(), get)), storedBackups(get)]);
+  const [devices, backups, plan] = await Promise.all([ask(null, () => backend.getDevices(session(), get)), storedBackups(get), getPlan(get)]);
   const kept = getConfig().account;
   if (kept && (kept.email !== me.email || (kept.name ?? "") !== me.name || kept.userId !== me.userId)) saveConfig({ account: { ...kept, email: me.email, name: me.name || undefined, userId: me.userId } });
-  return { ...accountState(), name: me.name || null, accountSince: me.since, space: spaceOf(backups), devices };
+  return { ...accountState(), name: me.name || null, accountSince: me.since, space: spaceOf(backups, plan), devices };
 }
 
 export async function renameAccount(name: unknown, get: Fetch = fetch) {
@@ -183,24 +184,18 @@ export async function deleteAccount(confirm: unknown, get: Fetch = fetch) {
 
 /** The backups kept off-site, newest first, and how much space they use. */
 export async function offsiteBackups(get: Fetch = fetch): Promise<{ backups: RemoteBackup[]; space: Space; offsite: boolean; lastSentAt: string | null }> {
-  const backups = await storedBackups(get);
+  const [backups, plan] = await Promise.all([storedBackups(get), getPlan(get)]);
   const a = getConfig().account;
-  return { backups, space: spaceOf(backups), offsite: Boolean(a?.offsite), lastSentAt: a?.lastSentAt ?? null };
+  return { backups, space: spaceOf(backups, plan), offsite: Boolean(a?.offsite), lastSentAt: a?.lastSentAt ?? null };
 }
 
-/** Removes the oldest backups until the newest few fit. */
-async function trim(get: Fetch): Promise<RemoteBackup[]> {
-  const all = await storedBackups(get);
-  const plan = backend.getPlan();
-  let used = 0;
-  const keep: RemoteBackup[] = [];
-  for (const b of all) {
-    if (keep.length < plan.keep && used + b.bytes <= plan.cap) {
-      keep.push(b);
-      used += b.bytes;
-    } else await ask(null, () => backend.removeBackup(session(), b.id, get)).catch(() => {});
+/** After sending one: the list once the service has removed what is over the plan, which takes it a moment. */
+async function settled(plan: Plan, get: Fetch): Promise<RemoteBackup[]> {
+  for (let tries = 0; ; tries++) {
+    const backups = await storedBackups(get);
+    if (tries >= 4 || (backups.length <= plan.keep && spaceOf(backups, plan).used <= plan.cap)) return backups;
+    await new Promise((r) => setTimeout(r, 1000));
   }
-  return keep;
 }
 
 /**
@@ -218,14 +213,14 @@ export async function sendBackup(name?: unknown, get: Fetch = fetch) {
   if (!pick) throw new Error("That backup is not on this computer any more.");
   const raw = fs.readFileSync(pick.file);
   if (!raw.subarray(0, MAGIC.length).equals(Buffer.from(MAGIC))) throw new Error("That is not a Talqava backup file.");
-  const { cap } = backend.getPlan();
-  if (raw.length > cap) throw new Error(`That backup is larger than the ${Math.round(cap / 1e6)} MB an account can keep off-site.`);
+  const plan = await getPlan(get);
+  if (raw.length > plan.cap) throw new Error(`That backup is larger than the ${Math.round(plan.cap / 1e6)} MB an account can keep off-site.`);
   const already = (await storedBackups(get)).some((b) => b.checksum === backend.checksum(raw));
   if (!already) await ask(`An encrypted backup (${Math.round(raw.length / 1e5) / 10} MB)`, () => backend.uploadBackup(who, pick.name, raw, get));
-  const backups = await trim(get);
+  const backups = await settled(plan, get);
   saveConfig({ account: { ...getConfig().account!, lastSentAt: new Date().toISOString(), lastSentName: pick.name } });
   if (!already) audit({ actor: "system", actorName: "Talqava", kind: "security", action: "Sent an encrypted backup off-site", detail: `${pick.name} to ${backend.label()}` });
-  return { name: pick.name, bytes: raw.length, already, backups, space: spaceOf(backups) };
+  return { name: pick.name, bytes: raw.length, already, backups, space: spaceOf(backups, plan) };
 }
 
 const fileIdOk = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$/.test(id);

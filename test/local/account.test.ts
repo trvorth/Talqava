@@ -72,6 +72,8 @@ function fakeSite() {
       if (!data.subarray(0, 17).equals(Buffer.from("TALQAVA-BACKUP-1\n"))) return err(400, "storage_file_type_unsupported");
       assert.deepEqual(form.getAll("permissions[]"), ['read("user:user1")', 'delete("user:user1")'], "only the owner may read or remove it");
       kept.push({ $id: id, name: (form.get("file") as File).name, sizeOriginal: data.length, signature: crypto.createHash("md5").update(data).digest("hex"), $createdAt: new Date().toISOString(), data });
+      // The service keeps the newest arrivals, as its function does.
+      while (kept.length > 3) kept.shift();
       return json(201, { $id: id });
     }
     const one = /^\/storage\/buckets\/backups\/files\/([^/]+)(\/download)?$/.exec(route);

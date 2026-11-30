@@ -1,17 +1,23 @@
 // What someone signed in may ask of the service: a message to support, or deleting their own account (src/local/account.ts).
+// It also runs by itself when a backup arrives or goes, to keep each account within its plan (keepToPlan, at the end).
 //
 // Who is asking is never taken from the request: it is whoever the sign-in Appwrite passes along (the JWT) belongs to.
 // So the only account this can delete is the caller's own (the owner's decision, 29 November 2026). Backups are
-// removed with the caller's own sign-in too, so this function's key needs no permission over files.
+// removed with the caller's own sign-in too. The key's permission over files is for keepToPlan alone.
 import { Account, Client, ID, Messaging, Query, Storage, TablesDB, Users } from "node-appwrite";
 
 const DB = "talqava";
 const BUCKET = "backups";
 const TOPIC = "support";
 
+/** What each plan may keep off-site. An account is on a plan when it has the plan's label, which only we can give it. */
+export const PLANS = { free: { cap: 50_000_000, keep: 3 } };
+
 const client = () => new Client().setEndpoint(process.env.APPWRITE_FUNCTION_API_ENDPOINT).setProject(process.env.APPWRITE_FUNCTION_PROJECT_ID);
 
 export default async ({ req, res, log, error }) => {
+  // A caller pretending to be an event gains nothing: keepToPlan looks everything up again and only ever applies the plan.
+  if (req.headers["x-appwrite-event"]) return keepToPlan({ req, res, log, error });
   const jwt = req.headers["x-appwrite-user-jwt"];
   const signIn = () => res.json({ error: "Sign in to your Talqava account first, in Settings." }, 401);
   if (!jwt) return signIn();
@@ -65,6 +71,7 @@ async function deleteAccount({ res, error }, me, got, asCaller, asService) {
       if (!files.length) break;
       for (const file of files) await storage.deleteFile({ bucketId: BUCKET, fileId: file.$id });
     }
+    await db.deleteRows({ databaseId: DB, tableId: "backups", queries: [Query.equal("userId", me.$id)] });
     await db.deleteRows({ databaseId: DB, tableId: "support", queries: [Query.equal("userId", me.$id)] });
     // The records that the terms were agreed to are kept, but no longer filed under anyone.
     await db.updateRows({ databaseId: DB, tableId: "terms", data: { userId: null }, queries: [Query.equal("userId", me.$id)] });
@@ -74,4 +81,65 @@ async function deleteAccount({ res, error }, me, got, asCaller, asService) {
     return res.json({ error: "Your account could not be fully deleted just now. Some of what is kept for it may already be gone; try again." }, 500);
   }
   return res.json({ ok: true });
+}
+
+/** Who a file belongs to: the one person its permissions name. The service lets people name only themselves. */
+function ownerOf(file) {
+  const named = new Set((file.$permissions ?? []).map((p) => /^read\("user:([A-Za-z0-9._-]+)"\)$/.exec(p)?.[1]).filter(Boolean));
+  return named.size === 1 ? [...named][0] : null;
+}
+
+/** An account's plan, from its labels. Whoever has none is on the free one; with several, the roomiest counts. */
+async function planOf(users, userId) {
+  const user = await users.get({ userId }).catch((err) => {
+    if (err?.code === 404) return null;
+    throw err;
+  });
+  return (user?.labels ?? []).filter((l) => Object.hasOwn(PLANS, l)).map((l) => PLANS[l]).reduce((best, p) => (p.cap > best.cap ? p : best), PLANS.free);
+}
+
+/**
+ * Runs when a backup arrives or goes. Notes it in the "backups" table under its owner, then removes what is over the
+ * plan, oldest arrivals first. Anything unclear (the service not answering) removes nothing.
+ */
+async function keepToPlan({ req, res, log, error }) {
+  const service = client().setKey(req.headers["x-appwrite-key"]);
+  const storage = new Storage(service);
+  const db = new TablesDB(service);
+  const gone = (err) => {
+    if (err?.code !== 404) throw err;
+    return null;
+  };
+  const remove = (fileId) => storage.deleteFile({ bucketId: BUCKET, fileId }).catch(gone);
+  const forget = (rowId) => db.deleteRow({ databaseId: DB, tableId: "backups", rowId }).catch(gone);
+  try {
+    const sent = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body ?? {};
+    if (typeof sent.$id !== "string" || sent.bucketId !== BUCKET) return res.json({ skipped: true });
+    const file = await storage.getFile({ bucketId: BUCKET, fileId: sent.$id }).catch(gone);
+    if (!file) return (await forget(sent.$id), res.json({ forgotten: true }));
+    if (file.chunksTotal && file.chunksUploaded !== file.chunksTotal) return res.json({ skipped: "not finished" });
+    const owner = ownerOf(file);
+    // A file that names no owner could not be counted against anyone's plan.
+    if (!owner) return (log(`Removed ${file.$id}: it names no owner`), await remove(file.$id), res.json({ removed: 1 }));
+    await db.upsertRow({ databaseId: DB, tableId: "backups", rowId: file.$id, data: { userId: owner, fileId: file.$id, bytes: file.sizeOriginal, receivedAt: file.$createdAt }, permissions: [] });
+    const plan = await planOf(new Users(service), owner);
+    const { rows } = await db.listRows({ databaseId: DB, tableId: "backups", queries: [Query.equal("userId", owner), Query.orderDesc("receivedAt"), Query.limit(500)] });
+    let used = 0;
+    let kept = 0;
+    let removed = 0;
+    for (const row of rows) {
+      if (kept < plan.keep && used + row.bytes <= plan.cap) {
+        kept += 1;
+        used += row.bytes;
+        continue;
+      }
+      await remove(row.fileId);
+      await forget(row.$id);
+      removed += 1;
+    }
+    return res.json({ kept, used, removed });
+  } catch (err) {
+    error(String(err?.message ?? err));
+    return res.json({ error: "The backups could not be checked." }, 500);
+  }
 }

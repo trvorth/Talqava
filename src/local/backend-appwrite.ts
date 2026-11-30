@@ -2,10 +2,10 @@
 //
 // It calls an Appwrite project, set up from the files in appwrite/, over plain web requests. TALQAVA_ACCOUNT_URL and
 // TALQAVA_ACCOUNT_PROJECT point at another project set up the same way. The project makes sure
-// each account sees only its own files, and that no file is over 50 MB. Keeping to 3 copies is done by the app.
+// each account sees only its own files and stays within its plan.
 import crypto from "node:crypto";
 import { setting } from "../core/index.ts";
-import { BackendError, type Backend, type Fetch, type Session } from "./backend.ts";
+import { BackendError, type Backend, type Fetch, type Plan, type Session } from "./backend.ts";
 
 /** Talqava's own project, in New York. Its ID is public, like the address. */
 const HOME_URL = "https://nyc.cloud.appwrite.io/v1";
@@ -14,6 +14,8 @@ const FILES = "/storage/buckets/backups/files";
 /** The function for support messages and deleting one's own account, and the one for terms records. */
 const SUPPORT_FUNCTION = "support";
 const TERMS_FUNCTION = "terms";
+/** What each plan may keep, by its label. The same numbers are enforced by appwrite/functions/support. */
+const PLANS: Record<string, Plan> = { free: { name: "Free", cap: 50_000_000, keep: 3 } };
 /** Files larger than this are sent in pieces of this size. */
 const CHUNK = 5 * 1024 * 1024;
 
@@ -138,8 +140,11 @@ export const appwrite: Backend = {
     const [got, p] = await Promise.all([ask<{ sessions: { $id: string; $createdAt: string; $updatedAt?: string; current: boolean; clientName?: string; osName?: string }[] }>("GET", "/account/sessions", { session }, get), prefs(session, get)]);
     return got.sessions.map((x) => ({ device: p.devices?.[x.$id] || [x.clientName, x.osName].filter(Boolean).join(" on ") || "A computer", since: x.$createdAt, lastUsed: x.$updatedAt ?? x.$createdAt, this: x.current }));
   },
-  // Everyone has the free plan for now.
-  getPlan: () => ({ name: "Free", cap: 50_000_000, keep: 3 }),
+  // The plan is a label on the account, which only the team can set.
+  async getPlan(session, get) {
+    const { labels = [] } = await ask<{ labels?: string[] }>("GET", "/account", { session }, get);
+    return labels.filter((l) => Object.hasOwn(PLANS, l)).map((l) => PLANS[l]).reduce((best, p) => (p.cap > best.cap ? p : best), PLANS.free);
+  },
   async renameAccount(session, name, get) {
     await call("PATCH", "/account/name", { session, body: { name } }, get);
   },
