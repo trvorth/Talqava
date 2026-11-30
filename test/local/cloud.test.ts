@@ -334,3 +334,26 @@ test("a long outbox goes in batches the backend accepts, and arrives whole", asy
   assert.equal(a.pending, 0);
   assert.equal(world.orgs.get(made.org.id)!.entries.length, 120);
 });
+
+test("handing over ownership: the new owner prints a fresh kit and the old code stops working", async () => {
+  const world = new MemoryCloud();
+  const ricky = person(world, "ricky@example.com");
+  await setUp(ricky);
+  const made = await K.createOrganization(ricky, "Shop");
+  const org = made.org.id;
+  world.pay(org, 5);
+  const jo = person(world, "jo@example.com");
+  await ricky.backend.invite(ricky.session, org, "jo@example.com", "admin");
+  await assert.rejects(K.transferOwnership(ricky, org, jo.userId), /joined and set up/);
+  await jo.backend.acceptInvite(jo.session, world.inviteToken(org, "jo@example.com"));
+  await setUp(jo);
+  await K.admitWaiting(ricky, org);
+  await assert.rejects(ricky.backend.setRole(ricky.session, org, jo.userId, "owner" as "admin"), /owner role/);
+  await K.transferOwnership(ricky, org, jo.userId);
+  const roles = Object.fromEntries((await jo.backend.listMembers(jo.session, org)).map((m) => [m.email, m.role]));
+  assert.deepEqual(roles, { "ricky@example.com": "admin", "jo@example.com": "owner" });
+  const code = await K.renewRecoveryKit(jo, org);
+  assert.notEqual(code, made.recoveryCode);
+  await assert.rejects(K.recoverWithCode(jo, org, made.recoveryCode), /not the one printed/);
+  await assert.rejects(K.renewRecoveryKit(ricky, org), /owner only/);
+});

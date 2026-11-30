@@ -128,8 +128,16 @@ export class MemoryCloud {
         const o = w.org(org);
         if (!ROLE_RULES[w.roleOf(o, me)].changeRoles) throw new Error("refused");
         const m = o.members.find((x) => x.userId === userId)!;
-        if (role === "owner" || m.role === "owner") throw new Error("refused: nobody can set or change the owner role");
+        if ((role as CloudRole) === "owner" || m.role === "owner") throw new Error("refused: nobody can set or change the owner role");
         m.role = role;
+      },
+      async transferOwnership(me, org, toUserId) {
+        const o = w.org(org);
+        if (w.roleOf(o, me) !== "owner") throw new Error("refused: owner only");
+        const to = o.members.find((m) => m.userId === toUserId && m.joined);
+        if (!to || !w.users.get(toUserId)?.locked) throw new Error("refused: hand it to a member who joined and set up their keys");
+        o.members.find((m) => m.userId === me)!.role = "admin";
+        to.role = "owner";
       },
       async removeMember(me, org, userId) {
         const o = w.org(org);

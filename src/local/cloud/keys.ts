@@ -170,6 +170,32 @@ export async function recoverWithCode<S>(me: Me<S>, org: string, code: string): 
 }
 
 /**
+ * Hands the organization to another member. Their own device then calls renewRecoveryKit, which retires the old
+ * printed code.
+ */
+export async function transferOwnership<S>(me: Me<S>, org: string, toUserId: string): Promise<void> {
+  if (toUserId === me.userId) throw new Error("You already own this organization.");
+  const members = await me.backend.listMembers(me.session, org);
+  const to = members.find((m) => m.userId === toUserId);
+  if (!to?.joined || !to.identity) throw new Error("Hand the organization to someone who has joined and set up their Talqava keys.");
+  await me.backend.transferOwnership(me.session, org, toUserId);
+}
+
+/**
+ * Makes a new printed recovery key (owner only): seals every organization key version for it, then deletes what was
+ * sealed for the old one, so the old printed code opens nothing. Returns the new code, to print once.
+ */
+export async function renewRecoveryKit<S>(me: Me<S>, org: string): Promise<string> {
+  const ring = await loadRing(me, org);
+  if (!ring.size) throw new Error("This device does not hold the organization's keys yet.");
+  const fresh = newIdentity();
+  await me.backend.deleteEnvelopes(me.session, org, "recovery:owner");
+  await me.backend.putEnvelopes(me.session, org, sealAll(granter(me), org, "recovery:owner", fresh, ring, "org"));
+  await me.backend.updateOrganization(me.session, org, { ownerRecovery: { boxPub: fresh.boxPub, signPub: fresh.signPub } });
+  return recoveryCodeOf(fresh);
+}
+
+/**
  * Turns Talqava recovery on or off (owner only). Off deletes Talqava's copies and rotates, so the copy Talqava once
  * held opens nothing written afterwards.
  */
