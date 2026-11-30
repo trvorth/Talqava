@@ -115,6 +115,10 @@ export class SyncEngine<S> {
     const r = this.state.records[keyOf(kind, id)];
     return r && !this.isDeleted(r) ? { ...r.fields } : undefined;
   }
+  /** Whether this device has ever known the record, deleted since or not: only then does its absence mean a delete. */
+  everHad(kind: string, id: string): boolean {
+    return Boolean(this.state.records[keyOf(kind, id)]);
+  }
   list(kind: string): { id: string; fields: Record<string, unknown> }[] {
     return Object.values(this.state.records)
       .filter((r) => r.kind === kind && !this.isDeleted(r))

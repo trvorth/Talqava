@@ -160,6 +160,46 @@ test("keys, sharing, and the chart going both ways", async () => {
   assert.equal(evil.files.problems.length, 1);
   assert.equal(fs.existsSync(path.join(lib, "..", "outside.txt")), false);
 
+  // Pages and memory travel; a private page and each person's pins do not.
+  const W = (await import("../../src/local/workspace.ts")).workspace;
+  const M = (await import("../../src/local/orgmemory.ts")).orgMemory;
+  const orgNow = () => O.orgs.list().orgs.find((o) => o.id === local.id)!;
+  const plan = W.create(orgNow(), null, { title: "Spring plan", markdown: "# Goals\nOpen a second shop." });
+  const secret = W.create(orgNow(), null, { title: "Salaries", markdown: "Private numbers." });
+  W.update(orgNow(), secret.id, { access: { everyone: false, private: true, departments: [], agents: [] } });
+  W.update(orgNow(), plan.id, { pinned: true });
+  const fact = M.add({ org: local.id, shelf: "org", text: "We close on Sundays.", by: "You" });
+  await L.syncOrganization(local.id);
+  await samDevice.sync();
+  assert.equal(samDevice.get("page", plan.id)?.markdown, "# Goals\nOpen a second shop.");
+  assert.equal("pinned" in (samDevice.get("page", plan.id) ?? {}), false, "pins stay with each person");
+  assert.equal(samDevice.get("page", secret.id), undefined, "a private page never leaves");
+  assert.equal(samDevice.get("memory", fact.id)?.text, "We close on Sundays.");
+  assert.equal(JSON.stringify(world.orgs.get(shared.cloud)!.entries).includes("Sundays"), false);
+
+  // Sam edits the page and the memory, and adds an entry: they arrive in Ricky's database, history and search.
+  samDevice.change("page", plan.id, { markdown: "# Goals\nOpen a second shop in Leeds.", updated_by: "Sam" });
+  samDevice.change("memory", fact.id, { text: "We close on Sundays and Mondays." });
+  samDevice.change("memory", "sam-note", { shelf: "org", key: "", text: "Suppliers are paid on Fridays.", by: "Sam", kind: "note", created_at: new Date().toISOString(), updated_at: null });
+  await samDevice.sync();
+  const fourth = await L.syncOrganization(local.id);
+  assert.deepEqual(fourth.database.problems, []);
+  assert.equal(W.get(orgNow(), plan.id).markdown, "# Goals\nOpen a second shop in Leeds.");
+  assert.ok(W.revisions(orgNow(), plan.id).some((r) => r.author === "Sam"), "Sam's edit is in the history");
+  assert.ok(W.search(orgNow(), null, "Leeds").some((h) => h.page === plan.id), "and in search");
+  assert.equal(W.get(orgNow(), plan.id).pinned, true, "Ricky's pin stays");
+  assert.deepEqual(M.list(local.id).map((e) => e.text).sort(), ["Suppliers are paid on Fridays.", "We close on Sundays and Mondays."]);
+
+  // Deletes go both ways; a page deleted elsewhere goes to Deleted here.
+  M.remove(local.id, "sam-note");
+  await L.syncOrganization(local.id);
+  await samDevice.sync();
+  assert.equal(samDevice.get("memory", "sam-note"), undefined);
+  samDevice.remove("page", plan.id);
+  await samDevice.sync();
+  await L.syncOrganization(local.id);
+  assert.ok(W.deleted(orgNow()).some((p) => p.id === plan.id));
+
   // Unlinking keeps the local organization and forgets the link.
   L.unlink(local.id);
   assert.equal(L.linkOf(local.id), null);

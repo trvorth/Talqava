@@ -16,6 +16,7 @@ design". This file is the short version for people working on the code.
 | `src/local/cloud/link.ts` | Links the app's organizations to shared ones: keys in the keychain, sharing, joining, the org chart synced both ways, people, handover, recovery. |
 | `src/local/cloud/agents.ts` | The agents holding positions travel with the chart. Their abilities, approvals and model stay on each computer: one that arrives has nothing switched on, and one whose instructions someone else changed asks before changes again. |
 | `src/local/cloud/library-sync.ts` | The library folder between computers: documents up to 25 MB, encrypted one by one, under ids the backend cannot read names from. Both versions kept when two people change one at once; a removed document is moved to the hidden `.Removed` folder. Per-document access settings stay on each computer for now. |
+| `src/local/cloud/database-sync.ts` | Pages (with their text) and memory between computers. Private pages, pins and reminders stay on each computer; someone else's edit becomes the next revision here; a page deleted elsewhere goes to Deleted. History, suggestions, comments and attachments are not shared yet. |
 | `src/local/routes/sharing.ts`, `public/sharing.ts` | Settings › General › Work together. |
 | `test/local/cloud-memory.ts` | An in-memory `CloudBackend` for tests, enforcing the same rules the real one must. |
 
@@ -49,7 +50,9 @@ This is `ROLE_RULES` and `mayPush()` in `backend.ts`. Also:
 
 - The adapter's implementation of `CloudBackend` (the accounts work owns the adapter and the backend setup), and the
   one call that hands it to `useCloud()` with the signed-in session. Until then Work together says "Not available".
-- Syncing pages, memory, tasks and per-document library access. The chart, agents and library folder sync now.
+- Syncing tasks (they need a rule for which computer works on each one, so two never run it), page history,
+  suggestions, comments and attachments, and per-document library access. The chart, agents, library folder, pages
+  and memory sync now.
 - A storage limit per organization (only the 25 MB per document cap exists).
 - Invites by email: they wait for an email service for talqava.com.
 - The web app and the Windows build.
