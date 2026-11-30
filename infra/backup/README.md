@@ -6,22 +6,28 @@ time, and every step is safe to run again. No keys are kept in this folder.
 
 ## What is running
 
-- **The main store keeps old versions** (`talqava-user-data`, Ohio). If a file
-  is changed or deleted, the earlier version stays for 30 days and can be
-  brought back. The key the product uses cannot remove old versions.
-- Uploads that never finish are cleared after 1 day. That rule was there
-  before, and is kept instead of the 7 days first planned.
+All of it is in Ohio (us-east-2).
 
-## What is written but not set up
-
-These steps have **never been run**. They wait for the owner's go-ahead.
+- **The main store keeps old versions** (`talqava-user-data`). If a file is
+  changed or deleted, the earlier version stays for 30 days and can be brought
+  back. The key the product uses cannot remove old versions. Uploads that never
+  finish are cleared after 1 day.
+- **A locked second copy** (`talqava-user-data-vault`). Every new file is copied
+  there, and each copy is locked for 30 days: nobody can delete it early.
+- **A nightly copy of the Appwrite accounts and tables**, at 03:00 New York
+  time (function `talqava-appwrite-export`). It fails with a clear message
+  until its key is stored, and nothing alerts anyone when it fails.
 
 | Step | What it makes |
 | --- | --- |
-| `vault` | The second copy, `talqava-user-data-vault`. Every copy is locked for 30 days and nobody can delete it early, AWS support included. |
-| `replication` | Copies every new file to the vault. |
-| `export` | A nightly copy of the Appwrite accounts and tables, at 03:00 New York time. |
-| `run-export` | Takes that nightly copy straight away. |
+| `main` | Versioning and the 30-day rule on the main store. |
+| `vault` | The locked second copy. |
+| `replication` | The rule that copies every new file to the vault. |
+| `export` | The nightly Appwrite copy. The stored key is never overwritten. |
+| `run-export` | Takes that copy straight away. |
+
+Tested when it was set up: a test file reached the vault within half a minute,
+and AWS refused to delete its locked copy. A full export has not been run yet.
 
 **Where the vault is.** Ohio, the same Region as the main store. Oregon and
 Virginia were considered, but AWS does not let a project on the new AWS

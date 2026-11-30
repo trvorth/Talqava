@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sets up Talqava's backups in AWS, one step at a time. Safe to run again.
 #   ./setup.sh check | main | vault | replication | export | run-export
-# Read README.md first: only "check" and "main" have been run.
+# Read README.md first. The vault's lock cannot be turned off once it is made.
 set -euo pipefail
 cd "$(dirname "$0")"
 
