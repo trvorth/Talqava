@@ -739,7 +739,8 @@ function removedView() {
       h("button", {
         class: "plain small danger",
         onclick: async () => {
-          if (await talqava.ui.confirm(`Remove ${x.name} for good?`, "This cannot be undone.", "Remove for good")) await act(async () => (await talqava.contacts.forget(what, x.id), (removed = null)));
+          // Office asks the owner itself before anything is removed for good.
+          await act(async () => (await talqava.contacts.forget(what, x.id), (removed = null)));
         },
       }, "Remove now"),
     );

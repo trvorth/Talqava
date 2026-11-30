@@ -117,7 +117,7 @@ await talqava.contacts.updateCompany(id, { ... });
 await talqava.contacts.removeCompany(id);
 await talqava.contacts.removed();            // { people, companies } in Recently removed
 await talqava.contacts.restore("person" | "company", id);
-await talqava.contacts.forget("person" | "company", id);
+await talqava.contacts.forget("person" | "company", id); // Office asks the owner first; refused with "Not removed." if they say no
 await talqava.contacts.addTag(name, color);  // also updateTag(id, { name, color }), removeTag(id)
 await talqava.contacts.addField({ applies: "person" | "company", label, type, options }); // also updateField, removeField, restoreField
 await talqava.contacts.saveList(name, filter, id); // also removeList(id)
@@ -148,6 +148,8 @@ await talqava.library.upload(file, name, folder);
 await talqava.library.makeFolder(parent, name);
 await talqava.library.move(items, to, name); // items: [{ kind: "file" | "folder", path }]
 await talqava.library.remove(items);         // to Deleted, for 30 days
+await talqava.library.deleted();             // what is in Deleted; restore(id) puts one back
+await talqava.library.purge(id | "all");     // for good: Office asks the owner first; refused with "Not removed." if they say no
 
 await talqava.storage.get(key);
 await talqava.storage.set(key, value);       // any JSON value
