@@ -57,7 +57,7 @@ export interface Manifest {
 }
 
 /** Office's screens that have moved, or are moving, into an app's own frame. */
-export const FRAMES = ["notes", "docs", "library", "workspace"] as const;
+export const FRAMES = ["notes", "docs", "library", "workspace", "sheets", "slides", "office"] as const;
 export type Frame = (typeof FRAMES)[number];
 
 const ID = /^[a-z][a-z0-9-]{1,30}$/;

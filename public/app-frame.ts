@@ -48,6 +48,21 @@ async function answerHere(app: any, name: string, args: any[]) {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return void toast(`Saved ${name} to your downloads.`);
   }
+  if (name === "ui.print") {
+    // The app hands over a page to print. It is shown in a frame that runs no scripts and fetches nothing, so the
+    // page can only be printed (or saved as a PDF from the print box).
+    const a = args[0] ?? {};
+    const html = String(a.html ?? "");
+    if (html.length > 20_000_000) throw new Error("That is too much to print at once.");
+    const frame = h("iframe", { sandbox: "allow-modals allow-same-origin", style: "position:fixed;width:0;height:0;border:0;left:-9999px", title: "Printing" }) as HTMLIFrameElement;
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:"><title>${String(a.title ?? "Print").replace(/[<>&"]/g, "").slice(0, 120)}</title></head><body>${html}</body></html>`;
+    document.body.append(frame);
+    await new Promise((done) => frame.addEventListener("load", done, { once: true }));
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+    setTimeout(() => frame.remove(), 60_000);
+    return;
+  }
   const may = (p: string, what: string) => {
     if (!app.permissions.includes(p)) throw new Error(`${app.name} did not ask to ${what}, so it may not.`);
   };
@@ -56,7 +71,34 @@ async function answerHere(app: any, name: string, args: any[]) {
     const id = String(args[0] ?? "").slice(0, 64);
     // A library file opens in Office's own library, where the owner opens it on this computer or says who may use it.
     if (id.startsWith("library:")) return void ((ui.libPreview = Number(id.slice(8))), (ui.libFull = true), state.view === "library" ? libraryView() : go("library"));
-    return void openPage(id);
+    // Asked for by the app itself, so it opens in Office's full editor, not back in the app.
+    return void openPage(id, true);
+  }
+  // Word, Excel and PowerPoint files come in through Office's own import, and go out as a download.
+  if (name === "files.importOffice") {
+    may("files.write", "add files");
+    const [file, fileName] = args;
+    if (!(file instanceof Blob)) throw new Error("Choose a file to bring in.");
+    const res = await fetch(`/api/workspace/import-file?name=${encodeURIComponent(String(fileName ?? "file").slice(0, 200))}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error ?? "That file could not be brought in.");
+    return { id: out.id, kind: out.kind, title: out.title };
+  }
+  if (name === "files.exportOffice") {
+    may("files.read", "see your files");
+    const id = String(args[0] ?? "").slice(0, 64);
+    const kind = String(args[1] ?? "");
+    if (!["xlsx", "pptx", "docx"].includes(kind)) throw new Error("Files go out as .xlsx, .pptx or .docx.");
+    const res = await fetch(`/api/workspace/pages/${encodeURIComponent(id)}/${kind}`);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That file could not be saved.");
+    const fileName = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `file.${kind}`;
+    const url = URL.createObjectURL(await res.blob());
+    const link = h("a", { href: url, download: fileName }) as HTMLAnchorElement;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return void toast(`Saved ${fileName} to your downloads.`);
   }
   // Files from the computer go to the library through Office's own upload, and come back to be shown as they are.
   if (name === "library.upload") {
@@ -167,16 +209,16 @@ function forever(app: any, name: string, args: any[]): [string, string] | null {
   if (name === "contacts.forget") return [`Remove this ${args[0] === "company" ? "company" : "person"} for good?`, `${app.name} wants to remove them from Recently removed for good. This cannot be undone.`];
   return null;
 }
-const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "ui.save", "library.upload", "library.raw", "library.download", "library.show", "library.launch", "library.pick", "team.ask"]);
+const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "ui.save", "ui.print", "files.importOffice", "files.exportOffice", "library.upload", "library.raw", "library.download", "library.show", "library.launch", "library.pick", "team.ask"]);
 
 /** Opens an added app in the page body. screen says which of its screens, for an app with several (Files). */
-export function appFrameView(app: any, screen = "") {
+export function appFrameView(app: any, screen = "", open: string | null = null) {
   ui.body.className = "body appframebody";
   ui.log = null;
   const frame = h("iframe", { class: "appframe", title: app.full ?? app.name, sandbox: "allow-scripts", referrerpolicy: "no-referrer", src: `/app-frame/${app.id}` }) as HTMLIFrameElement;
   fill(ui.body, frame);
   const post = (m: unknown) => frame.contentWindow?.postMessage(m, "*");
-  const hello = () => post({ talqava: 1, event: "hello", theme: theme(), scheme: scheme(), info: { app: app.id, screen, version: app.version, permissions: app.permissions, hasTeam: Boolean(activeOrg().members.length) } });
+  const hello = () => post({ talqava: 1, event: "hello", theme: theme(), scheme: scheme(), info: { app: app.id, screen, open, version: app.version, permissions: app.permissions, hasTeam: Boolean(activeOrg().members.length) } });
   const onMessage = async (e: MessageEvent) => {
     // Only this frame's own page is listened to; its origin is "null", so the window itself is what is checked.
     if (e.source !== frame.contentWindow) return;

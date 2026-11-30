@@ -66,8 +66,9 @@ test("the sheet engine works out formulas, and says plainly when one cannot be w
   assert.match(text, /^!sheet Forecast\n!lock A1:F1\n!fmt B2:B8 money\n!chart bar A2:B4 Costs by line\nA1\tLine\nC1\t=B8\/0\nD1\t=D2\nB2\t42,300\n/);
   assert.deepEqual(parseRange("B3:A1"), { c1: 0, r1: 0, c2: 1, r2: 2 });
   assert.equal(parseRef("AZ1000")!.col, 51);
-  assert.equal(parseRef("BA1"), null);
-  assert.equal(parseRef("A1001"), null);
+  assert.equal(parseRef("CZ10000")!.col, 103);
+  assert.equal(parseRef("DA1"), null);
+  assert.equal(parseRef("A10001"), null);
   // A value with a tab or a line break survives.
   const odd = parseFile(writeFile({ sheets: [{ name: "S", cells: { A1: "two\nlines", B1: "back\\slash" }, locks: [], formats: [], charts: [] }] }));
   assert.deepEqual(odd.sheets[0].cells, { A1: "two\nlines", B1: "back\\slash" });
@@ -91,7 +92,7 @@ test("an agent reads results and changes cells under the file's rules; locked ce
   assert.match(read.text, /A1: Line \[locked\]/);
   assert.match(read.text, /B8: 47,950\.00 \(=B2\+B6-SUM\(B3:B5\)\)/);
   assert.deepEqual(read.sheets, ["Forecast", "Rates"]);
-  assert.equal(sheets.read(org, "bookkeeper", page.id, "rates").text, "A1: 0.12");
+  assert.equal(sheets.read(org, "bookkeeper", page.id, "rates").text, "A1: 12%");
   assert.throws(() => sheets.read(org, "sales-lead", page.id), /no such sheet, or it is not one you may see/);
   assert.throws(() => sheets.read(org, "bookkeeper", page.id, "Nope"), /no sheet called “Nope”. Its sheets are: Forecast, Rates/);
   const doc = workspace.create(org, null, { kind: "doc", title: "A letter" });

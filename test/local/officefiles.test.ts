@@ -64,8 +64,8 @@ test("a sheet goes out as an Excel file and comes back with its values, formulas
   const files = unzip(xlsx);
   assert.ok(files.has("xl/workbook.xml") && files.has("xl/worksheets/sheet1.xml") && files.has("xl/worksheets/sheet2.xml"));
   const sheet1 = files.get("xl/worksheets/sheet1.xml")!().toString();
-  assert.match(sheet1, /<c r="B4"><f>B2-B3<\/f><v>800.5<\/v><\/c>/, "a formula carries its worked-out value");
-  assert.match(sheet1, /<c r="A2" t="inlineStr"><is><t xml:space="preserve">Sales &amp; more<\/t>/);
+  assert.match(sheet1, /<c r="B4"(?: s="\d+")?><f>B2-B3<\/f><v>800.5<\/v><\/c>/, "a formula carries its worked-out value");
+  assert.match(sheet1, /<c r="A2"(?: s="\d+")? t="inlineStr"><is><t xml:space="preserve">Sales &amp; more<\/t>/);
   const back = F.fromXlsx(xlsx);
   assert.match(back, /^!sheet Forecast$/m);
   assert.match(back, /^!sheet Rates$/m);

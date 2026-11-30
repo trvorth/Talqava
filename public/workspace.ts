@@ -25,14 +25,24 @@ let editorModule: any = null;
 const EDITOR_FILE: string = "/vendor/editor.js";
 const loadEditor = () => (editorModule ??= import(EDITOR_FILE));
 
-/** Opens the workspace, at a page or at its home. */
-export async function openPage(id) {
+/**
+ * Opens a file where it belongs: in the app that draws its kind (Files, Sheets, Slides), or in Office's full editor
+ * when no app draws it or `full` is asked for (to share it, comment on it, or go back through its history).
+ */
+export async function openPage(id, full = false) {
   ui.ws ??= { collapsed: new Set<any>() };
   // A document or a note opens in Office; a page opens in the Workspace.
   let kind = "page";
   if (id) kind = await api("GET", `workspace/pages/${id}`).then((p) => p.kind).catch(() => (ui.ws.data?.tree ?? []).find((p) => p.id === id)?.kind ?? "page");
   const host = kind === "doc" ? "docs" : kind === "note" ? "notes" : kind === "sheet" ? "sheets" : kind === "deck" ? "slides" : "workspace";
   ui.ws.host = host;
+  if (id && !full && frameApp(host)) {
+    ui.ws.open = null;
+    ui.appOpen = id;
+    if (state.view !== host) go(host);
+    else wsReload();
+    return;
+  }
   ui.ws.open = id;
   if (state.view !== host) go(host);
   else wsReload();
@@ -789,6 +799,7 @@ function presentDeck(slides, from = 0) {
 
 /** Office › Slides: presentations as a list of slides, each a title, a few points and speaker notes. */
 export async function slidesView() {
+  if (inFiles("slides")) return;
   const side = h("aside", { class: "side wsside", "aria-label": "Slides" });
   const col = h("main", { class: "center wscenter" });
   const data = await officeLoad("slides", side, col);
@@ -1234,6 +1245,7 @@ export function officeTemplateCard(t) {
 
 /** Office home: start something, what is waiting, recent files of every kind, and a search across them all. */
 export async function officeView() {
+  if (inFiles("office")) return;
   ui.body.className = "body";
   ui.log = null;
   ui.wsFlush?.();
@@ -1405,6 +1417,7 @@ export async function docsView() {
 
 /** Office › Sheets: files of cells with formulas. Agents read the worked-out values and change cells under the file's rules. */
 export async function sheetsView() {
+  if (inFiles("sheets")) return;
   const side = h("aside", { class: "side wsside", "aria-label": "Sheets" });
   const col = h("main", { class: "center wscenter" });
   const data = await officeLoad("sheets", side, col);
@@ -1790,12 +1803,17 @@ async function renderSheet(col, id) {
  * in Office's own library (to open it on this computer or say who may use it), or the Files app added
  * is from before that screen moved. Says whether it did.
  */
-export function inFiles(screen: "notes" | "docs" | "library" | "workspace") {
-  const filesApp = APPS.find((a) => a.id === "files" && a.added && a.entry && a.frames?.includes(screen));
-  if (!filesApp || (screen === "library" ? ui.libFull : ui.ws?.open && ui.ws.host === screen)) return false;
-  appFrameView(filesApp, screen);
+export function inFiles(screen: "notes" | "docs" | "library" | "workspace" | "sheets" | "slides" | "office") {
+  const app = frameApp(screen);
+  if (!app || (screen === "library" ? ui.libFull : ui.ws?.open && ui.ws.host === screen)) return false;
+  // A file asked for elsewhere in Office (a search, a task, the overview) opens in the app straight away.
+  const open = ui.appOpen;
+  ui.appOpen = null;
+  appFrameView(app, screen, open);
   return true;
 }
+/** The added app that draws one of Office's screens, if any. */
+export const frameApp = (screen: string) => APPS.find((a) => a.added && a.entry && a.frames?.includes(screen)) ?? null;
 
 /**
  * Office › Notes: quick notes in notebooks, with tags. A note is private until the owner shares it. Notes are drawn
