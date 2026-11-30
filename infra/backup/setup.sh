@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets up Talqava's backups in AWS, one step at a time. Safe to run again.
-#   ./setup.sh check | main | vault | replication | export | run-export
+#   ./setup.sh check | main | vault | replication | export | run-export | alert | mirror
 # Read README.md first. The vault's lock cannot be turned off once it is made.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -143,8 +143,44 @@ step_run_export() {
   cat "$WORK/out.json"; echo
 }
 
+# An email when the nightly export fails. AWS sends one message first, which must be confirmed.
+step_alert() {
+  local topic email="${ALERT_EMAIL:-ricky@talqava.com}"
+  topic=$(aws sns create-topic --region $REGION --name talqava-backup-alerts --query TopicArn --output text)
+  aws sns list-subscriptions-by-topic --region $REGION --topic-arn "$topic" --query 'Subscriptions[].Endpoint' --output text | grep -qx "$email" ||
+    aws sns subscribe --region $REGION --topic-arn "$topic" --protocol email --notification-endpoint "$email" >/dev/null
+  aws cloudwatch put-metric-alarm --region $REGION --alarm-name talqava-appwrite-export-failed \
+    --alarm-description "The nightly Appwrite export failed. See RESTORE.md." \
+    --namespace AWS/Lambda --metric-name Errors --dimensions Name=FunctionName,Value=$FUNCTION \
+    --statistic Sum --period 3600 --evaluation-periods 1 --threshold 1 \
+    --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching \
+    --alarm-actions "$topic"
+  echo "Alert set. Confirm the email AWS sent to $email."
+}
+
+# Lets the nightly GitHub job (backup-mirror.yml) write code bundles and release files into the vault, and nothing
+# else. GitHub signs in with a short-lived token for the main branch of Talqava/Talqava only: no AWS key is stored.
+step_mirror() {
+  need_vault
+  local gh=token.actions.githubusercontent.com oidc=arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com
+  aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$oidc" >/dev/null 2>&1 ||
+    aws iam create-open-id-connect-provider --url https://$gh --client-id-list sts.amazonaws.com >/dev/null
+  local trust='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Federated":"'$oidc'"},"Action":"sts:AssumeRoleWithWebIdentity","Condition":{"StringEquals":{"'$gh':aud":"sts.amazonaws.com","'$gh':sub":"repo:Talqava/Talqava:ref:refs/heads/main"}}}]}'
+  if aws iam get-role --role-name talqava-backup-mirror >/dev/null 2>&1; then
+    aws iam update-assume-role-policy --role-name talqava-backup-mirror --policy-document "$trust"
+  else
+    aws iam create-role --role-name talqava-backup-mirror --assume-role-policy-document "$trust" >/dev/null
+  fi
+  aws iam put-role-policy --role-name talqava-backup-mirror --policy-name talqava-backup-mirror --policy-document '{"Version":"2012-10-17","Statement":[
+    {"Effect":"Allow","Action":"s3:PutObject","Resource":["arn:aws:s3:::'$VAULT'/code-mirror/*","arn:aws:s3:::'$VAULT'/releases/*"]},
+    {"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::'$VAULT'","Condition":{"StringLike":{"s3:prefix":["releases/*"]}}}]}'
+  vault_s3 put-bucket-lifecycle-configuration --lifecycle-configuration file://lifecycle-vault.json >/dev/null
+  echo "Role ready. Give GitHub its name (no key involved):"
+  echo "  gh secret set AWS_BACKUP_ROLE_ARN --repo Talqava/Talqava --body arn:aws:iam::$ACCOUNT:role/talqava-backup-mirror"
+}
+
 case "${1:-}" in
-  check | main | vault | replication | export) "step_$1" ;;
+  check | main | vault | replication | export | alert | mirror) "step_$1" ;;
   run-export) step_run_export ;;
   *) sed -n '2,4p' "$0"; exit 2 ;;
 esac

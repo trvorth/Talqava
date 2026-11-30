@@ -30,7 +30,9 @@ ISO 8601. A time with no zone is UTC, so add one: `2026-12-01T09:00-05:00`.
 | Off-site backups | Talqava cloud | Free 3, Plus 30 | The person: **Bring back to this computer** |
 | Old and deleted pieces | Main bucket version history | 30 days | Talqava: `tqrestore.py space` |
 | Locked copy of every piece | Vault, Ohio | 31 days, cannot be deleted early | Talqava: `tqrestore.py space` or `full` |
-| Account records | Vault, `appwrite-exports/` | 35 nightly, 12 monthly | Talqava: `appwrite_restore.py` |
+| Code, issues, pull requests | Vault, `code-mirror/` | 90 nightly copies | Talqava: `git clone` from a bundle |
+| Release files | Vault, `releases/` | Kept | Talqava |
+| Account records | Vault, `appwrite-exports/` | 35 nightly, monthly for 90 days | Talqava: `appwrite_restore.py` |
 
 Pieces are sealed on the person's computer and never changed once stored. So
 "restoring" a piece means making a deleted one current again. The list of
@@ -128,6 +130,22 @@ the product's key access to it (`aws/storage-policy.json`), run the drill
 against it, and set up replication from it to the vault (`setup.sh`). The
 vault itself is never a restore target.
 
+## GitHub is lost or locked
+
+Every night the code of all three repositories, with full history, plus their
+issues and pull requests, is copied to `code-mirror/<day>/` in the vault.
+
+```bash
+aws s3 cp s3://talqava-user-data-vault/code-mirror/<day>/Talqava.bundle .
+git clone Talqava.bundle Talqava        # every branch and tag is there
+git -C Talqava remote set-url origin <new home>
+git -C Talqava push --mirror origin
+```
+
+Do the same for `apps.bundle` and `app-sdk.bundle`. The `*.jsonl` files beside
+them hold issues, pull requests and comments, one per line. Release files are
+under `releases/<repo>/<tag>/`.
+
 ## Quarterly drill
 
 First week of January, April, July and October:
@@ -141,6 +159,7 @@ back byte for byte, checks the vault refuses to delete its copy, and checks
 last night's account export is there. It prints PASS or FAIL per check and
 exits with 1 if anything failed. Then, by hand:
 
+- Clone last night's code bundle and run `npm ci && npm run check`.
 - Load last night's export into a throwaway Appwrite project with
   `appwrite_restore.py full` and check the user count.
 - Each recovery-key holder confirms their piece is where it should be.

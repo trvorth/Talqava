@@ -25,6 +25,8 @@ All of it is in Ohio (us-east-2).
 | `replication` | The rule that copies every new file to the vault. |
 | `export` | The nightly Appwrite copy. The stored key is never overwritten. |
 | `run-export` | Takes that copy straight away. |
+| `alert` | Emails ricky@talqava.com when the nightly export fails (confirm AWS's first email). Not run yet. |
+| `mirror` | Lets the nightly GitHub job (`.github/workflows/backup-mirror.yml`) copy all three repositories, their issues and pull requests, and every release file into the vault. Not run yet. |
 
 Tested when it was set up: a test file reached the vault within half a minute,
 and AWS refused to delete its locked copy. A full export has not been run yet.
@@ -46,7 +48,7 @@ quarterly drill, are in [restore/RESTORE.md](restore/RESTORE.md).
 ## How long things are kept, once it is all running
 
 - Copies of files: deleted files leave the vault about 31 days later.
-- Nightly exports: 35 days. Monthly exports: 365 days. The vault then holds the
+- Nightly exports: 35 days. Monthly exports: 90 days. Code copies: 90 days. Release files: kept. The vault then holds the
   old version for 31 days more before it is gone for good.
 - So a file or account somebody deletes stays in the backups for a while. The
   privacy wording has to say so before this is used for real people.

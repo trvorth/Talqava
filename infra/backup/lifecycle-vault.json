@@ -4,26 +4,50 @@
       "ID": "old-versions",
       "Filter": {},
       "Status": "Enabled",
-      "NoncurrentVersionExpiration": { "NoncurrentDays": 31 },
-      "Expiration": { "ExpiredObjectDeleteMarker": true }
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 31
+      },
+      "Expiration": {
+        "ExpiredObjectDeleteMarker": true
+      }
     },
     {
       "ID": "unfinished-uploads",
       "Filter": {},
       "Status": "Enabled",
-      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 7
+      }
     },
     {
       "ID": "daily-exports",
-      "Filter": { "Prefix": "appwrite-exports/daily/" },
+      "Filter": {
+        "Prefix": "appwrite-exports/daily/"
+      },
       "Status": "Enabled",
-      "Expiration": { "Days": 35 }
+      "Expiration": {
+        "Days": 35
+      }
     },
     {
       "ID": "monthly-exports",
-      "Filter": { "Prefix": "appwrite-exports/monthly/" },
+      "Filter": {
+        "Prefix": "appwrite-exports/monthly/"
+      },
       "Status": "Enabled",
-      "Expiration": { "Days": 365 }
+      "Expiration": {
+        "Days": 90
+      }
+    },
+    {
+      "ID": "code-mirror",
+      "Filter": {
+        "Prefix": "code-mirror/"
+      },
+      "Status": "Enabled",
+      "Expiration": {
+        "Days": 90
+      }
     }
   ]
 }
