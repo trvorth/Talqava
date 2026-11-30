@@ -171,13 +171,14 @@ export async function renameAccount(name: unknown, get: Fetch = fetch) {
   return accountDetails(get);
 }
 
-/** Asks for the account to be deleted (a person does it), and signs this computer out. The email is typed again as a check. */
+/** Deletes the account and everything the service keeps for it, at once. DELETE is typed as a check: there is no way back. */
 export async function deleteAccount(confirm: unknown, get: Fetch = fetch) {
-  const email = getConfig().account?.email ?? "";
-  if (String(confirm ?? "").trim().toLowerCase() !== email.toLowerCase()) throw new Error("Type your account's email address to ask for it to be deleted.");
-  await ask("Asked for the Talqava account to be deleted", () => backend.requestDeletion(session(), email, appVersion(), get));
-  audit({ actor: "system", actorName: "Talqava", kind: "security", action: "Asked for the Talqava account and its off-site backups to be deleted", detail: email });
-  return signOut(get);
+  const email = getConfig().account?.email;
+  if (String(confirm ?? "").trim() !== "DELETE") throw new Error("Type DELETE, in capitals, to delete your account.");
+  await ask("Deleted the Talqava account", () => backend.deleteAccount(session(), get));
+  saveConfig({ account: undefined });
+  audit({ actor: "system", actorName: "Talqava", kind: "security", action: "Deleted the Talqava account and its off-site backups", detail: email });
+  return accountState();
 }
 
 /** The backups kept off-site, newest first, and how much space they use. */

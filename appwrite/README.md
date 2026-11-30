@@ -10,16 +10,15 @@ Talqava works without any of this. Nothing here sees what is in a backup: backup
 | --- | --- | --- |
 | Email code sign-in | Signing in with a 6-digit code and a matching phrase. No passwords | Anyone with an email address |
 | `backups` bucket | Encrypted backups, up to 50 MB each, `.tqbackup` only | Signed-in people add files; each file is readable and removable only by its owner |
-| `support` function and table | Messages to support, and requests to delete an account, filed with the sender's account and email, and emailed to the `support` topic when an email provider is set up | Signed-in people send; only the team reads |
+| `support` function and table | Messages to support, filed with the sender's account and email, and emailed to the `support` topic when an email provider is set up | Signed-in people send; only the team reads |
+| `support` function: `{ "action": "delete-account" }` | Deletes the caller's own account at once: backups, support messages, then the account. Terms records are kept, unlinked | Signed-in people, for their own account only |
 | `terms` function and table | The record that the terms were agreed to: a random number for the copy of Talqava, the terms' date, when, and the app's version. Filed under the account once its owner signs in | Anyone |
 
 Every table has row security on and no row permissions, so only the functions (with their own short-lived keys) read or write them. No API key is stored anywhere: each function gets one from Appwrite with only the scopes listed in `appwrite.config.json`. Function logging is off, so nobody's messages end up in execution logs.
 
-## What the functions cannot do
+## Limits to know about
 
-No function can delete people or files. That is deliberate, and it has two effects:
-
-- **Deleting an account is done by a person.** The app files an "Account deletion request" in the `support` table. In the console: delete that person's files in `backups`, their other `support` rows, clear `userId` on their `terms` rows, then delete the user under Auth.
+- **Deleting is for the caller's own account only.** The function takes who is asking from their sign-in, never from the request. Appwrite has no permission as narrow as "delete yourself", so its key does hold `users.write`; the code is what keeps it to the caller. It holds no permission over files: backups go with the caller's own sign-in.
 - **Only the 50 MB limit for each file is enforced by the server.** The app removes older backups itself to keep 3 within 50 MB in total, but a changed copy of the app could keep more. Watch the storage used.
 
 The `backups` table is not used at present.

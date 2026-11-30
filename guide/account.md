@@ -5,7 +5,7 @@ A Talqava account is optional. Everything in Talqava works without one. Sign in 
 ## In short
 
 - There is no password. We email you a code.
-- Signing out, or asking for your account to be deleted, changes nothing on this computer.
+- Signing out, or deleting your account, changes nothing on this computer.
 - Your work never moves to the account. It stays on this computer.
 
 ## Sign in or make an account
@@ -32,7 +32,7 @@ The code works once, for a short time. **Cancel** stops waiting.
 ## Sign out or delete your account
 
 - **Sign out**: press **Sign out**. Nothing on this computer changes.
-- **Ask to delete my account**: we are asked to delete your account and everything kept with it, such as off-site backups, and you are signed out. A person does the deleting, so it is not immediate. Nothing on this computer changes.
+- **Delete my account**: type DELETE to confirm. Your account, its off-site backups and your support messages are deleted at once, and **there is no going back**. Nobody can recover them, us included. The record that the terms were agreed to is kept, but no longer linked to you. Nothing on this computer changes.
 
 ## If something goes wrong
 

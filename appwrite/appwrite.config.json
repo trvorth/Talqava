@@ -260,7 +260,7 @@
     },
     {
       "$id": "support",
-      "name": "Support message",
+      "name": "Support and account deletion",
       "runtime": "node-22",
       "specification": "s-0.5vcpu-512mb",
       "execute": [
@@ -268,12 +268,12 @@
       ],
       "events": [],
       "scopes": [
-        "users.read",
+        "users.write",
         "rows.write",
         "messages.write"
       ],
       "schedule": "",
-      "timeout": 15,
+      "timeout": 60,
       "enabled": true,
       "logging": false,
       "entrypoint": "src/main.js",

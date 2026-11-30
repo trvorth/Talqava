@@ -11,7 +11,7 @@ import { BackendError, type Backend, type Fetch, type Session } from "./backend.
 const HOME_URL = "https://nyc.cloud.appwrite.io/v1";
 const HOME_PROJECT = "6b0c9eb9003662dc21cf";
 const FILES = "/storage/buckets/backups/files";
-/** The function for support messages, and the one for terms records. */
+/** The function for support messages and deleting one's own account, and the one for terms records. */
 const SUPPORT_FUNCTION = "support";
 const TERMS_FUNCTION = "terms";
 /** Files larger than this are sent in pieces of this size. */
@@ -143,8 +143,8 @@ export const appwrite: Backend = {
   async renameAccount(session, name, get) {
     await call("PATCH", "/account/name", { session, body: { name } }, get);
   },
-  // Nothing in the project may delete people or files, so this files a request that a person acts on.
-  requestDeletion: (session, email, appVersion, get) => run(SUPPORT_FUNCTION, { subject: "Account deletion request", message: `Please delete the account ${email} and everything kept for it.`, appVersion }, { session, timeout: 60_000 }, get),
+  // The project's function does this, and only for whoever the session belongs to.
+  deleteAccount: (session, get) => run(SUPPORT_FUNCTION, { action: "delete-account", confirm: "DELETE" }, { session, timeout: 60_000 }, get),
 
   checksum: (raw) => crypto.createHash("md5").update(raw).digest("hex"),
   async listBackups(session, get) {

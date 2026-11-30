@@ -80,8 +80,8 @@ export interface Backend {
   getDevices(session: Session, get?: Fetch): Promise<Device[]>;
   getPlan(): Plan;
   renameAccount(session: Session, name: string, get?: Fetch): Promise<void>;
-  /** Files a request for a person to delete the account. Deletes nothing itself. */
-  requestDeletion(session: Session, email: string, appVersion: string, get?: Fetch): Promise<void>;
+  /** Deletes the signed-in account and everything kept for it, at once. There is no way back. */
+  deleteAccount(session: Session, get?: Fetch): Promise<void>;
 
   checksum(raw: Buffer): string;
   listBackups(session: Session, get?: Fetch): Promise<RemoteBackup[]>;

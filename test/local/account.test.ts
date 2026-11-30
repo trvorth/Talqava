@@ -24,6 +24,7 @@ function fakeSite() {
   const secret = "s3ss10n" + "a".repeat(40);
   const code = "123456";
   let signedIn = true;
+  let failDelete = false;
   const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
   const err = (status: number, type: string) => json(status, { message: type, code: status, type });
   const get = (async (url: string, init: RequestInit = {}) => {
@@ -47,6 +48,11 @@ function fakeSite() {
     if (route === "/account/prefs") return ((prefs = body.prefs), json(200, prefs));
     if (route === "/account/sessions") return json(200, { sessions: [{ $id: "sess1", $createdAt: "2026-11-29T00:00:00Z", $updatedAt: "2026-11-30T00:00:00Z", current: true, clientName: "Node", osName: "macOS" }] });
     if (route === "/account/sessions/current") return ((signedIn = false), new Response(null, { status: 204 }));
+    if (route === "/functions/support/executions" && JSON.parse(body.body).action === "delete-account") {
+      if (failDelete) return json(201, { status: "completed", responseStatusCode: 500, responseBody: JSON.stringify({ error: "Your account could not be fully deleted just now." }) });
+      signedIn = false;
+      return json(201, { status: "completed", responseStatusCode: 200, responseBody: "{}" });
+    }
     if (route === "/functions/support/executions") return json(201, { status: "completed", responseStatusCode: 201, responseBody: "{}" });
     if (route === "/storage/buckets/backups/files" && method === "GET") return json(200, { total: kept.length, files: kept.map(({ data, ...f }) => ({ ...f, chunksTotal: 1, chunksUploaded: 1 })) });
     if (route === "/storage/buckets/backups/files" && method === "POST") {
@@ -77,7 +83,7 @@ function fakeSite() {
     }
     return err(404, "general_route_not_found");
   }) as typeof fetch;
-  return { get, asked, kept, code, secret, prefs: () => prefs, revoke: () => (signedIn = false) };
+  return { get, asked, kept, code, secret, prefs: () => prefs, revoke: () => (signedIn = false), failDelete: (on: boolean) => (failDelete = on) };
 }
 
 /** Signs in on the pretend service, the way the owner does: email, then the code. */
@@ -211,16 +217,18 @@ test("support messages go through the service's support function, signed in", as
   assert.deepEqual(Object.keys(JSON.parse((sent.body as { body: string }).body)).sort(), ["appVersion", "message", "subject"], "the account it came from is known to the service; the app does not say");
 });
 
-test("signing out or asking for deletion forgets the session; a revoked session is forgotten too", async () => {
+test("signing out or deleting the account forgets the session; a revoked session is forgotten too", async () => {
   const site = fakeSite();
   await signIn(site);
-  await assert.rejects(A.deleteAccount("someone@else.com", site.get), /Type your account's email/);
-  await A.deleteAccount("OWNER@example.com", site.get);
+  await assert.rejects(A.deleteAccount("delete", site.get), /Type DELETE/);
+  site.failDelete(true);
+  await assert.rejects(A.deleteAccount("DELETE", site.get), /could not be fully deleted/);
+  assert.equal(A.accountState().signedIn, true, "still signed in, to try again");
+  site.failDelete(false);
+  await A.deleteAccount("DELETE", site.get);
   assert.equal(store.getConfig().account, undefined);
-  const asked = site.asked.filter((a) => a.url.endsWith("/functions/support/executions"));
-  assert.equal(asked.length, 1);
-  assert.equal(JSON.parse((asked[0].body as { body: string }).body).subject, "Account deletion request", "a request for a person to act on");
-  assert.equal(site.asked.some((a) => a.method === "DELETE" && !a.url.endsWith("/account/sessions/current")), false, "the app deletes nothing itself");
+  const sent = JSON.parse((site.asked.at(-1)!.body as { body: string }).body);
+  assert.deepEqual(sent, { action: "delete-account", confirm: "DELETE" }, "the request names no account: the service deletes the caller's own");
 
   await signIn(site);
   site.revoke();
