@@ -6,8 +6,9 @@ The apps Talqava makes for Talqava Office, one folder each. Office comes with no
 | --- | --- | --- |
 | [Contacts](contacts/) | Its own, in a sealed frame | See and change Contacts; fill in a task for the team |
 | [Sales](sales/) | Its own, in a sealed frame | See and change deals; see Contacts; fill in a task for the team |
-| [Files](files/) | Notes, Documents, Library and Workspace in its own sealed frame; All files still drawn by Office | See, make and change documents, notes, pages and files |
-| [Sheets](sheets/), [Slides](slides/) | Still drawn by Office | See, make and change files |
+| [Files](files/) | All files, Notes, Documents, Library and Workspace, in its own sealed frame | See, make and change documents, notes, pages and files |
+| [Sheets](sheets/) | Its own, in a sealed frame: a full spreadsheet (formulas, formats, charts, filters, Excel) | See, make and change files; fill in a task for the team |
+| [Slides](slides/) | Its own, in a sealed frame: a full presentation maker (layouts, themes, presenter view, PowerPoint) | See, make and change files; fill in a task for the team |
 | [Projects](projects/) | Still drawn by Office | See files; fill in a task for the team |
 
 These folders live in [Talqava/Talqava](https://github.com/Talqava/Talqava) until they move to [Talqava/apps](https://github.com/Talqava/apps).
