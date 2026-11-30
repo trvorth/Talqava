@@ -248,11 +248,19 @@ export function appPage(id: string): { html: string; headers: Record<string, str
     if (new RegExp(`</${tag}|<!--`, "i").test(text)) throw new AppError(422, `This app's ${tag === "script" ? "code" : "styles"} cannot be put in its page.`);
     return text;
   };
-  html = html.replace(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>\s*<\/script>/gi, (_, ref) => {
+  // Each tag that names a file is put back as that file's text. This is not a filter: the page's rules below are what
+  // stop anything that is not the package's own, so a tag left over from elsewhere runs nothing.
+  const swap = (text: string, tag: RegExp, put: (ref: string) => string) => {
+    let out = "";
+    let from = 0;
+    for (const m of text.matchAll(tag)) (out += text.slice(from, m.index) + put(m[1])), (from = m.index + m[0].length);
+    return out + text.slice(from);
+  };
+  html = swap(html, /<script\b[^>]*\bsrc="([^"]+)"[^>]*>\s*<\/script>/gi, (ref) => {
     const js = /^[\w./-]+$/.test(ref) ? file(at(ref)) : null;
     return js == null ? "" : `<script>${fits(js, "script")}</script>`;
   });
-  html = html.replace(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>/gi, (_, ref) => {
+  html = swap(html, /<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>/gi, (ref) => {
     const css = /^[\w./-]+$/.test(ref) ? file(at(ref)) : null;
     return css == null ? "" : `<style>${fits(css, "style")}</style>`;
   });
