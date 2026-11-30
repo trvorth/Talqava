@@ -24,7 +24,6 @@ function fakeSite() {
   const secret = "s3ss10n" + "a".repeat(40);
   const code = "123456";
   let signedIn = true;
-  let deleted = false;
   const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
   const err = (status: number, type: string) => json(status, { message: type, code: status, type });
   const get = (async (url: string, init: RequestInit = {}) => {
@@ -39,23 +38,15 @@ function fakeSite() {
     if (route === "/account/sessions/token") {
       if (body.userId !== "user1" || body.secret !== code) return err(401, "user_invalid_token");
       signedIn = true;
-      deleted = false;
       return json(201, { $id: "sess1", userId: "user1", secret: "" }, { "set-cookie": `a_session_6b0c9eb9003662dc21cf=${secret}; expires=Wed, 01 Jan 2031 00:00:00 GMT; path=/; secure; httponly` });
     }
-    if (!signedIn || deleted || !String(headers.cookie ?? "").includes(`a_session_6b0c9eb9003662dc21cf=${secret}`)) return err(401, "general_unauthorized_scope");
+    if (!signedIn || !String(headers.cookie ?? "").includes(`a_session_6b0c9eb9003662dc21cf=${secret}`)) return err(401, "general_unauthorized_scope");
     if (route === "/account" && method === "GET") return json(200, { $id: "user1", email: "owner@example.com", name, registration: "2026-11-29T00:00:00Z" });
     if (route === "/account/name") return ((name = body.name), json(200, {}));
     if (route === "/account/prefs" && method === "GET") return json(200, prefs);
     if (route === "/account/prefs") return ((prefs = body.prefs), json(200, prefs));
     if (route === "/account/sessions") return json(200, { sessions: [{ $id: "sess1", $createdAt: "2026-11-29T00:00:00Z", $updatedAt: "2026-11-30T00:00:00Z", current: true, clientName: "Node", osName: "macOS" }] });
     if (route === "/account/sessions/current") return ((signedIn = false), new Response(null, { status: 204 }));
-    if (route === "/functions/support/executions" && JSON.parse(body.body).action === "delete-account") {
-      const asked = JSON.parse(body.body);
-      if (asked.confirm !== "owner@example.com") return json(201, { status: "completed", responseStatusCode: 400, responseBody: JSON.stringify({ error: "Type the account's email address to delete it." }) });
-      kept.splice(0);
-      deleted = true;
-      return json(201, { status: "completed", responseStatusCode: 200, responseBody: "{}" });
-    }
     if (route === "/functions/support/executions") return json(201, { status: "completed", responseStatusCode: 201, responseBody: "{}" });
     if (route === "/storage/buckets/backups/files" && method === "GET") return json(200, { total: kept.length, files: kept.map(({ data, ...f }) => ({ ...f, chunksTotal: 1, chunksUploaded: 1 })) });
     if (route === "/storage/buckets/backups/files" && method === "POST") {
@@ -217,15 +208,19 @@ test("support messages go through the service's support function, signed in", as
   assert.equal((await A.writeToSupport({ subject: "Hello", message: "It works." }, site.get)).email, "owner@example.com");
   const sent = site.asked.at(-1)!;
   assert.match(sent.url, /\/functions\/support\/executions$/);
-  assert.deepEqual(Object.keys(JSON.parse((sent.body as { body: string }).body)).sort(), ["action", "appVersion", "message", "subject"], "the account it came from is known to the service; the app does not say");
+  assert.deepEqual(Object.keys(JSON.parse((sent.body as { body: string }).body)).sort(), ["appVersion", "message", "subject"], "the account it came from is known to the service; the app does not say");
 });
 
-test("signing out or deleting the account forgets the session; a revoked session is forgotten too", async () => {
+test("signing out or asking for deletion forgets the session; a revoked session is forgotten too", async () => {
   const site = fakeSite();
   await signIn(site);
   await assert.rejects(A.deleteAccount("someone@else.com", site.get), /Type your account's email/);
   await A.deleteAccount("OWNER@example.com", site.get);
   assert.equal(store.getConfig().account, undefined);
+  const asked = site.asked.filter((a) => a.url.endsWith("/functions/support/executions"));
+  assert.equal(asked.length, 1);
+  assert.equal(JSON.parse((asked[0].body as { body: string }).body).subject, "Account deletion request", "a request for a person to act on");
+  assert.equal(site.asked.some((a) => a.method === "DELETE" && !a.url.endsWith("/account/sessions/current")), false, "the app deletes nothing itself");
 
   await signIn(site);
   site.revoke();

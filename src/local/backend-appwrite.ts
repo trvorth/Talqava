@@ -1,8 +1,8 @@
 // The Appwrite adapter: the only file that knows accounts and backups run on Appwrite (see backend.ts for the rule).
 //
 // It calls an Appwrite project, set up from the files in appwrite/, over plain web requests. TALQAVA_ACCOUNT_URL and
-// TALQAVA_ACCOUNT_PROJECT point at another project set up the same way. The limits that protect other people (each
-// account sees only its own files, 50 MB, 3 copies) are enforced there, by appwrite/functions/support.
+// TALQAVA_ACCOUNT_PROJECT point at another project set up the same way. The project makes sure
+// each account sees only its own files, and that no file is over 50 MB. Keeping to 3 copies is done by the app.
 import crypto from "node:crypto";
 import { setting } from "../core/index.ts";
 import { BackendError, type Backend, type Fetch, type Session } from "./backend.ts";
@@ -11,8 +11,8 @@ import { BackendError, type Backend, type Fetch, type Session } from "./backend.
 const HOME_URL = "https://nyc.cloud.appwrite.io/v1";
 const HOME_PROJECT = "6b0c9eb9003662dc21cf";
 const FILES = "/storage/buckets/backups/files";
-/** The function for support messages and account deletion, and the one for terms records. */
-const ACCOUNT_FUNCTION = "support";
+/** The function for support messages, and the one for terms records. */
+const SUPPORT_FUNCTION = "support";
 const TERMS_FUNCTION = "terms";
 /** Files larger than this are sent in pieces of this size. */
 const CHUNK = 5 * 1024 * 1024;
@@ -138,13 +138,13 @@ export const appwrite: Backend = {
     const [got, p] = await Promise.all([ask<{ sessions: { $id: string; $createdAt: string; $updatedAt?: string; current: boolean; clientName?: string; osName?: string }[] }>("GET", "/account/sessions", { session }, get), prefs(session, get)]);
     return got.sessions.map((x) => ({ device: p.devices?.[x.$id] || [x.clientName, x.osName].filter(Boolean).join(" on ") || "A computer", since: x.$createdAt, lastUsed: x.$updatedAt ?? x.$createdAt, this: x.current }));
   },
-  // Everyone has the free plan for now. The project's function enforces the same numbers.
+  // Everyone has the free plan for now.
   getPlan: () => ({ name: "Free", cap: 50_000_000, keep: 3 }),
   async renameAccount(session, name, get) {
     await call("PATCH", "/account/name", { session, body: { name } }, get);
   },
-  // Only the project's function can delete an account and its files; it deletes the caller's own.
-  deleteAccount: (session, email, get) => run(ACCOUNT_FUNCTION, { action: "delete-account", confirm: email }, { session, timeout: 60_000 }, get),
+  // Nothing in the project may delete people or files, so this files a request that a person acts on.
+  requestDeletion: (session, email, appVersion, get) => run(SUPPORT_FUNCTION, { subject: "Account deletion request", message: `Please delete the account ${email} and everything kept for it.`, appVersion }, { session, timeout: 60_000 }, get),
 
   checksum: (raw) => crypto.createHash("md5").update(raw).digest("hex"),
   async listBackups(session, get) {
@@ -176,7 +176,7 @@ export const appwrite: Backend = {
     await call("DELETE", `${FILES}/${id}`, { session }, get);
   },
 
-  sendSupportMessage: (session, message, get) => run(ACCOUNT_FUNCTION, { action: "support", ...message }, { session, timeout: 60_000 }, get),
+  sendSupportMessage: (session, message, get) => run(SUPPORT_FUNCTION, message, { session, timeout: 60_000 }, get),
   async recordTermsAcceptance(record, at, session, get) {
     // The session goes only to the service it came from, never to another address the record was pointed at.
     const own = !off() && trimmed(at) === url() ? session : undefined;

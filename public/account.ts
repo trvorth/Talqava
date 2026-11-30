@@ -88,8 +88,8 @@ export function accountSection(): HTMLElement {
       h("div", { class: "composeform" }, subject, message, h("button", { class: "small primary", onclick: () => attempt(async () => ((r) => (toast(`Sent. We will answer by email to ${r.email}.`), (subject.value = ""), (message.value = "")))(await api("POST", "account/support", { subject: subject.value, message: message.value })), box) }, "Send")),
     );
     const remove = () => {
-      const typed = prompt(`Delete your Talqava account?\n\nThis deletes the account and everything ${s.site} keeps for it, including your off-site backups. Your data on this computer, and backups in your own folder, are not touched.\n\nType your email address to delete it:`);
-      if (typed) attempt(async () => (await api("POST", "account/delete", { confirm: typed }), toast("Your account and everything kept with it were deleted."), draw()), box);
+      const typed = prompt(`Ask for your Talqava account to be deleted?\n\nWe are asked to delete the account and everything ${s.site} keeps for it, including your off-site backups. A person does this, so it is not immediate. You are signed out now. Your data on this computer, and backups in your own folder, are not touched.\n\nType your email address to ask:`);
+      if (typed) attempt(async () => (await api("POST", "account/delete", { confirm: typed }), toast("Your request was sent, and you are signed out."), draw()), box);
     };
     fill(
       box,
@@ -102,7 +102,7 @@ export function accountSection(): HTMLElement {
         line("Off-site backup", s.offsite ? "Each nightly backup is also sent off-site." : "Set it up under Security › Backups.", null),
       ),
       support,
-      h("p", { class: "note small" }, h("button", { class: "plain link", onclick: remove }, "Delete my account"), ` and everything ${s.site} keeps for it.`),
+      h("p", { class: "note small" }, h("button", { class: "plain link", onclick: remove }, "Ask to delete my account"), ` and everything ${s.site} keeps for it.`),
     );
   };
   draw();

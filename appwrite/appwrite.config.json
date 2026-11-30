@@ -260,27 +260,20 @@
     },
     {
       "$id": "support",
-      "name": "Account (support, deletion, backup limits)",
+      "name": "Support message",
       "runtime": "node-22",
       "specification": "s-0.5vcpu-512mb",
       "execute": [
         "users"
       ],
-      "events": [
-        "buckets.backups.files.*.create",
-        "buckets.backups.files.*.delete"
-      ],
+      "events": [],
       "scopes": [
         "users.read",
-        "users.write",
-        "rows.read",
         "rows.write",
-        "files.read",
-        "files.write",
         "messages.write"
       ],
       "schedule": "",
-      "timeout": 60,
+      "timeout": 15,
       "enabled": true,
       "logging": false,
       "entrypoint": "src/main.js",

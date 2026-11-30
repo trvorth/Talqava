@@ -9,8 +9,8 @@
 //
 // What is sent, and to where, is in the Privacy Policy. Backups are encrypted here, with the owner's passphrase,
 // before they are sent; the service cannot open them. TALQAVA_ACCOUNT_URL=off turns accounts off (for a company that
-// forbids it); other settings point it at your own server (see the backend adapter). The rules that protect other
-// people are enforced by the service, not by this file. Every request goes through backend.ts; who provides the
+// forbids it); other settings point it at your own server (see the backend adapter). That each person
+// reaches only their own files is enforced by the service, not by this file. Every request goes through backend.ts; who provides the
 // service is that file's business alone.
 import fs from "node:fs";
 import os from "node:os";
@@ -171,14 +171,13 @@ export async function renameAccount(name: unknown, get: Fetch = fetch) {
   return accountDetails(get);
 }
 
-/** Deletes the account and everything the service keeps for it. The email is typed again as a check. */
+/** Asks for the account to be deleted (a person does it), and signs this computer out. The email is typed again as a check. */
 export async function deleteAccount(confirm: unknown, get: Fetch = fetch) {
   const email = getConfig().account?.email ?? "";
-  if (String(confirm ?? "").trim().toLowerCase() !== email.toLowerCase()) throw new Error("Type your account's email address to delete it.");
-  await ask("Deleted the Talqava account", () => backend.deleteAccount(session(), email, get));
-  saveConfig({ account: undefined });
-  audit({ actor: "system", actorName: "Talqava", kind: "security", action: "Deleted the Talqava account and its off-site backups", detail: email });
-  return accountState();
+  if (String(confirm ?? "").trim().toLowerCase() !== email.toLowerCase()) throw new Error("Type your account's email address to ask for it to be deleted.");
+  await ask("Asked for the Talqava account to be deleted", () => backend.requestDeletion(session(), email, appVersion(), get));
+  audit({ actor: "system", actorName: "Talqava", kind: "security", action: "Asked for the Talqava account and its off-site backups to be deleted", detail: email });
+  return signOut(get);
 }
 
 /** The backups kept off-site, newest first, and how much space they use. */
@@ -188,7 +187,7 @@ export async function offsiteBackups(get: Fetch = fetch): Promise<{ backups: Rem
   return { backups, space: spaceOf(backups), offsite: Boolean(a?.offsite), lastSentAt: a?.lastSentAt ?? null };
 }
 
-/** Removes the oldest backups until the newest few fit. The service does the same after every upload. */
+/** Removes the oldest backups until the newest few fit. */
 async function trim(get: Fetch): Promise<RemoteBackup[]> {
   const all = await storedBackups(get);
   const plan = backend.getPlan();
