@@ -11,15 +11,18 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { DATA, getConfig, saveConfig } from "./store.ts";
+import { DATA, configForBackup, getConfig, saveConfig } from "./store.ts";
 import { unzip } from "./library.ts";
 import { zip } from "./officefiles.ts";
 import { audit } from "./audit.ts";
 import { RESTORED, markPending, pendingDir, pendingRestore } from "./restore-pending.ts";
 
 const MAGIC = Buffer.from("TALQAVA-BACKUP-1\n");
-/** Working copies of repositories and downloaded repositories are large and can be made again; they are left out. */
-const SKIP = new Set(["worktrees", "repos", "backups", "running.json", "node_modules", ".git"]);
+/**
+ * Working copies of repositories and downloaded repositories are large and can be made again; they are left out. So is
+ * the vault key file (vault.ts): the settings in a backup hold the AI keys open instead.
+ */
+const SKIP = new Set(["worktrees", "repos", "backups", "running.json", "node_modules", ".git", "vault.key"]);
 const MAX_FILE = 200_000_000;
 const MAX_TOTAL = 1_500_000_000;
 export const KEEP_BACKUPS = 7;
@@ -79,7 +82,8 @@ export function makeBackup(now = new Date()): { file: string; files: number; byt
     total += f.size;
     if (total > MAX_TOTAL) throw new Error("Your data is larger than this backup can hold in one file. Back up the data folder with your computer's own backup instead.");
     try {
-      entries.push({ name: f.rel, data: fs.readFileSync(f.full) });
+      // The settings go in with their AI keys open (the backup itself is encrypted), so they work on another computer.
+      entries.push({ name: f.rel, data: f.rel === "config.json" ? Buffer.from(JSON.stringify(configForBackup(), null, 2)) : fs.readFileSync(f.full) });
     } catch {
       skipped.push(f.rel);
     }

@@ -4,7 +4,7 @@ What changed in Talqava, newest first. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
-Nothing yet.
+- **Your AI keys are kept encrypted.** The keys you paste under Connections › AI models (your own Anthropic, OpenAI or other key, billed to you by that service) are no longer written to the settings file as they are. Each is encrypted, and the key that opens them is kept in your Mac's Keychain (or the computer's password store on Linux). Keys saved before are encrypted the next time Talqava starts. Encrypted backups still hold them, so a backup restored on another computer keeps working.
 
 ## 0.1.0 (preview), 29 November 2026
 
