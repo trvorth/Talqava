@@ -14,6 +14,6 @@
   "permissions": ["files.read", "files.write"],
   "screens": "office",
   "entry": "index.html",
-  "frames": ["notes", "docs"],
+  "frames": ["notes", "docs", "library"],
   "office": "0.1.0"
 }

@@ -1785,12 +1785,13 @@ async function renderSheet(col, id) {
 
 /**
  * Draws a screen that has moved into the Files app, in its sealed frame, unless a file of that screen is open in
- * Office's full editor (for sharing, comments, attachments, changes from agents and history), or the Files app added
+ * Office's full editor (for sharing, comments, attachments, changes from agents and history), a library file is open
+ * in Office's own library (to open it on this computer or say who may use it), or the Files app added
  * is from before that screen moved. Says whether it did.
  */
-function inFiles(screen: "notes" | "docs") {
+export function inFiles(screen: "notes" | "docs" | "library") {
   const filesApp = APPS.find((a) => a.id === "files" && a.added && a.entry && a.frames?.includes(screen));
-  if (!filesApp || (ui.ws?.open && ui.ws.host === screen)) return false;
+  if (!filesApp || (screen === "library" ? ui.libFull : ui.ws?.open && ui.ws.host === screen)) return false;
   appFrameView(filesApp, screen);
   return true;
 }

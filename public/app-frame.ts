@@ -7,6 +7,7 @@
 import { activeOrg, api, fill, go, h, libDialog, state, toast, ui } from "/app.js";
 import { newTaskDialog } from "/tasks.js";
 import { openPage } from "/workspace.js";
+import { libraryView } from "/speech.js";
 
 /** Office's colours that apps are given, so they follow light, dark and the owner's palette. */
 const THEME_VARS = ["--bg", "--panel", "--raised", "--field", "--line", "--line2", "--text", "--soft", "--muted", "--accent", "--accent-ink", "--accent-glow", "--on-accent", "--warn", "--bad", "--bad-ink", "--r-s", "--r-m", "--r-l"];
@@ -31,9 +32,32 @@ async function answerHere(app: any, name: string, args: any[]) {
     if (!OPENABLE.has(page)) throw new Error("Office has no such page.");
     return void go(page);
   }
+  const may = (p: string, what: string) => {
+    if (!app.permissions.includes(p)) throw new Error(`${app.name} did not ask to ${what}, so it may not.`);
+  };
   if (name === "ui.openFile") {
-    if (!app.permissions.includes("files.read")) throw new Error(`${app.name} did not ask to see your files, so it may not open one.`);
-    return void openPage(String(args[0] ?? "").slice(0, 64));
+    may("files.read", "see your files");
+    const id = String(args[0] ?? "").slice(0, 64);
+    // A library file opens in Office's own library, where the owner opens it on this computer or says who may use it.
+    if (id.startsWith("library:")) return void ((ui.libPreview = Number(id.slice(8))), (ui.libFull = true), state.view === "library" ? libraryView() : go("library"));
+    return void openPage(id);
+  }
+  // Files from the computer go to the library through Office's own upload, and come back to be shown as they are.
+  if (name === "library.upload") {
+    may("files.write", "add files to your library");
+    const [file, rel, folder] = args;
+    if (!(file instanceof Blob)) throw new Error("Choose a file to add.");
+    const res = await fetch(`/api/library/upload?name=${encodeURIComponent(String(rel ?? "file").slice(0, 500))}&folder=${encodeURIComponent(String(folder ?? "").slice(0, 1000))}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error ?? "That file could not be added.");
+    return out;
+  }
+  if (name === "library.raw") {
+    may("files.read", "see your files");
+    const res = await fetch(`/api/library/${Number(args[0])}/raw`);
+    if (!res.ok) throw new Error("That file could not be shown.");
+    if (Number(res.headers.get("content-length")) > 40_000_000) throw new Error("That file is too large to show here. Open it on this computer.");
+    return await res.blob();
   }
   if (name === "team.ask") {
     if (!app.permissions.includes("team.ask")) throw new Error(`${app.name} did not ask to hand work to your team, so it may not.`);
@@ -44,7 +68,7 @@ async function answerHere(app: any, name: string, args: any[]) {
   }
   return undefined;
 }
-const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "team.ask"]);
+const HERE = new Set(["ui.toast", "ui.confirm", "ui.open", "ui.openFile", "library.upload", "library.raw", "team.ask"]);
 
 /** Opens an added app in the page body. screen says which of its screens, for an app with several (Files). */
 export function appFrameView(app: any, screen = "") {

@@ -136,3 +136,29 @@ button.plain.link { padding: 0; font-size: inherit; }
 .slashmenu[hidden] { display: none; }
 .slashmenu .item { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left; padding: 6px 10px; color: var(--text, #1b1f1c); border-radius: var(--r-s, 6px); }
 .slashmenu .item:hover { background: color-mix(in srgb, var(--accent, #00d26a) 10%, transparent); }
+
+/* The library */
+.sidebtns { margin: -2px 0 6px; }
+.crumbs { gap: 4px; }
+.crumb { padding: 3px 6px; color: var(--soft, #4a524c); }
+.crumb.here { color: var(--text, #1b1f1c); font-weight: 600; }
+.flist { padding: 4px; }
+.frow { display: flex; align-items: center; gap: 6px; border-radius: var(--r-m, 8px); }
+.frow + .frow { border-top: 1px solid var(--line, #e3e8e5); }
+.frow.on { background: color-mix(in srgb, var(--accent, #00d26a) 10%, transparent); }
+.fmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; padding: 8px 10px; color: var(--text, #1b1f1c); }
+.fmain:hover { color: var(--text, #1b1f1c); }
+.fmain .words { display: flex; flex-direction: column; min-width: 0; }
+.fmain .words b, .fmain .words .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fkind { flex: none; width: 38px; height: 30px; display: grid; place-items: center; border-radius: var(--r-s, 6px); font-size: 10px; font-weight: 700; letter-spacing: 0.03em; color: var(--soft, #4a524c); background: var(--raised, #f2f4f3); border: 1px solid var(--line, #e3e8e5); }
+.fkind.folder { font-size: 14px; color: var(--accent-ink, #00a050); }
+.rowacts { display: flex; flex: none; padding-right: 6px; opacity: 0; }
+.frow:hover .rowacts, .frow:focus-within .rowacts { opacity: 1; }
+@media (hover: none) { .rowacts { opacity: 1; } }
+.preview { display: flex; flex-direction: column; gap: 10px; }
+.pview img, .pview video { max-width: 100%; max-height: 60vh; border-radius: var(--r-m, 8px); display: block; }
+.pview audio { width: 100%; }
+.ptext { max-height: 50vh; overflow: auto; white-space: pre-wrap; font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--field, #fff); border: 1px solid var(--line, #e3e8e5); border-radius: var(--r-m, 8px); padding: 10px 12px; margin: 0; }
+.drop { text-align: center; padding: 36px 18px; border-style: dashed; }
+body.dropping .main { outline: 2px dashed var(--accent, #00d26a); outline-offset: -8px; border-radius: var(--r-l, 12px); }
+select { font: inherit; color: inherit; width: 100%; background: var(--field, #fff); border: 1px solid var(--line2, #c9d1cc); border-radius: var(--r-m, 8px); padding: 7px 11px; }

@@ -120,6 +120,14 @@ await talqava.files.update(id, { title, folder, tags, pinned, remindAt });
 await talqava.files.remove(id);              // to Deleted, for 30 days
 await talqava.files.clip(url);               // Office reads the web page and keeps it as a private note
 
+await talqava.library.list();               // { files, folders, deleted }
+await talqava.library.text(id);              // a readable file's words
+await talqava.library.raw(id);               // the file as a Blob, to show
+await talqava.library.upload(file, name, folder);
+await talqava.library.makeFolder(parent, name);
+await talqava.library.move(items, to, name); // items: [{ kind: "file" | "folder", path }]
+await talqava.library.remove(items);         // to Deleted, for 30 days
+
 await talqava.storage.get(key);
 await talqava.storage.set(key, value);       // any JSON value
 await talqava.storage.remove(key);
@@ -127,7 +135,7 @@ await talqava.storage.remove(key);
 await talqava.ui.toast("Saved.");
 await talqava.ui.confirm("Remove Dana?", "Their notes go too.", "Remove"); // true or false
 await talqava.ui.open("apps");              // one of Office's own pages
-await talqava.ui.openFile(id);              // a file in Office's full editor (needs files.read)
+await talqava.ui.openFile(id);              // a file in Office's full editor, or "library:<id>" in Office's library (needs files.read)
 await talqava.team.ask({ name, text });     // fills in a new task; the owner sends it, or not
 
 talqava.onTheme((scheme) => { /* "light" or "dark" */ });

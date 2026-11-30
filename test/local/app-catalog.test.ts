@@ -278,3 +278,35 @@ test("Files draws Notes and Documents in its own frame: notes stay private, outl
   assert.equal(r.gone, 0);
   assert.deepEqual(r.deleted, [r.made.id], "a removed note waits in Deleted");
 });
+
+test("Files draws the Library: folders, moving and deleting through Office, and never opening a file on the computer itself", () => {
+  const r = inOffice(
+    freshData(),
+    `
+    const { library } = await import(${JSON.stringify(path.join(ROOT, "src/local/library.ts"))});
+    await apps.addApp("files");
+    const org = orgs.active();
+    const folder = await apps.appCall("files", "library.makeFolder", ["", "Pricing"]);
+    await library.add(org, "price-list.txt", Buffer.from("Cupcakes: 3 dollars"), "Pricing");
+    const listed = await apps.appCall("files", "library.list", []);
+    const id = listed.files[0].id;
+    const text = (await apps.appCall("files", "library.text", [id])).text;
+    await apps.appCall("files", "library.move", [[{ kind: "file", path: "Pricing/price-list.txt" }], "", "prices.txt"]);
+    const moved = (await apps.appCall("files", "library.list", [])).files.map((f) => f.path);
+    await apps.appCall("files", "library.remove", [[{ kind: "folder", path: "Pricing" }]]);
+    const after = await apps.appCall("files", "library.list", []);
+    const launch = await apps.appCall("files", "library.launch", [id]).then(() => "ran", (e) => e.message);
+    await apps.addApp("contacts");
+    const other = await apps.appCall("contacts", "library.list", []).then(() => "allowed", (e) => e.message);
+    return { folder, listed, text, moved, after, launch, other };
+  `,
+  );
+  assert.equal(r.folder.path, "Pricing");
+  assert.deepEqual(r.listed.files.map((f: any) => [f.path, f.readers]), [["Pricing/price-list.txt", "Every agent"]]);
+  assert.match(r.text, /Cupcakes/);
+  assert.deepEqual(r.moved, ["prices.txt"]);
+  assert.deepEqual(r.after.folders.map((f: any) => f.path).filter((p: string) => p === "Pricing"), []);
+  assert.equal(r.after.deleted, 1, "a deleted folder waits in Deleted");
+  assert.match(r.launch, /has no "library.launch"/, "opening a file on this computer is the owner's, in Office");
+  assert.match(r.other, /did not ask to see your documents/);
+});

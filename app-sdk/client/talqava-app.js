@@ -80,6 +80,19 @@
       remove: (id) => call("files.remove", id),
       clip: (url) => call("files.clip", url),
     },
+    /** Files from the computer, in the library. Opening one in the computer's own apps, and who may use it, stay with Office (ui.openFile("library:<id>")). */
+    library: {
+      list: () => call("library.list"),
+      text: (id) => call("library.text", id),
+      /** The file itself, as a Blob, to show with URL.createObjectURL. */
+      raw: (id) => call("library.raw", id),
+      /** Adds a File (or Blob) under name, which may carry sub-folders, into folder ("" for the top). */
+      upload: (file, name, folder = "") => call("library.upload", file, name, folder),
+      makeFolder: (parent, name) => call("library.makeFolder", parent, name),
+      /** items: [{ kind: "file" | "folder", path }]; name renames a single item. */
+      move: (items, to, name) => call("library.move", items, to, name),
+      remove: (items) => call("library.remove", items),
+    },
     /** A small store of the app's own, kept by Office and kept when the app is removed. */
     storage: {
       get: (key) => call("storage.get", key),
@@ -100,7 +113,7 @@
       ask: (task) => call("team.ask", task),
     },
   };
-  Object.freeze(talqava.contacts), Object.freeze(talqava.sales), Object.freeze(talqava.files), Object.freeze(talqava.storage), Object.freeze(talqava.ui), Object.freeze(talqava.team);
+  Object.freeze(talqava.contacts), Object.freeze(talqava.sales), Object.freeze(talqava.files), Object.freeze(talqava.library), Object.freeze(talqava.storage), Object.freeze(talqava.ui), Object.freeze(talqava.team);
   window.talqava = Object.freeze(talqava);
   window.parent.postMessage({ talqava: 1, event: "loaded" }, "*");
 })();

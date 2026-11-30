@@ -17,10 +17,10 @@ export async function appsRoutes({ res, parts, route, body, send, attempt }: Ask
 }
 
 /** Changes an app makes to files, in the activity log's words. Saving as the owner types is left out, as in Office. */
-const FILE_CALLS: Record<string, string> = { "files.add": "Made a note or document", "files.update": "Changed a note's or document's settings", "files.remove": "Deleted a page", "files.clip": "Saved a web page as a note" };
+const FILE_CALLS: Record<string, [string, string]> = { "files.add": ["workspace", "Made a note or document"], "files.update": ["workspace", "Changed a note's or document's settings"], "files.remove": ["workspace", "Deleted a page"], "files.clip": ["workspace", "Saved a web page as a note"], "library.makeFolder": ["library", "Made a folder in the library"], "library.move": ["library", "Moved or renamed something in the library"], "library.remove": ["library", "Deleted from the library"] };
 /** The activity log's words for a change to apps. An app's own calls are logged by what they change (Contacts, say). */
 export const describeApps = (method: string, id: string, action?: string, body?: { call?: unknown }) =>
-  action === "call" ? (typeof body?.call === "string" && Object.hasOwn(FILE_CALLS, body.call) ? { kind: "workspace", action: `${FILE_CALLS[body.call]}, in ${id}` } : null) : { kind: "settings", action: method === "DELETE" ? `Removed the ${id} app; what it holds is kept` : `Added or updated the ${id} app` };
+  action === "call" ? (typeof body?.call === "string" && Object.hasOwn(FILE_CALLS, body.call) ? { kind: FILE_CALLS[body.call][0], action: `${FILE_CALLS[body.call][1]}, in ${id}` } : null) : { kind: "settings", action: method === "DELETE" ? `Removed the ${id} app; what it holds is kept` : `Added or updated the ${id} app` };
 
 /** An app's own page, for its sealed frame on the Apps screens (apps.ts says what it may do). True once answered. */
 export function appFrame(urlPath: string, send: (status: number, page: string, headers: Record<string, string>) => void): boolean {

@@ -617,6 +617,7 @@ export function go(view, id: any = null) {
   } catch {}
   // A task opened from the list of sessions stays part of Sessions; opened from anywhere else, it belongs to Team.
   if (view !== "quest") ui.questFrom = null;
+  if (view !== "library") ui.libFull = false;
   if (!["workspace", "docs", "notes", "sheets", "slides"].includes(view)) (ui.wsEditor?.destroy(), (ui.wsEditor = null), (ui.wsFlush = null));
   state.view = view;
   state.convId = view === "chat" || view === "quest" ? id : null;

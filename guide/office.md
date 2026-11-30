@@ -19,7 +19,7 @@ An open document or note is the page itself, with a toolbar in words (**Text**, 
 1. Press **New**, then **Write something**.
 2. Type a title, then write. Type `/` for headings, lists and tables, or `[[` to link another document or note. It saves as you type.
 
-Documents and Notes are drawn by the Files app itself. For **Sharing**, changes from your team, comments, attachments, earlier versions and Word files, open the file's **⋯** menu and choose **Sharing, changes, history and Word** (for a note, **Who can see it, comments and history**). That opens it in the full editor; **Documents** or **Notes** at its top brings you back.
+Documents, Notes and the Library are drawn by the Files app itself. For **Sharing**, changes from your team, comments, attachments, earlier versions and Word files, open the file's **⋯** menu and choose **Sharing, changes, history and Word** (for a note, **Who can see it, comments and history**). That opens it in the full editor; **Documents** or **Notes** at its top brings you back.
 
 ## Have your team write it
 
