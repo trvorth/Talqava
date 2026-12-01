@@ -48,6 +48,7 @@ This is `ROLE_RULES` and `mayPush()` in `backend.ts`. Also:
 
 ## Not built yet
 
+- Switched off: everything here, Settings included, stays hidden unless `TALQAVA_TEAMS=on` (`teamsSwitchedOn()` in `link.ts`).
 - The adapter's implementation of `CloudBackend` (the accounts work owns the adapter and the backend setup), and the
   one call that hands it to `useCloud()` with the signed-in session. Until then Work together says "Not available".
 - Syncing tasks (they need a rule for which computer works on each one, so two never run it), page history,

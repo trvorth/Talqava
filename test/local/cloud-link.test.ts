@@ -9,6 +9,7 @@ import { MemoryCloud } from "./cloud-memory.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "talqava-cloud-link-"));
 process.env.TALQAVA_DATA_DIR = path.join(dir, "data");
+process.env.TALQAVA_TEAMS = "on";
 let L: typeof import("../../src/local/cloud/link.ts");
 let O: typeof import("../../src/local/orgs.ts");
 let K: typeof import("../../src/local/cloud/keys.ts");
@@ -211,6 +212,11 @@ test("what Settings shows: not available, signed out, keys, then the shared orga
   L.useCloud(null);
   assert.equal((await L.sharingState()).available, false);
   const world = new MemoryCloud();
+  // Switched off unless TALQAVA_TEAMS=on, even with a backend handed over.
+  process.env.TALQAVA_TEAMS = "";
+  L.useCloud({ backend: world.backend(), signedIn: () => null, keys: L.fileKeyStore(path.join(dir, "keychain-off")), device: "off" });
+  assert.equal((await L.sharingState()).available, false);
+  process.env.TALQAVA_TEAMS = "on";
   const ann = world.addUser("ann@example.com");
   let signedIn: string | null = null;
   L.useCloud({ backend: world.backend(), signedIn: () => (signedIn ? { session: signedIn, userId: signedIn } : null), keys: L.fileKeyStore(path.join(dir, "keychain-ann")), device: "ann-mac" });

@@ -49,7 +49,8 @@ export function sharingSection(): HTMLElement {
     } catch (err) {
       return fill(box, h("div", { class: "banner error" }, (err as Error).message));
     }
-    if (!s.available) return fill(box, h("div", { class: "simplecard" }, line("Sharing", "Not available in this copy of Talqava.", null)));
+    // Switched off until the Team plans open: the section and its heading are not shown at all.
+    if (!s.available) return (box.hidden = true), box.previousElementSibling instanceof HTMLElement && (box.previousElementSibling.hidden = true);
     if (!s.signedIn) return fill(box, h("div", { class: "simplecard" }, line("Work together", "Sign in to a Talqava account above to share this organization with other people. Everything is encrypted on your computer first: Talqava cannot read it.", null)));
 
     // Step 1: keys.

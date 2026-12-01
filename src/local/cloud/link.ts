@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { setting } from "../../core/index.ts";
 import { DATA, readJson, writeJson } from "../store.ts";
 import { orgs } from "../orgs.ts";
 import type { Org } from "../orgs.ts";
@@ -81,8 +82,14 @@ export interface CloudContext<S> {
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let context: CloudContext<any> | null = null;
+/**
+ * Shared organizations stay switched off until the Team plans open: the whole feature, Settings included, is hidden
+ * unless TALQAVA_TEAMS=on. Switching it on is one line here, or one setting on the computer.
+ */
+export const teamsSwitchedOn = () => setting("TEAMS") === "on";
+
 export function useCloud<S>(c: CloudContext<S> | null) {
-  context = c;
+  context = c && teamsSwitchedOn() ? c : null;
   engines.clear();
 }
 const dir = () => path.join(DATA, "cloud");
