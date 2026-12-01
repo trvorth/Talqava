@@ -5,6 +5,7 @@
 // runs until a file is opened.
 import { activeOrg, api, attempt, fill, go, h, ui } from "/app.js";
 import { loadPageSuggestions } from "/mailbox.js";
+import { hasApp } from "/apps.js";
 import { askBox } from "/tasks.js";
 import { shortWhen } from "/words.js";
 import { diffText } from "/workspace.js";
@@ -143,7 +144,8 @@ export function fileSide(f: FileParts): { bar: HTMLElement; aside: HTMLElement; 
   const bar = h(
     "div",
     { class: "row wrap filebar" },
-    h("button", { class: "plain small", onclick: () => go("office") }, "‹ Files"),
+    // A file a task made opens even without the Files app; the way back is then to Apps, where Files can be added.
+    hasApp("files") ? h("button", { class: "plain small", onclick: () => go("office") }, "‹ Files") : h("button", { class: "plain small", onclick: () => go("apps") }, "‹ Apps"),
     listBtn,
     h("span", { class: "grow" }),
     f.suggestions.length ? h("span", { class: "simplestate wait" }, `${f.suggestions.length} change${f.suggestions.length === 1 ? "" : "s"} to look at`) : null,

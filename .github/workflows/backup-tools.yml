@@ -1,0 +1,33 @@
+# Tests the backup and restore tools (infra/backup) against a stand-in for S3, so a broken restore is caught
+# before anyone needs it. No AWS keys are used.
+name: Backup tools
+
+on:
+  pull_request:
+    paths: ["infra/backup/**", ".github/workflows/backup-tools.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/backup/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Restore tool tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/backup/restore
+    env:
+      AWS_ACCESS_KEY_ID: testing
+      AWS_SECRET_ACCESS_KEY: testing
+      AWS_DEFAULT_REGION: us-east-2
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install boto3 'moto[s3]'
+      - run: python3 -m unittest -v test_restore.py
