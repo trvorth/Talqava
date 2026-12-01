@@ -41,11 +41,14 @@ export async function workRoutes({ req, res, url, parts, route, body, send, atte
     if (!bot) throw new HttpError(400, "Choose an agent for the task.");
     const text = String(body.description || body.title || "").trim();
     if (!text) throw new HttpError(400, "Say what the task is.");
-    const needs = needsFor({ bot, text, project });
+    // An AI model chosen for this one task, in place of the agent's own: one of the services connected under AI models.
+    const model = String(body.model ?? "").trim();
+    if (model && !/^[\w.-]+\/[\w.:@/+-]{1,160}$/.test(model)) throw new HttpError(400, "Choose the AI model from the list.");
+    const needs = needsFor({ bot, text, project, model: model || undefined });
     const blocking = needs.filter((n) => !n.canSkip || body.anyway !== true);
     if (blocking.length) return send(res, 200, { needs: blocking, repositories: getConfig().projects });
     return send(res, 200, await attempt(async () => {
-      const item = work.create(org, { title: body.title, description: body.description ?? body.title, owner: bot.id, priority: body.priority, parent: body.parent, createdBy: "owner", review: true, project: project ?? null, goal: body.goal, projectId: body.projectId, due: body.due });
+      const item = work.create(org, { title: body.title, description: body.description ?? body.title, owner: bot.id, priority: body.priority, parent: body.parent, createdBy: "owner", review: true, project: project ?? null, goal: body.goal, projectId: body.projectId, due: body.due, model: model || undefined });
       await work.schedule();
       const now = work.get(org, item.id);
       const quest = now.quest ? questStore.get(now.quest) : null;

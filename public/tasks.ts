@@ -98,6 +98,13 @@ export function askBox({ owner = "", placeholder = "Give your team something to 
   const who = h("select", { class: "askwho", "aria-label": "Who does it" }, h("option", { value: "" }, "Talqava picks who"), org.members.map((m: any) => h("option", { value: m.bot }, m.title)));
   const due = h("input", { type: "date", class: "askdue", min: today(), "aria-label": "Wanted by (optional)", title: "Wanted by (optional)" });
   const facts = h("div", { class: "simplecard askfacts", hidden: true });
+  /** The model the agent would use if none is chosen for this task: its own, else the team's. */
+  const usualOf = () => {
+    const id = owner || who.value;
+    const own = id ? crew.get(id)?.model : "";
+    return own ? (own.includes("/") ? own : `anthropic/${own}`) : state.config?.model ?? "";
+  };
+  const model = modelPicker(usualOf);
   const giving = h("button", { class: "primary" }, "Give the task");
   const box = h("div", { class: "askwrap" });
   /** Who the task goes to: the person chosen, or the one whose job suits what was typed. */
@@ -130,11 +137,13 @@ export function askBox({ owner = "", placeholder = "Give your team something to 
     attempt(async () => {
       giving.disabled = true;
       try {
-        const reply = await createTask({ ...(brief ? brief(said) : { description: said }), owner: to.id, due: due.value || undefined, project: state.project || undefined });
+        const reply = await createTask({ ...(brief ? brief(said) : { description: said }), owner: to.id, due: due.value || undefined, model: model.select.value || undefined, project: state.project || undefined });
         if (!reply?.item) return;
+        const on = model.select.value;
         text.value = "";
         due.value = "";
-        toast(`Given to the ${nameOf(to.id)}.`);
+        model.select.value = "";
+        toast(`Given to the ${nameOf(to.id)}${on ? `, on ${modelLabel(on)}` : ""}.`);
         onCreated ? onCreated(reply.item) : openTask(reply.item.id);
       } finally {
         giving.disabled = false;
@@ -143,14 +152,52 @@ export function askBox({ owner = "", placeholder = "Give your team something to 
   };
   text.addEventListener("input", draw);
   text.addEventListener("keydown", (e: any) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && give());
-  who.addEventListener("change", draw);
+  who.addEventListener("change", () => (draw(), model.redraw()));
   giving.addEventListener("click", give);
   fill(
     box,
-    h("div", { class: "askbox" }, text, h("div", { class: "row wrap askfoot" }, owner ? null : who, h("label", { class: "askduelabel" }, "Wanted by", due), h("span", { class: "grow" }), h("button", { class: "plain small", onclick: () => newTaskDialog({ owner: owner || who.value, text: text.value.trim(), onCreated }) }, "More choices"), giving)),
+    h("div", { class: "askbox" }, text, h("div", { class: "row wrap askfoot" }, owner ? null : who, h("label", { class: "askduelabel" }, "Wanted by", due), h("label", { class: "askduelabel" }, "AI model", model.select), h("span", { class: "grow" }), h("button", { class: "plain small", onclick: () => newTaskDialog({ owner: owner || who.value, text: text.value.trim(), model: model.select.value, onCreated }) }, "More choices"), giving)),
     facts,
   );
   return box;
+}
+
+/** A model's name as the owner knows it: "Claude Sonnet 5.5" or "OpenAI, gpt-5". */
+export function modelLabel(ref: string) {
+  const c = state.config;
+  const slash = ref.indexOf("/");
+  const provider = c?.providers?.find((p: any) => p.id === ref.slice(0, slash));
+  const name = ref.slice(slash + 1);
+  return provider?.kind === "anthropic" ? (c.models ?? []).find((m: any) => m.id === name)?.label?.replace(/ \(.*\)$/, "") || `Claude, ${name}` : `${provider?.name || ref.slice(0, slash)}, ${name}`;
+}
+
+/**
+ * A choice of AI model for one task: the agent's usual model first, then every model of every AI service connected
+ * under Connections › AI models (the owner's own keys). The list fills in as each service answers.
+ */
+export function modelPicker(usual: () => string) {
+  const c = state.config;
+  const select = h("select", { class: "askmodel", "aria-label": "AI model", title: "Which AI model does this task" });
+  let refs: string[] = [];
+  const draw = () => {
+    const had = select.value;
+    const mine = usual();
+    fill(select, h("option", { value: "" }, `Usual model${mine ? ` (${modelLabel(mine)})` : ""}`), [...new Set<string>([c.model, ...refs])].filter((r) => r && r !== mine).map((ref) => h("option", { value: ref }, modelLabel(ref))));
+    select.value = [...select.options].some((o: any) => o.value === had) ? had : "";
+  };
+  draw();
+  Promise.all(
+    (c.providers ?? []).map(async (p: any) => {
+      if (p.kind === "anthropic") return c.hasApiKey ? (c.models ?? []).map((m: any) => `${p.id}/${m.id}`) : [];
+      if (!p.hasKey && !p.baseUrl) return [];
+      const listed = await api("GET", `providers/${encodeURIComponent(p.id)}/models`).catch(() => ({ models: [] }));
+      return (listed.models ?? []).map((m: string) => `${p.id}/${m}`);
+    }),
+  ).then((lists) => {
+    refs = lists.flat();
+    draw();
+  });
+  return { select, redraw: draw };
 }
 
 /** Opens the board at one task. */
@@ -502,7 +549,7 @@ async function drawTaskPanel(id) {
 }
 
 /** A new task: what is wanted, who does it, how important it is. Under `parent` when given. */
-export async function newTaskDialog({ parent = null, owner = "", text = "", goal = "", projectId = "", name = "", onCreated = null }: any = {}) {
+export async function newTaskDialog({ parent = null, owner = "", text = "", goal = "", projectId = "", name = "", model: chosenModel = "", onCreated = null }: any = {}) {
   const org = activeOrg();
   if (!org.members.length) return go("team");
   if (!ui.goals) await api("GET", "goals").then((p) => ((ui.goals = p.goals), (ui.projects = p.projects))).catch(() => {});
@@ -519,11 +566,16 @@ export async function newTaskDialog({ parent = null, owner = "", text = "", goal
   const title = h("input", { maxlength: 140, placeholder: "e.g. Find ten wholesale bakeries near us", "aria-label": "Task", value: name });
   const details = h("textarea", { rows: 5, placeholder: "What should be done, what good looks like, anything they need to know (optional)", "aria-label": "Details" }, text);
   const who = h("select", { "aria-label": "Assign to" }, org.members.map((m) => h("option", { value: m.bot, selected: m.bot === (owner || parent?.owner) }, `${m.title}, ${m.department}`)));
+  const crewModel = (id: string) => (state.crew?.bots ?? []).find((b: any) => b.id === id)?.model ?? "";
+  const model = modelPicker(() => ((m) => (m ? (m.includes("/") ? m : `anthropic/${m}`) : state.config?.model ?? ""))(crewModel(who.value)));
+  model.select.value = chosenModel;
+  if (chosenModel && model.select.value !== chosenModel) model.select.append(h("option", { value: chosenModel, selected: true }, modelLabel(chosenModel)));
+  who.addEventListener("change", () => model.redraw());
   const priority = h("select", { "aria-label": "Priority" }, ["urgent", "high", "normal", "low"].map((p) => h("option", { value: p, selected: p === (parent?.priority ?? "normal") }, PRIORITY_WORDS[p])));
   const got = await libDialog(
     parent ? `New sub-task of #${parent.number}` : "New task",
-    h("div", { class: "composeform" }, h("label", {}, "Task", title), h("label", {}, "Details", details), h("label", {}, "Assign to", who), h("details", { class: "taskmore", open: Boolean(projectId || goal) }, h("summary", {}, "More options"), h("label", {}, "Priority", priority), serving ? h("label", {}, "Serves", serves) : null), h("p", { class: "note small" }, "It goes into the agent's queue and starts when the agent is free, most important first. You'll review the result.")),
-    [["Create task", () => ({ title: title.value.trim(), description: details.value.trim(), owner: who.value, priority: priority.value, ...(serves.value.startsWith("project:") ? { projectId: serves.value.slice(8) } : serves.value.startsWith("goal:") ? { goal: serves.value.slice(5) } : {}) }), true]],
+    h("div", { class: "composeform" }, h("label", {}, "Task", title), h("label", {}, "Details", details), h("label", {}, "Assign to", who), h("label", {}, "AI model", model.select), h("details", { class: "taskmore", open: Boolean(projectId || goal) }, h("summary", {}, "More options"), h("label", {}, "Priority", priority), serving ? h("label", {}, "Serves", serves) : null), h("p", { class: "note small" }, "It goes into the agent's queue and starts when the agent is free, most important first. You'll review the result.")),
+    [["Create task", () => ({ title: title.value.trim(), description: details.value.trim(), owner: who.value, model: model.select.value || undefined, priority: priority.value, ...(serves.value.startsWith("project:") ? { projectId: serves.value.slice(8) } : serves.value.startsWith("goal:") ? { goal: serves.value.slice(5) } : {}) }), true]],
   );
   if (!got || !(got.title || got.description)) return;
   await attempt(async () => {
