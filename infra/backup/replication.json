@@ -1,0 +1,16 @@
+{
+  "Role": "arn:aws:iam::__ACCOUNT__:role/talqava-backup-replication",
+  "Rules": [
+    {
+      "ID": "copy-to-vault",
+      "Priority": 1,
+      "Status": "Enabled",
+      "Filter": {},
+      "DeleteMarkerReplication": { "Status": "Enabled" },
+      "Destination": {
+        "Bucket": "arn:aws:s3:::__VAULT__",
+        "StorageClass": "STANDARD_IA"
+      }
+    }
+  ]
+}
