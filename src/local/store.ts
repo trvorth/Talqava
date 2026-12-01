@@ -28,6 +28,8 @@ import type {
   ConversationSummary,
 } from "../core/index.ts";
 import { BRAND, MEMORY_ENTRY_LIMIT, excerpt, rank, setting } from "../core/index.ts";
+import { openKeys, sealKeys, vaultStatus } from "./vault.ts";
+import type { Unopened } from "./vault.ts";
 
 export { ROOT };
 export const DATA = path.resolve(setting("DATA_DIR") || path.join(ROOT, "data"));
@@ -192,9 +194,14 @@ const DEFAULTS: Config = {
   sessionSecret: "",
 };
 
-/** The settings file as last read, kept while the file is unchanged: settings are asked for many times per request. */
-let configKept: { file: string; stamp: string; raw: Partial<Config> } | null = null;
-function readConfigFile(): Partial<Config> {
+/**
+ * The settings file as last read, with its AI keys opened (vault.ts), kept while the file is unchanged: settings are
+ * asked for many times per request.
+ */
+let configKept: { file: string; stamp: string; raw: Partial<Config>; unopened: Unopened; plain: boolean } | null = null;
+/** AI keys found unsealed (settings from before the vault, or a restored backup) are sealed once per run. */
+let sealTried = false;
+function readConfigFile(): { raw: Partial<Config>; unopened: Unopened; plain: boolean } {
   const file = CONFIG_FILE();
   let stamp: string;
   try {
@@ -202,15 +209,35 @@ function readConfigFile(): Partial<Config> {
     stamp = `${st.mtimeMs}:${st.size}`;
   } catch {
     configKept = null;
-    return {};
+    return { raw: {}, unopened: new Map(), plain: false };
   }
-  if (configKept?.file !== file || configKept.stamp !== stamp) configKept = { file, stamp, raw: readJson<Partial<Config>>(file, {}) };
+  if (configKept?.file !== file || configKept.stamp !== stamp) {
+    const { cfg, unopened, plain } = openKeys(readJson<Partial<Config>>(file, {}), DATA);
+    configKept = { file, stamp, raw: cfg, unopened, plain };
+  }
   // A copy, so a caller that changes what it was given never changes what is kept.
-  return structuredClone(configKept.raw);
+  return { raw: structuredClone(configKept.raw), unopened: configKept.unopened, plain: configKept.plain };
+}
+
+/** Writes the settings with every AI key sealed; keys that could not be opened are written back as they were. */
+function writeConfig(cfg: Partial<Config>, unopened = configKept?.unopened ?? new Map()) {
+  writeJson(CONFIG_FILE(), sealKeys(cfg, DATA, unopened));
+}
+
+/** The settings as they go into an encrypted backup: AI keys open, so a backup restored on another computer keeps them. */
+export function configForBackup(): Config {
+  const { unopened } = readConfigFile();
+  return sealKeys(getConfig(), DATA, unopened, { sealed: false });
+}
+
+/** Where the vault key that seals the AI keys is kept, and how many saved keys cannot be opened right now. */
+export function aiKeyVault() {
+  const { unopened } = readConfigFile();
+  return { ...vaultStatus(DATA), unopened: unopened.size };
 }
 
 export function getConfig(): Config {
-  const raw = readConfigFile();
+  const { raw, unopened, plain } = readConfigFile();
   const cfg = { ...DEFAULTS, ...raw };
   let write = false;
   // Settings from before providers existed name a Claude model on its own.
@@ -222,22 +249,29 @@ export function getConfig(): Config {
   }
   // Office starts with no apps. Files used to come with it, so settings from before then keep Files, once; after
   // that the owner's own list stands, and removing Files keeps it removed.
+  let appsNow = false;
   if (!cfg.appsChosen) {
     if (Object.keys(raw).length && !(cfg.apps ?? []).includes("files")) cfg.apps = ["files", ...(cfg.apps ?? [])];
     cfg.appsChosen = true;
-    write = true;
+    appsNow = true;
   }
   // Sheets and Slides (one Labs switch, "office") and Projects were Labs switches; now they are apps. Whoever had one
   // switched on gets the app, once. apps.ts puts its package in place when Office starts.
+  let labsNow = false;
   if (!cfg.labsToApps) {
     const was = cfg.labs ?? [];
     const more = [...(was.includes("office") ? ["sheets", "slides"] : []), ...(was.includes("projects") ? ["projects"] : [])].filter((id) => !(cfg.apps ?? []).includes(id));
     if (more.length) cfg.apps = [...(cfg.apps ?? []), ...more];
     cfg.labs = was.filter((id) => id !== "office" && id !== "projects");
     cfg.labsToApps = true;
-    write = true;
+    labsNow = true;
   }
-  if (write) writeJson(CONFIG_FILE(), cfg);
+  if (write) writeConfig(cfg, unopened);
+  // Only what changed is written back over saved settings, so defaults are never fixed into the file.
+  else if (appsNow || labsNow || (plain && !sealTried)) {
+    sealTried = true;
+    writeConfig({ ...raw, ...(appsNow ? { apps: cfg.apps, appsChosen: true } : {}), ...(labsNow ? { apps: cfg.apps, labs: cfg.labs, labsToApps: true } : {}) } as Config, unopened);
+  }
   return cfg;
 }
 
@@ -252,7 +286,7 @@ export const LABS = ["org", "company", "templates", "git", "goals", "desk", "cha
 
 export function saveConfig(patch: Partial<Config>): Config {
   const cfg = { ...getConfig(), ...patch };
-  writeJson(CONFIG_FILE(), cfg);
+  writeConfig(cfg);
   return cfg;
 }
 
@@ -293,6 +327,7 @@ export function publicConfig() {
     modelChecks: cfg.modelChecks,
     projects: cfg.projects,
     apiKeyFromEnv: !cfg.apiKey && Boolean(process.env.ANTHROPIC_API_KEY),
+    aiKeys: aiKeyVault(),
     mcpServers: cfg.mcpServers.map((s) => ({ name: s.name, url: s.url, command: s.command ? [s.command, ...(s.args ?? [])].join(" ") : null, hasToken: Boolean(s.token) })),
     secrets: Object.entries(cfg.secrets).map(([name, s]) => ({ name, host: s.host })),
     models: MODELS,

@@ -604,8 +604,8 @@ export function go(view, id: any = null) {
   ui.wsFlush?.();
   // There is one place to ask: a new session. What used to be a separate home page leads there.
   if (view === "start") (view = "sessions"), (id = null);
-  // An app's front page opens only once the app is added; until then Apps is shown, where it can be added.
   if (view === "app") state.appId = id;
+  // An app's front page opens only once the app is added; until then Apps is shown, where it can be added.
   if (!appOpen(view)) (view = "apps"), (id = null);
   // A count, kept on this computer only and sent nowhere, of which pages get opened: what the owner can look at
   // under Settings to see what they use.
@@ -1187,6 +1187,9 @@ export function inboxItems() {
   for (const c of state.convs ?? []) if (c.needsApproval) needs.push({ kind: "chat", c });
   for (const bot of state.crew?.bots ?? []) if (bot.month?.state === "stopped") needs.push({ kind: "monthly", bot });
   if (state.crew?.budgets?.total.state === "stopped") needs.push({ kind: "total" });
+  // A limit past 80% is said before it is reached, once for that limit and month.
+  for (const bot of state.crew?.bots ?? []) if (bot.month?.state === "warned") needs.push({ kind: "monthlynear", bot });
+  if (state.crew?.budgets?.total.state === "warned") needs.push({ kind: "totalnear" });
   for (const p of state.serviceProblems ?? []) needs.push({ kind: "service", p });
   // A repeating job whose last run did not work, or was left out: said once for that run, so nothing fails in silence.
   for (const j of state.autoJobs ?? []) if (j.enabled && j.last && (j.last.outcome === "failed" || j.last.outcome === "skipped")) needs.push({ kind: "auto", j });

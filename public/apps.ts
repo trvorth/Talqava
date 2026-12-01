@@ -39,9 +39,9 @@ export async function loadApps() {
 export const appOf = (view) => (view === "app" ? (APPS.find((a) => a.id === state.appId) ?? null) : (APPS.find((a) => a.views.includes(view)) ?? APPS.find((a) => a.main && a.area === areaOf(view)) ?? null));
 
 /** Whether the owner has added this app. (Someone who used Files before apps had to be added keeps it.) */
-export const hasApp = (id) => (state.config?.apps ?? []).includes(id);
+export const hasApp = (id: string) => (state.config?.apps ?? []).includes(id);
 /** Whether a page may open: an app's front page opens once the app is added, and Apps is shown until then. */
-export const appOpen = (view) => {
+export const appOpen = (view: string) => {
   if (view === "app") return hasApp(state.appId);
   const a = APPS.find((x) => x.views.includes(view));
   // Projects stay open while projects are in use, so nobody loses the way to their own work.
@@ -59,7 +59,7 @@ async function reload() {
 }
 
 /** Removing an app takes it out of view. What it holds is kept, and is all there when the app is added again. */
-async function removeApp(a) {
+async function removeApp(a: any) {
   const yes = await libDialog(`Remove ${a.name}?`, h("p", {}, `${a.name} leaves your apps. Nothing in it is deleted: add ${a.name} again and it is all there.`), [["Remove", () => true, true]]);
   if (!yes) return;
   await attempt(async () => {
