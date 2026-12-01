@@ -1,0 +1,21 @@
+# Secret scan settings for gitleaks (https://github.com/gitleaks/gitleaks).
+# It uses gitleaks' own rules for API keys, tokens and private keys, and only lists below the values that are
+# made up on purpose. Add a value here only when it is certainly fake; never add a real key to silence the scan.
+# A real key that was pushed must be replaced at its service first, then removed from the history.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Made-up keys in tests, and the public test signing key"
+paths = [
+  # The test signing key. Its secret half is public on purpose and Office never trusts it in a release
+  # (see app-sdk/test-keys/README.md).
+  '''^app-sdk/test-keys/talqava-test-key\.json$''',
+]
+regexes = [
+  '''SAVED-KEY-0123456789''',
+  '''pk_(bad|good)_0123456789''',
+  '''xkeysib-(wrong-)?0123456789''',
+  '''sk-or-v1-testkey0123456789''',
+]

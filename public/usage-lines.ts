@@ -69,3 +69,33 @@ export const costliest = (all: Spent[], n = 3): Spent[] => [...all].sort((a, b) 
 
 /** A bar's width, as a share of the largest, never so thin it cannot be seen. */
 export const share = (value: number, most: number): number => (most > 0 ? Math.max(2, Math.round((value / most) * 100)) : 0);
+
+/** How this month compares with the last, and where most of it went: one or two short sentences. */
+export function compare(spent: number, month: Month, last: { name: string; total: number } | null, top: string | undefined, money: Say): string {
+  const most = top && spent >= 0.005 ? ` The most went to ${top}.` : "";
+  if (!last || last.total < 0.005) return most.trim();
+  const likely = pace(spent, month);
+  const gap = likely - last.total;
+  const versus = Math.abs(gap) < Math.max(0.5, last.total * 0.1) ? `About the same as ${last.name} (${money(last.total)}).` : `${money(Math.abs(gap))} ${gap > 0 ? "more" : "less"} than ${last.name} (${money(last.total)}).`;
+  return `${versus}${most}`;
+}
+
+/**
+ * What using a cheaper model for simple steps would have saved this month: about half of what was spent by agents
+ * who do their own part (leads and the assistant keep the owner's model). An estimate from list prices, and only
+ * offered when it would save at least 50 cents. Null when the setting is already on or there is too little to judge.
+ */
+export function cheaperSaving(who: { name: string; cost: number }[], keeps: string[], mode: string | undefined): number | null {
+  if (mode && mode !== "off") return null;
+  const stay = new Set(keeps.map((n) => n.toLowerCase()));
+  const movable = who.filter((w) => !stay.has(w.name.toLowerCase())).reduce((sum, w) => sum + w.cost, 0);
+  const saved = movable * 0.5;
+  return saved >= 0.5 ? saved : null;
+}
+
+/** How far a limit has been used, as words and a tone: fine, near (80% and over) or reached. */
+export function limitState(spent: number, limit: number | null | undefined): { words: string; tone: "ok" | "warn" | "bad"; share: number } {
+  if (!limit || limit <= 0) return { words: "No limit", tone: "ok", share: 0 };
+  const share = Math.min(100, Math.round((spent / limit) * 100));
+  return spent >= limit ? { words: "Reached: it starts no new work", tone: "bad", share } : spent >= limit * 0.8 ? { words: `${share}% used`, tone: "warn", share } : { words: `${share}% used`, tone: "ok", share };
+}

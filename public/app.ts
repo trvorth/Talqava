@@ -1184,6 +1184,9 @@ export function inboxItems() {
   for (const c of state.convs ?? []) if (c.needsApproval) needs.push({ kind: "chat", c });
   for (const bot of state.crew?.bots ?? []) if (bot.month?.state === "stopped") needs.push({ kind: "monthly", bot });
   if (state.crew?.budgets?.total.state === "stopped") needs.push({ kind: "total" });
+  // A limit past 80% is said before it is reached, once for that limit and month.
+  for (const bot of state.crew?.bots ?? []) if (bot.month?.state === "warned") needs.push({ kind: "monthlynear", bot });
+  if (state.crew?.budgets?.total.state === "warned") needs.push({ kind: "totalnear" });
   for (const p of state.serviceProblems ?? []) needs.push({ kind: "service", p });
   // A repeating job whose last run did not work, or was left out: said once for that run, so nothing fails in silence.
   for (const j of state.autoJobs ?? []) if (j.enabled && j.last && (j.last.outcome === "failed" || j.last.outcome === "skipped")) needs.push({ kind: "auto", j });

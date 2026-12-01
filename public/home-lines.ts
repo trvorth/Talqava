@@ -45,6 +45,8 @@ const KINDS: Record<string, Kind> = {
   rowchange: { words: "A suggested change", tone: "yes", button: "Look and decide" },
   proposal: { words: "A suggested position", tone: "yes", button: "Look and decide" },
   reminder: { words: "A reminder", tone: "yes", button: "Open" },
+  monthlynear: { words: "A limit is near", tone: "fix", button: "See the limits" },
+  totalnear: { words: "A limit is near", tone: "fix", button: "See the limits" },
 };
 const FIX: Kind = { words: "Needs fixing", tone: "fix", button: "Have a look" };
 /** Anything else that waits (a task that could not finish, a limit reached, a service that stopped) needs fixing. */
