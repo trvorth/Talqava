@@ -32,3 +32,12 @@ Talqava has not had a numbered release yet. Fixes go to the `main` branch, and t
 - Keep approvals on unless the app runs inside Docker.
 - Never publish the page on a network address over plain HTTP; use an SSH tunnel, Tailscale or an HTTPS proxy, and always set a password.
 - Mark documents private in the Library when no AI should see them.
+
+## Keeping keys out of this repository
+
+This repository is public, so anything committed to it, on any branch, can be read by anyone forever.
+
+- Never commit a real key, password, token, private key, `.env` file, database, backup or export of real customer data. Tests use made-up values.
+- Every pull request, every change to `main` and a weekly run scan the whole history with gitleaks (`.github/workflows/secret-scan.yml`, settings in `.gitleaks.toml`).
+- To be stopped before a commit is even made, run `git config core.hooksPath scripts/hooks` once in your copy, with gitleaks installed (`brew install gitleaks` on a Mac).
+- If a real key is pushed anyway: replace it at its service first (that is what makes the leaked copy useless), then remove it from the history.

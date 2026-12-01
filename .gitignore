@@ -4,3 +4,30 @@ data/
 *.log
 # The speech program is built on the computer that makes a release, never kept in the repository.
 vendor/whisper/
+
+# Keys, passwords and real data never belong in this public repository. The scan in
+# .github/workflows/secret-scan.yml catches what these rules miss.
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+id_rsa*
+id_ed25519*
+credentials.json
+service-account*.json
+*-recovery-share*
+*.sqlite
+*.sqlite3
+*.db
+*.sql
+*.dump
+*.bak
+/backups/
+/exports/
+.aws/

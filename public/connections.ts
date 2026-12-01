@@ -50,6 +50,32 @@ const connectionSaver = (col, again) => (patch) =>
     again();
   }, col);
 
+/**
+ * Where the AI keys are kept. Each key is the owner's own: they pay the service for what their agents use, and
+ * Talqava keeps the key encrypted on this computer (src/local/vault.ts).
+ */
+function keySafetyNote(v) {
+  const where = {
+    keychain: "encrypted on this Mac, locked by your Keychain",
+    "password-store": "encrypted on this computer, locked by its password store",
+    setting: "encrypted on this computer, with the vault key set for this server",
+    file: "encrypted on this computer, in Talqava's data folder",
+  };
+  const lines = [
+    h("b", {}, "Your keys, your bill. "),
+    `You pay each AI service for what your agents use; Talqava never charges for it. Your keys are kept ${where[v?.place] ?? "encrypted on this computer as soon as you add one"}, and are never sent to Talqava. Agents use them without seeing them.`,
+  ];
+  return h(
+    "div",
+    { class: "card" },
+    h("p", { class: "note" }, ...lines),
+    v?.unopened
+      ? h("p", { class: "note warnline" }, `${v.unopened === 1 ? "One saved key" : `${v.unopened} saved keys`} could not be opened. ${v.problem ?? "They were saved on another computer, or the vault key was removed."} Unlock it and reopen this page, or paste the key again.`)
+      : null,
+    h("p", { class: "note small" }, h("span", { class: "tag" }, "Coming soon"), " Cloud agents: let an agent run on a schedule while this computer is off, with a key you choose to share. It is sealed on this computer, so only the cloud runner can open it."),
+  );
+}
+
 /** Connections › AI models: every AI service, backups, and a service set up by hand. */
 function aiModelsPage(col, again) {
   const c = state.config;
@@ -59,6 +85,7 @@ function aiModelsPage(col, again) {
     h("button", { class: "plain back", onclick: () => ((ui.integration = null), again()) }, "← Connections"),
     h("div", { class: "ihero" }, integrationMark("ai-models"), h("div", { class: "grow" }, h("h1", {}, "AI models"), h("p", { class: "lead" }, "The AI services your agents think with. Pick one, paste its key, and Talqava checks it and finds its models. Connect as many as you like: your team uses one, any agent can use another, and backups take over when a service is down."))),
   );
+  col.append(keySafetyNote(c.aiKeys));
   aiModelsSection(col);
   const pId = h("input", { placeholder: "Short id, e.g. lmstudio" });
   const pName = h("input", { placeholder: "Name, e.g. LM Studio" });
