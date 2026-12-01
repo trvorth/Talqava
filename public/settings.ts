@@ -9,6 +9,7 @@ import { usesCard } from "/tasks.js";
 import { showLegal } from "/workspace.js";
 
 import { accountSection } from "/account.js";
+import { sharingSection } from "/sharing.js";
 
 import { shortWhen, when } from "/words.js";
 
@@ -393,6 +394,8 @@ export function settingsView() {
       checkBox,
       h("h2", { class: "simplelabel" }, "Talqava account (optional)"),
       accountSection(),
+      h("h2", { class: "simplelabel" }, "Work together"),
+      sharingSection(),
       h("h2", { class: "simplelabel" }, "Kept somewhere else"),
       h("div", { class: "simplecard" }, line("Spending limits, approvals and privacy", "One place for each, so there is never a second setting that disagrees.", h("button", { class: "small", onclick: () => ((ui.securityTab = "agents"), go("security")) }, "Open Security"))),
     );

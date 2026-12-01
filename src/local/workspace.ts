@@ -323,6 +323,8 @@ function passagesOf(title: string, md: string): { heading: string; text: string 
   return out;
 }
 
+/** Used by sync (cloud/database-sync.ts), which writes pages other people changed. */
+export { db as workspaceDb, reindex as reindexPage };
 function reindex(d: DatabaseSync, page: string, title: string, md: string) {
   d.prepare("delete from page_passages where page = ?").run(page);
   const insert = d.prepare("insert into page_passages (page, seq, heading, text) values (?, ?, ?, ?)");

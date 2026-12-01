@@ -158,7 +158,7 @@ function codeFits(secret: string, code: unknown, at = Date.now()): boolean {
 
 // ---------- what each role may do ----------
 /** Parts of the app only an owner or administrator may change. */
-const ADMIN_AREAS = new Set(["settings", "integrations", "gateway", "providers", "people", "model-check", "account"]);
+const ADMIN_AREAS = new Set(["settings", "integrations", "gateway", "providers", "people", "model-check", "account", "sharing"]);
 /** Parts a manager may change and a member may not. */
 const MANAGER_AREAS = new Set(["orgs", "marketplace", "jobs", "goals", "crew", "quest-templates"]);
 
