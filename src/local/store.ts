@@ -249,25 +249,28 @@ export function getConfig(): Config {
   }
   // Office starts with no apps. Files used to come with it, so settings from before then keep Files, once; after
   // that the owner's own list stands, and removing Files keeps it removed.
+  let appsNow = false;
   if (!cfg.appsChosen) {
     if (Object.keys(raw).length && !(cfg.apps ?? []).includes("files")) cfg.apps = ["files", ...(cfg.apps ?? [])];
     cfg.appsChosen = true;
-    write = true;
+    appsNow = true;
   }
   // Sheets and Slides (one Labs switch, "office") and Projects were Labs switches; now they are apps. Whoever had one
   // switched on gets the app, once. apps.ts puts its package in place when Office starts.
+  let labsNow = false;
   if (!cfg.labsToApps) {
     const was = cfg.labs ?? [];
     const more = [...(was.includes("office") ? ["sheets", "slides"] : []), ...(was.includes("projects") ? ["projects"] : [])].filter((id) => !(cfg.apps ?? []).includes(id));
     if (more.length) cfg.apps = [...(cfg.apps ?? []), ...more];
     cfg.labs = was.filter((id) => id !== "office" && id !== "projects");
     cfg.labsToApps = true;
-    write = true;
+    labsNow = true;
   }
   if (write) writeConfig(cfg, unopened);
-  else if (plain && !sealTried) {
+  // Only what changed is written back over saved settings, so defaults are never fixed into the file.
+  else if (appsNow || labsNow || (plain && !sealTried)) {
     sealTried = true;
-    writeConfig(raw as Config, unopened);
+    writeConfig({ ...raw, ...(appsNow ? { apps: cfg.apps, appsChosen: true } : {}), ...(labsNow ? { apps: cfg.apps, labs: cfg.labs, labsToApps: true } : {}) } as Config, unopened);
   }
   return cfg;
 }

@@ -604,8 +604,8 @@ export function go(view, id: any = null) {
   ui.wsFlush?.();
   // There is one place to ask: a new session. What used to be a separate home page leads there.
   if (view === "start") (view = "sessions"), (id = null);
-  // An app's front page opens only once the app is added; until then Apps is shown, where it can be added.
   if (view === "app") state.appId = id;
+  // An app's front page opens only once the app is added; until then Apps is shown, where it can be added.
   if (!appOpen(view)) (view = "apps"), (id = null);
   // A count, kept on this computer only and sent nowhere, of which pages get opened: what the owner can look at
   // under Settings to see what they use.
