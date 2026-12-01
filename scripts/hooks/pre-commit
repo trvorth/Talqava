@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stops a commit that contains a password, API key, token or private key.
+# Turn it on once in your copy of the repository:  git config core.hooksPath scripts/hooks
+# It needs gitleaks (on a Mac: brew install gitleaks). The same scan runs on GitHub for every pull request.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "Secret check skipped: gitleaks is not installed (brew install gitleaks). GitHub will still check." >&2
+  exit 0
+fi
+exec gitleaks git --pre-commit --staged --config "$(git rev-parse --show-toplevel)/.gitleaks.toml" --redact --no-banner --verbose

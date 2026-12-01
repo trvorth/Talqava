@@ -48,3 +48,25 @@ test("spending is split by what it was on, and the costliest things are named", 
   assert.equal(share(1.52, 1.84), 83);
   assert.equal(share(0.001, 100), 2, "a bar is never too thin to see");
 });
+
+test("this month is compared with the last, and the biggest spender is named", async () => {
+  const { compare, cheaperSaving, limitState } = await import("../../public/usage-lines.ts");
+  // Ten days in at $6 is $18 by month end; October came to $9.
+  assert.equal(compare(6, november, { name: "October", total: 9 }, "Bookkeeper", money), "$9.00 more than October ($9.00). The most went to Bookkeeper.");
+  assert.equal(compare(3, november, { name: "October", total: 9.2 }, undefined, money), "About the same as October ($9.20).");
+  assert.equal(compare(4, october, { name: "September", total: 9 }, "Sales lead", money), "$5.00 less than September ($9.00). The most went to Sales lead.");
+  assert.equal(compare(6, november, null, "Bookkeeper", money), "The most went to Bookkeeper.");
+  assert.equal(compare(0, november, null, "Bookkeeper", money), "");
+});
+
+test("a saving is only suggested when the owner's own figures support it", async () => {
+  const { cheaperSaving, limitState } = await import("../../public/usage-lines.ts");
+  const who = [{ name: "Bookkeeper", cost: 6 }, { name: "Assistant", cost: 3 }, { name: "Sales Lead", cost: 2 }];
+  assert.equal(cheaperSaving(who, ["Assistant", "sales lead"], "off"), 3, "half of what the agents who do their own part spent");
+  assert.equal(cheaperSaving(who, ["Assistant", "Sales Lead"], "balanced"), null, "already on");
+  assert.equal(cheaperSaving([{ name: "Bookkeeper", cost: 0.6 }], [], undefined), null, "too little to be worth changing");
+  assert.deepEqual(limitState(20.4, 25), { words: "82% used", tone: "warn", share: 82 });
+  assert.deepEqual(limitState(25, 25), { words: "Reached: it starts no new work", tone: "bad", share: 100 });
+  assert.deepEqual(limitState(3, 25), { words: "12% used", tone: "ok", share: 12 });
+  assert.deepEqual(limitState(3, null), { words: "No limit", tone: "ok", share: 0 });
+});
