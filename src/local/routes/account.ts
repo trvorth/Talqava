@@ -1,4 +1,4 @@
-// The optional Talqava account: signing in by email link, off-site backups and writing to support (see account.ts).
+// The optional Talqava account: signing in by emailed code, off-site backups and writing to support (see account.ts).
 //
 // One section of the web server's answers, in a file of its own. It answers true when the request was its to
 // answer, and false to let the server carry on.
@@ -16,7 +16,7 @@ export async function accountRoutes({ req, res, parts, body, send, attempt }: As
   if (m === "GET" && !what) return send(res, 200, accountState());
   if (m === "GET" && what === "details") return send(res, 200, await attempt(() => accountDetails()));
   if (m === "POST" && what === "sign-in" && !id) return send(res, 200, await attempt(() => startSignIn(body.email)));
-  if (m === "POST" && what === "sign-in" && id === "check") return send(res, 200, await attempt(() => checkSignIn()));
+  if (m === "POST" && what === "sign-in" && id === "check") return send(res, 200, await attempt(() => checkSignIn(body.code)));
   if (m === "POST" && what === "sign-in" && id === "cancel") return send(res, 200, cancelSignIn());
   if (m === "POST" && what === "sign-out") return send(res, 200, await attempt(() => signOut()));
   if (m === "PATCH" && !what) return send(res, 200, await attempt(() => renameAccount(body.name)));

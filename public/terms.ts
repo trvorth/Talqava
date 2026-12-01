@@ -87,7 +87,7 @@ export function showTerms(terms: { effective?: string; changed?: boolean }, then
       h(
         "div",
         { class: "termsinner row" },
-        h("p", { class: "note small grow" }, `By choosing I agree, you accept the Terms of Use${terms.effective ? ` dated ${terms.effective}` : ""}, the Privacy Policy and the Acceptable Use Policy. Your answer is saved in your settings, and a record with nothing about you in it is sent to talqava.com. If you do not agree, close Talqava.`),
+        h("p", { class: "note small grow" }, `By choosing I agree, you accept the Terms of Use${terms.effective ? ` dated ${terms.effective}` : ""}, the Privacy Policy and the Acceptable Use Policy. Your answer is saved in your settings, and a record with nothing about you in it is sent to Talqava. If you do not agree, close Talqava.`),
         agree,
       ),
     ),

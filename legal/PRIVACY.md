@@ -28,7 +28,7 @@ On a Mac, the app keeps this in `~/Library/Application Support/Talqava Agents/da
 
 ## The record that the terms were agreed to
 
-When you press **I agree** on the Terms of Use, Talqava sends a short record to our website, talqava.com, so that we can show the terms were agreed to. It holds only:
+When you press **I agree** on the Terms of Use, Talqava sends a short record to our accounts service (see "Where it is stored" below), so that we can show the terms were agreed to. It holds only:
 
 - a random number made for your copy of Talqava, which says nothing about you or your computer;
 - the date of the Terms of Use you agreed to;
@@ -37,29 +37,32 @@ When you press **I agree** on the Terms of Use, Talqava sends a short record to 
 
 It holds no name, email, password, content or settings. Like any request to a website, it reaches us from your internet address; we do not keep that address with the record. If the record cannot be sent (for example you are offline), your agreement still counts on your computer, and Talqava tries again later until it is sent. It is sent again only when the terms change and you agree to the new ones. We keep these records for as long as we may need to show the terms were agreed to.
 
+If you sign in to a Talqava account, the records from your copy of Talqava are filed under your account, so that we can show which terms the account agreed to. Records sent while you are signed in are filed there too. If you delete the account, the records are kept but no longer linked to you.
+
 ## If you make a Talqava account
 
-A Talqava account is optional. Everything in Talqava works without one. An account adds services that need our website: an off-site copy of your backups, and a private way to write to us. Signing in or out does not change anything else Talqava does on your computer.
+A Talqava account is optional. Everything in Talqava works without one. An account adds services that need a server: an off-site copy of your backups, and a private way to write to us. Signing in or out does not change anything else Talqava does on your computer.
 
-**What we keep for an account**, on our website talqava.com:
+**What we keep for an account**, on our accounts service:
 
 - your email address, and a display name if you give one;
 - when the account was made;
-- the computers signed in to it: the name each computer gives itself (such as "Sam's MacBook"), when it signed in, and when it was last used;
+- the computers signed in to it: the name each computer gives itself (such as "Sam's MacBook"), when it signed in, and when it was last used. For each sign-in, the service also records the internet address it came from, the country that address is in, and the kind of system and app that signed in;
 - the backups you choose to send off-site. Each is encrypted on your computer with your backup passphrase before it is sent. The passphrase never leaves your computer, so **we cannot open your backups**, and nor can anyone who gets hold of them from us;
-- messages you send to support, and our replies.
+- messages you send to support;
+- the records that the terms were agreed to, as described above.
 
-**What we do not keep:** passwords (there are none; you sign in with a link we email you), your Talqava data, your API keys, or the content of your backups in a form anyone can read.
+**What we do not keep:** passwords (there are none; you sign in with a code we email you), your Talqava data, your API keys, or the content of your backups in a form anyone can read.
 
-**Signing in.** When you ask to sign in, we email a link to the address you typed. The link works once, for 15 minutes. Your internet address is used, in scrambled form and for at most an hour, only to stop one address asking for too many sign-in emails.
+**Signing in.** When you ask to sign in, we email a 6-digit code and a short phrase to the address you typed. Talqava shows the same phrase, so you can check the email is really from your request. The code works once, for a short time. Your internet address is also used to stop one address asking for too many sign-in emails.
 
 **How long we keep it.** Until you delete the account. Off-site backups are kept up to the space your account has (50 MB at the moment) and the newest few (3 at the moment); older ones are removed automatically to make room. A backup you remove is deleted at once.
 
-**Deleting the account.** In Talqava, open Settings and press **Delete my account**, or write to us. This deletes the account, the list of computers, every off-site backup and your support messages, including our copies of the emails about them. Your data on your computer, and backups in your own folder, are not touched.
+**Deleting the account.** In Talqava, open Settings and press **Delete my account**, or write to us. This deletes the account, the list of computers, every off-site backup and your support messages. The records that the terms were agreed to are kept, but no longer linked to you. Your data on your computer, and backups in your own folder, are not touched.
 
-**Where it is stored.** Our website is hosted by Hostinger, which stores account details and off-site backups for us on its servers. Hostinger acts only on our instructions. Sign-in and support emails are sent through our website's email service.
+**Where it is stored.** Our accounts service runs on [Appwrite Cloud](https://appwrite.io), which stores account details, off-site backups, support messages and the terms records for us in its New York region, in the United States. Appwrite acts only on our instructions, and also sends the sign-in emails.
 
-**What we use it for:** only to provide these services: to sign you in, keep and return your backups, and answer you. We do not sell it, show you advertising, or use it to train AI models. We share it only with the companies above that run our website and email, or when the law requires us to.
+**What we use it for:** only to provide these services: to sign you in, keep and return your backups, and answer you. We do not sell it, show you advertising, or use it to train AI models. We share it only with Appwrite, which runs the accounts service for us, or when the law requires us to.
 
 **Your rights.** You can see, correct or delete what we keep for your account at any time, in the app or by writing to us. Depending on where you live (for example in the EU, the UK or California), you may have further rights under data protection law, such as to receive a copy of your data or to complain to your data protection authority.
 
@@ -89,10 +92,10 @@ Talqava sends information off your computer only to services you choose to use, 
 | Connect an AI service | A request to check the key and list the service's models, with your key | That service only |
 | Look at a service's models, or use one | A request for OpenRouter's public list of models and prices, to show what each model costs and can do. It carries no key and nothing about you, only the name "Talqava" and talqava.com. Done at most once a day. | OpenRouter |
 | Open Talqava, or look at a service's models | A download of LiteLLM's public list of model prices, to show what each model of a connected service costs and can do. It carries no key and nothing about you. Done at most once a day. | GitHub, where the list is published |
-| Sign in to a Talqava account (Settings, optional) | The email address you type, and this computer's name | Talqava's website, talqava.com, which emails you a sign-in link |
-| Send a backup off-site (Security › Backups, optional, needs an account) | The backup file, encrypted on your computer with your passphrase, which is never sent. We cannot open it | Talqava's website, talqava.com |
-| Write to support from Talqava (Settings, needs an account) | Your message, its subject, and the version of Talqava | Talqava's website, talqava.com, and our email inbox |
-| Press **I agree** on the Terms of Use | The record described above: a random number for your copy of Talqava, the date of the terms, when you agreed, and Talqava's version. Nothing about you | Talqava's website, talqava.com |
+| Sign in to a Talqava account (Settings, optional) | The email address you type, and this computer's name | Talqava's accounts service, run for us by Appwrite in the United States, which emails you a sign-in code |
+| Send a backup off-site (Security › Backups, optional, needs an account) | The backup file, encrypted on your computer with your passphrase, which is never sent. We cannot open it | Talqava's accounts service (Appwrite, United States) |
+| Write to support from Talqava (Settings, needs an account) | Your message, its subject, and the version of Talqava | Talqava's accounts service (Appwrite, United States) |
+| Press **I agree** on the Terms of Use | The record described above: a random number for your copy of Talqava, the date of the terms, when you agreed, and Talqava's version. Nothing about you | Talqava's accounts service (Appwrite, United States). If you are signed in, it is filed under your account |
 | Choose backup models | When your chosen model's service is down, busy or out of credit, the same request goes to the next backup's service | The backup's service |
 | Add Talqava to the Claude desktop app | Nothing over the internet: Talqava adds itself to Claude's settings on your computer | Your computer |
 
@@ -117,11 +120,11 @@ Talqava runs only on your computer by default and refuses requests from other we
 
 ## Our website, and Google Analytics
 
-This policy covers the Talqava app, and the Talqava account services the app uses on talqava.com. Our website, talqava.com, is separate from the app.
+This policy covers the Talqava app, and the Talqava accounts service the app uses. Our website, talqava.com, is separate from the app.
 
 **Google Analytics on the website.** Pages of talqava.com that you visit in a web browser use Google Analytics to count visits and see which pages are read. It sets cookies in your browser and sends Google details of your visit: the pages you open, when, roughly where you are (from your internet address), the kind of device and browser, and the site you came from. Google handles this under its own [privacy policy](https://policies.google.com/privacy) and [how Google uses information from sites that use its services](https://policies.google.com/technologies/partner-sites). When you first visit, the website asks whether you allow these cookies. If you are in the European Economic Area, the UK or Switzerland, none are set until you say yes; elsewhere they are set unless you say no. You can change your answer at any time with the "Cookie settings" link at the bottom of every page. You can also stop it by blocking cookies for talqava.com, with a browser that blocks trackers, or with [Google's opt-out add-on](https://tools.google.com/dlpage/gaoptout).
 
-**What Google Analytics does not see:** anything from the Talqava app. The app never loads Google Analytics and sends nothing to Google (unless you connect a Google service yourself, as the table above says). The account services the app calls on talqava.com do not load it either, and nor does the page a sign-in link opens, which also sets no cookies.
+**What Google Analytics does not see:** anything from the Talqava app. The app never loads Google Analytics and sends nothing to Google (unless you connect a Google service yourself, as the table above says). The accounts service the app calls does not load it either, and signing in needs no web page.
 
 ## Changes
 

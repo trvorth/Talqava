@@ -5,7 +5,7 @@ The first time you open Talqava, it asks you to agree to its Terms of Use. This 
 ## In short
 
 - You are asked once, and again only if the terms change.
-- A short record with nothing about you in it is sent to talqava.com.
+- A short record with nothing about you in it is sent to Talqava.
 - Read all the policies any time under **Settings**, **More**, **About and legal**.
 
 ## The first screen
@@ -25,7 +25,7 @@ If a later version changes the terms, the screen says **Our terms have changed**
 
 ## What is sent
 
-So we can show the terms were agreed to, a short record goes to talqava.com:
+So we can show the terms were agreed to, a short record goes to Talqava:
 
 - a random number for your copy of Talqava,
 - the date of the terms,
