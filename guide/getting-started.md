@@ -60,7 +60,7 @@ The strip down the left has **Home**, **Tasks**, **Team**, **Apps**, **Help** an
 - **Home**: ask your assistant anything, and see what needs you. See [Chat](chat.md).
 - **Tasks**: work you handed to your team, and work that repeats. See [Tasks and goals](tasks.md).
 - **Team**: your agents, who leads whom, and what they know. See [Agents](work-in-progress.md).
-- **Apps**: Files, and other tools. See [Files](office.md).
+- **Apps**: the tools you add, such as Files and Contacts. Talqava starts with none. See [Apps](apps.md).
 - **Help**: this guide. Press **/** to search it.
 - **Inbox**: everything waiting for your answer. See [Inbox](inbox.md).
 - **The account button**: Connections, Security, Activity log, Usage and Settings.

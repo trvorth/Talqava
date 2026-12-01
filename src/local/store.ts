@@ -151,8 +151,10 @@ export interface Config {
   labs?: string[];
   /** Services the owner asked for that Talqava does not offer yet, so the most wanted can be built first. */
   wantedServices?: { name: string; at: string }[];
-  /** Apps the owner added to Talqava Office (Files comes with it and is not listed). */
+  /** Apps the owner added to Talqava Office. Office starts with none. */
   apps?: string[];
+  /** Set once the apps list stands on its own. Settings from before it had Files come with Office, so Files is added to them once. */
+  appsChosen?: boolean;
   /** The last model check of each model, by ref. */
   modelChecks: Record<string, CheckResult>;
   /** Repositories bots may work on, by their top folder. */
@@ -235,22 +237,34 @@ export function aiKeyVault() {
 export function getConfig(): Config {
   const { raw, unopened, plain } = readConfigFile();
   const cfg = { ...DEFAULTS, ...raw };
+  let write = false;
   // Settings from before providers existed name a Claude model on its own.
   if (!cfg.model.includes("/")) cfg.model = `anthropic/${cfg.model}`;
   if (!cfg.providers.some((p) => p.kind === "anthropic")) cfg.providers = [DEFAULT_PROVIDERS[0], ...cfg.providers];
   if (!cfg.sessionSecret) {
     cfg.sessionSecret = crypto.randomBytes(32).toString("hex");
-    writeConfig(cfg, unopened);
-  } else if (plain && !sealTried) {
+    write = true;
+  }
+  // Office starts with no apps. Files used to come with it, so settings from before then keep Files, once; after
+  // that the owner's own list stands, and removing Files keeps it removed.
+  let appsNow = false;
+  if (!cfg.appsChosen) {
+    if (Object.keys(raw).length && !(cfg.apps ?? []).includes("files")) cfg.apps = ["files", ...(cfg.apps ?? [])];
+    cfg.appsChosen = true;
+    appsNow = true;
+  }
+  if (write) writeConfig(cfg, unopened);
+  // Only what changed is written back over saved settings, so defaults are never fixed into the file.
+  else if (appsNow || (plain && !sealTried)) {
     sealTried = true;
-    writeConfig(raw as Config, unopened);
+    writeConfig({ ...raw, ...(appsNow ? { apps: cfg.apps, appsChosen: true } : {}) } as Config, unopened);
   }
   return cfg;
 }
 
 /** The parts of Talqava that can be set aside: spreadsheets and slides, the organization designer, features for a company with several people, company templates and playbooks, and Git repositories. */
-/** Apps that can be added to Talqava Office. */
-export const ADDABLE_APPS = ["contacts"];
+/** Apps that can be added to Talqava Office. None come with it. */
+export const ADDABLE_APPS = ["files", "contacts"];
 /** Whether the owner has added this app. */
 export const hasApp = (id: string) => (getConfig().apps ?? []).includes(id);
 export const LABS = ["office", "org", "company", "templates", "git", "goals", "desk", "chart", "projects"];
