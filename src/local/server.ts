@@ -13,6 +13,7 @@ import { agreeToTerms, keepSendingTermsRecord, termsStatus } from "./terms.ts";
 import { integrationsRoutes } from "./routes/integrations.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
 import { contactsRoutes } from "./routes/contacts.ts";
+import { appFrame, appsRoutes, describeApps, startApps } from "./routes/apps.ts";
 import { goalsRoutes } from "./routes/goals.ts";
 import { accountRoutes, nightly, sharingRoutes } from "./routes/account.ts";
 import { workRoutes } from "./routes/work.ts";
@@ -44,8 +45,7 @@ import {
   spaces,
   jobStore,
   readJson,
-  writeJson, LABS, ADDABLE_APPS } from "./store.ts";
-import type { Config, ProviderConfig } from "./store.ts";
+  writeJson, LABS, appInstalled, type Config, type ProviderConfig } from "./store.ts";
 import { CAUTION_TOOLS, localRunSpec } from "./tools.ts";
 import { closeConnectors } from "./connectors.ts";
 import { resolveModel, resolveOne, splitRef } from "./models.ts";
@@ -238,7 +238,7 @@ function describeRequest(method: string, parts: string[], body: any, url: URL): 
   if (area === "marketplace" && parts[2] === "undo-update") return { kind: "organization", action: `Undid the marketplace update of the ${id} agent` };
   if (area === "orgs" || area === "marketplace") return { kind: "organization", action: area === "marketplace" ? "Added from the marketplace" : `Changed the organization${action ? ` (${action})` : ""}`, detail: words(body) };
   if (area === "inbox") return { kind: "inbox", action: id === "names" ? `Renamed an agent to “${body.name || "its default"}”` : "Updated messages", detail: id === "names" ? parts[2] : words(body) };
-  return { kind: "other", action: `${method} ${parts.join(" / ")}`, detail: words(body) };
+  return area === "apps" ? describeApps(method, id, action, body) : { kind: "other", action: `${method} ${parts.join(" / ")}`, detail: words(body) };
 }
 
 /**
@@ -466,7 +466,7 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
   res.end(raw ? (body as string | Buffer) : JSON.stringify(body));
 }
 
-async function readBody(req: IncomingMessage): Promise<any> {
+async function readBody(req: IncomingMessage, most = 2_000_000): Promise<any> {
   if (!/^application\/json/.test(req.headers["content-type"] || "")) throw new HttpError(415, "Send JSON.");
   // The pieces are joined as bytes before being read as text, so a letter split across two pieces stays whole.
   const pieces: Buffer[] = [];
@@ -474,7 +474,7 @@ async function readBody(req: IncomingMessage): Promise<any> {
   for await (const chunk of req) {
     const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += piece.length;
-    if (size > 2_000_000) throw new HttpError(413, "Too large.");
+    if (size > most) throw new HttpError(413, "Too large.");
     pieces.push(piece);
   }
   let body: unknown;
@@ -518,8 +518,8 @@ async function updateSettings(body: any) {
   if (typeof body.assistantSeesGroups === "boolean") patch.assistantSeesGroups = body.assistantSeesGroups;
   // Which set-aside parts of Talqava are shown. Nothing is deleted either way: switching one off only hides it.
   if (Array.isArray(body.labs)) patch.labs = LABS.filter((id) => body.labs.includes(id));
-  // Which apps the owner has added. Removing one only takes it out of view: its records are kept.
-  if (Array.isArray(body.apps)) patch.apps = ADDABLE_APPS.filter((id) => body.apps.includes(id));
+  // Which apps stay added. Adding goes through apps.ts, which checks the signature; removing one keeps its records.
+  if (Array.isArray(body.apps)) patch.apps = (cfg.apps ?? []).filter((id) => appInstalled(id) && body.apps.includes(id));
   if (["leads", "all", "never"].includes(body.planFirst)) patch.planFirst = body.planFirst;
   if (body.privacy === "off" || body.privacy === "mask") patch.privacy = body.privacy;
   if (typeof body.moveUp === "boolean") patch.moveUp = body.moveUp;
@@ -944,7 +944,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, approved
   // A file dropped into the library arrives as it is, not as JSON; it is read after the sign-in check below.
   const upload = (route === "POST library" && parts[1] === "upload") || (route === "POST workspace" && parts[1] === "import-file") || (route === "POST workspace" && parts[1] === "pages" && parts[3] === "attachments" && !parts[4]) || (route === "POST speech" && parts[1] === "write-out") || (route === "POST workspace" && parts[1] === "pages" && parts[3] === "attachments" && parts[5] === "write-out");
   // A change a second administrator just approved is carried out with what the first one asked for.
-  const body = approved ? (approved.body as any) : upload ? {} : ["POST", "PUT", "PATCH"].includes(req.method ?? "") ? await readBody(req) : {};
+  const body = approved ? (approved.body as any) : upload ? {} : ["POST", "PUT", "PATCH"].includes(req.method ?? "") ? await readBody(req, route === "POST apps" && parts[2] === "call" ? 25_000_000 : undefined) /* an app's call may carry a file being brought in */ : {};
   (req as { auditBody?: unknown }).auditBody = route === "POST login" || parts[0] === "me" || parts[0] === "people" || parts[0] === "security-ops" ? { name: body.name, role: body.role } : body;
 
   // Mistakes in what was typed (a bad schedule, a full memory) come back as plain messages.
@@ -1098,7 +1098,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     const sensitive = req.method !== "GET" && ((area === "people" && parts[1] !== "start") || (area === "security-ops" && (parts[1] === "feed" || parts[1] === "backup")) || (route === "PUT settings" && (body.guardrails || body.sensitivity || body.retention)));
     if (sensitive && !people.confirmedRecently(cookieOf(req))) throw Object.assign(new HttpError(403, "Type your password again to make this change."), { confirm: true });
     if (people.mustSetUpSecondStep(me) && !["me", "state", "people"].includes(area)) throw new HttpError(403, "Set up your second step first: your organization requires it. Open Security.");
-    if (!mayDo(me.role, req.method ?? "GET", area, parts[1] ?? "")) throw new HttpError(403, `Your role (${ROLE_WORDS[me.role].name}) does not allow that. Ask an administrator.`);
+    if (!mayDo(me.role, req.method ?? "GET", area, parts[1] ?? "", parts[2] ?? "")) throw new HttpError(403, `Your role (${ROLE_WORDS[me.role].name}) does not allow that. Ask an administrator.`);
     // Where two administrators must agree, a security change waits here until a different one approves it.
     if (sensitive && !approved && people.twoAdmins()) {
       const said = describeRequest(req.method ?? "", parts, { name: body.name, role: body.role }, url);
@@ -1370,7 +1370,7 @@ fetch("/api/oauth/callback",{method:"POST",headers:{"content-type":"application/
     return send(res, 200, { id: doc.id, title: doc.title, markdown: fs.readFileSync(file, "utf8") });
   }
 
-  if ((parts[0] === "contacts") && (await contactsRoutes(asked))) return;
+  if ((parts[0] === "contacts" && (await contactsRoutes(asked))) || (parts[0] === "apps" && (await appsRoutes(asked)))) return;
 
   if ((parts[0] === "workspace") && (await workspaceRoutes(asked))) return;
 
@@ -1550,7 +1550,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
       return;
     }
     if (req.method !== "GET") throw new HttpError(405, "Method not allowed.");
-    return serveStatic(req, res, url.pathname);
+    return appFrame(url.pathname, (status, page, headers) => send(res, status, page, headers)) || serveStatic(req, res, url.pathname);
   } catch (err) {
     const status = err instanceof HttpError ? err.status : 500;
     if (status === 500) console.error(err);
@@ -1568,7 +1568,7 @@ export function start() {
     process.exit(1);
   }
   initStore();
-  getConfig();
+  startApps(); // reads the settings first, making them on a first run
   startAuditFeed();
   people.passwordsOff = () => Boolean(sso()?.only);
   // Retention: once a day (and shortly after starting), records older than the owner's limit are deleted.

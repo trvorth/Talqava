@@ -1,0 +1,6 @@
+{
+ "talqava": "signed",
+ "keyId": "talqava-test",
+ "signature": "7mtswIWPSXHZzUBn+p134aQIQG2PV+3IsfT3ezV1P27SGVVnJ7y8rErZ8vWk4MmCEuVjpcq1A6nHEXKLkrslDQ==",
+ "body": "{\"format\":1,\"kind\":\"app\",\"manifest\":{\"id\":\"projects\",\"name\":\"Projects\",\"full\":\"Talqava Projects\",\"version\":\"1.0.0\",\"about\":\"A card for each piece of work, with its tasks, files and chats kept together.\",\"glyph\":\"projects\",\"maker\":\"Talqava\",\"licence\":\"MIT\",\"source\":\"https://github.com/Talqava/apps\",\"keeps\":\"Your projects and which tasks, files and chats belong to each, on this computer.\",\"uses\":\"Nothing outside this computer.\",\"team\":\"Agents working on a project are told about its files and its own memory.\",\"permissions\":[\"files.read\",\"team.ask\"],\"screens\":\"office\",\"office\":\"0.1.0\"},\"files\":{}}"
+}

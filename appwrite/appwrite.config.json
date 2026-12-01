@@ -1,0 +1,388 @@
+{
+  "projectId": "6b0c9eb9003662dc21cf",
+  "endpoint": "https://nyc.cloud.appwrite.io/v1",
+  "projectName": "Talqava",
+  "settings": {
+    "auth": {
+      "methods": {
+        "jwt": true,
+        "phone": false,
+        "invites": false,
+        "anonymous": false,
+        "email-otp": true,
+        "magic-url": false,
+        "email-password": false
+      },
+      "security": {
+        "duration": 31536000,
+        "limit": 0,
+        "sessionsLimit": 10,
+        "passwordHistory": 0,
+        "passwordDictionary": false,
+        "personalDataCheck": false,
+        "sessionAlerts": false,
+        "mockNumbers": []
+      }
+    }
+  },
+  "buckets": [
+    {
+      "$id": "backups",
+      "name": "Backups",
+      "$permissions": [
+        "create(\"users\")"
+      ],
+      "fileSecurity": true,
+      "enabled": true,
+      "maximumFileSize": 50000000,
+      "allowedFileExtensions": [
+        "tqbackup"
+      ],
+      "compression": "none",
+      "encryption": true,
+      "antivirus": false
+    },
+    {
+      "$id": "apps",
+      "name": "App catalog",
+      "$permissions": [
+        "read(\"any\")"
+      ],
+      "fileSecurity": false,
+      "enabled": true,
+      "maximumFileSize": 20971520,
+      "allowedFileExtensions": [
+        "json",
+        "tqapp"
+      ],
+      "compression": "none",
+      "encryption": false,
+      "antivirus": false
+    }
+  ],
+  "tablesDB": [
+    {
+      "$id": "talqava",
+      "name": "Talqava",
+      "enabled": true
+    }
+  ],
+  "tables": [
+    {
+      "$id": "backups",
+      "databaseId": "talqava",
+      "name": "Backups",
+      "rowSecurity": true,
+      "$permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "userId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "fileId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "bytes",
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 50000000
+        },
+        {
+          "key": "receivedAt",
+          "type": "datetime",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "key": "by_user",
+          "type": "key",
+          "columns": [
+            "userId",
+            "receivedAt"
+          ],
+          "orders": [
+            "asc",
+            "desc"
+          ]
+        }
+      ]
+    },
+    {
+      "$id": "support",
+      "databaseId": "talqava",
+      "name": "Support messages",
+      "rowSecurity": true,
+      "$permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "userId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "email",
+          "type": "varchar",
+          "size": 190,
+          "required": true
+        },
+        {
+          "key": "subject",
+          "type": "varchar",
+          "size": 120,
+          "required": false,
+          "default": ""
+        },
+        {
+          "key": "message",
+          "type": "mediumtext",
+          "required": true
+        },
+        {
+          "key": "appVersion",
+          "type": "varchar",
+          "size": 20,
+          "required": false,
+          "default": ""
+        }
+      ],
+      "indexes": [
+        {
+          "key": "by_user",
+          "type": "key",
+          "columns": [
+            "userId"
+          ],
+          "orders": [
+            "asc"
+          ]
+        }
+      ]
+    },
+    {
+      "$id": "terms",
+      "databaseId": "talqava",
+      "name": "Terms agreements",
+      "rowSecurity": true,
+      "$permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "installId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "termsEffective",
+          "type": "varchar",
+          "size": 40,
+          "required": true
+        },
+        {
+          "key": "agreedAt",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "appVersion",
+          "type": "varchar",
+          "size": 20,
+          "required": false,
+          "default": ""
+        },
+        {
+          "key": "userId",
+          "type": "varchar",
+          "size": 36,
+          "required": false
+        }
+      ],
+      "indexes": [
+        {
+          "key": "by_install",
+          "type": "key",
+          "columns": [
+            "installId"
+          ],
+          "orders": [
+            "asc"
+          ]
+        },
+        {
+          "key": "by_user",
+          "type": "key",
+          "columns": [
+            "userId"
+          ],
+          "orders": [
+            "asc"
+          ]
+        }
+      ]
+    },
+    {
+      "$id": "objects",
+      "databaseId": "talqava",
+      "name": "Cloud storage objects",
+      "rowSecurity": true,
+      "$permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "space",
+          "type": "varchar",
+          "size": 40,
+          "required": true
+        },
+        {
+          "key": "bytes",
+          "type": "integer",
+          "required": true,
+          "min": 1,
+          "max": 67108864
+        },
+        {
+          "key": "state",
+          "type": "string",
+          "format": "enum",
+          "elements": [
+            "pending",
+            "stored"
+          ],
+          "required": true
+        },
+        {
+          "key": "kind",
+          "type": "string",
+          "format": "enum",
+          "elements": [
+            "files",
+            "contacts",
+            "backup",
+            "sync"
+          ],
+          "required": false,
+          "default": "files"
+        }
+      ],
+      "indexes": [
+        {
+          "key": "by_space",
+          "type": "key",
+          "columns": [
+            "space",
+            "state"
+          ],
+          "orders": [
+            "asc",
+            "asc"
+          ]
+        }
+      ]
+    },
+    {
+      "$id": "spaces",
+      "databaseId": "talqava",
+      "name": "Cloud storage spaces",
+      "rowSecurity": true,
+      "$permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "used",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 9000000000000000,
+          "default": 0
+        },
+        {
+          "key": "plan",
+          "type": "varchar",
+          "size": 20,
+          "required": false,
+          "default": "free"
+        },
+        {
+          "key": "seats",
+          "type": "integer",
+          "required": false,
+          "min": 1,
+          "max": 100000,
+          "default": 1
+        }
+      ],
+      "indexes": []
+    }
+  ],
+  "topics": [
+    {
+      "$id": "support",
+      "name": "Support team",
+      "subscribe": []
+    }
+  ],
+  "functions": [
+    {
+      "$id": "terms",
+      "name": "Terms record",
+      "runtime": "node-22",
+      "specification": "s-0.5vcpu-512mb",
+      "execute": [
+        "any"
+      ],
+      "events": [],
+      "scopes": [
+        "rows.read",
+        "rows.write"
+      ],
+      "schedule": "",
+      "timeout": 15,
+      "enabled": true,
+      "logging": false,
+      "entrypoint": "src/main.js",
+      "commands": "npm install --omit=dev",
+      "path": "functions/terms"
+    },
+    {
+      "$id": "support",
+      "name": "Support, account deletion, backup limits and cloud storage",
+      "runtime": "node-22",
+      "specification": "s-0.5vcpu-512mb",
+      "execute": [
+        "users"
+      ],
+      "events": [
+        "buckets.backups.files.*.create",
+        "buckets.backups.files.*.delete"
+      ],
+      "scopes": [
+        "users.read",
+        "users.write",
+        "rows.read",
+        "rows.write",
+        "files.read",
+        "files.write",
+        "messages.write"
+      ],
+      "schedule": "",
+      "timeout": 60,
+      "enabled": true,
+      "logging": false,
+      "entrypoint": "src/main.js",
+      "commands": "npm install --omit=dev",
+      "path": "functions/support"
+    }
+  ]
+}

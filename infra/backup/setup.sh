@@ -172,7 +172,9 @@ step_mirror() {
   local gh=token.actions.githubusercontent.com oidc=arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com
   aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$oidc" >/dev/null 2>&1 ||
     aws iam create-open-id-connect-provider --url https://$gh --client-id-list sts.amazonaws.com >/dev/null
-  local trust='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Federated":"'$oidc'"},"Action":"sts:AssumeRoleWithWebIdentity","Condition":{"StringEquals":{"'$gh':aud":"sts.amazonaws.com","'$gh':sub":"repo:Talqava/Talqava:ref:refs/heads/main"}}}]}'
+  # GitHub names this repository with its permanent ID numbers, so a renamed or re-created one cannot take its place.
+  # See: gh api repos/Talqava/Talqava/actions/oidc/customization/sub
+  local trust='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Federated":"'$oidc'"},"Action":"sts:AssumeRoleWithWebIdentity","Condition":{"StringEquals":{"'$gh':aud":"sts.amazonaws.com","'$gh':sub":"repo:Talqava@360004059/Talqava@1468023753:ref:refs/heads/main"}}}]}'
   if aws iam get-role --role-name talqava-backup-mirror >/dev/null 2>&1; then
     aws iam update-assume-role-policy --role-name talqava-backup-mirror --policy-document "$trust"
   else

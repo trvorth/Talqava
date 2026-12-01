@@ -3,14 +3,17 @@
 // The terms carry their own date ("Effective 29 November 2026"). Who agreed, to which date and when is saved in
 // Talqava's settings on this computer (config.json in the data folder), where Settings shows it.
 //
-// So that we, who make Talqava, can show that the terms were agreed to, a short record is also sent to talqava.com:
-// a random number for this copy of Talqava, the date on the terms, when they were agreed to, and the version of
-// Talqava. No name, email, address or content. If it cannot be sent (offline, the site down), the agreement still
-// counts here, and sending is tried again later until it goes.
+// So that we, who make Talqava, can show that the terms were agreed to, a short record is also sent to Talqava's
+// accounts service (see backend.ts): a random number for this copy of Talqava, the date on the terms, when they were
+// agreed to, and the version of Talqava. No name, email, address or content. If it cannot be sent (offline, the
+// service down), the agreement still counts here, and sending is tried again later until it goes. Someone who signs
+// in to a Talqava account has this computer's records filed under their account (linkTermsRecord), and records sent
+// while signed in are filed there too.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { setting } from "../core/index.ts";
+import { backend } from "./backend.ts";
 import { ROOT } from "./env.ts";
 import { DATA, getConfig, readJson, saveConfig, type Config } from "./store.ts";
 
@@ -19,8 +22,11 @@ type Agreed = NonNullable<Config["termsAgreed"]>;
 /** Where the answer was kept before it moved into the settings. Read once and moved across. */
 const OLD_FILE = () => path.join(DATA, "terms-agreed.json");
 
-/** Where the record of agreeing is sent. TALQAVA_TERMS_RECORD_URL=off stops sending (for a test copy or a company that forbids it). */
-export const TERMS_RECORD_URL = () => setting("TERMS_RECORD_URL") || "https://talqava.com/wp-json/talqava/v1/terms-agreements";
+/**
+ * The accounts service the record of agreeing is sent to: the same one as accounts, or Talqava's own when accounts
+ * are turned off. TALQAVA_TERMS_RECORD_URL=off stops sending (for a test copy or a company that forbids it).
+ */
+export const TERMS_RECORD_URL = () => setting("TERMS_RECORD_URL") || (backend.off() ? backend.homeUrl : backend.url());
 
 /** The date written at the top of the Terms of Use that ship with this copy of Talqava. */
 export function termsEffective(): string {
@@ -90,28 +96,23 @@ export function termsRecord(answer: Agreed) {
   return { installId: installId(), termsEffective: answer.effective, agreedAt: answer.at, appVersion: appVersion() };
 }
 
+/** Sends one record, with the owner's session when they are signed in. */
+const post = (answer: Agreed, get: typeof fetch) => backend.recordTermsAcceptance(termsRecord(answer), TERMS_RECORD_URL(), getConfig().account, get);
+const canSend = () => ((url) => url !== "off" && /^https?:\/\//.test(url))(TERMS_RECORD_URL());
+
 let sending = false;
 /**
- * Sends the record of the current agreement to talqava.com if it has not gone yet. Called on agreeing, when
- * Talqava starts and every few hours, so one that failed goes when the computer is next online.
- * Returns whether the record is now sent.
+ * Sends the record of the current agreement if it has not gone yet. Called on agreeing, when Talqava starts and
+ * every few hours, so one that failed goes when the computer is next online. Returns whether the record is now sent.
  */
-export async function sendTermsRecord(post: typeof fetch = fetch): Promise<boolean> {
-  const url = TERMS_RECORD_URL();
+export async function sendTermsRecord(get: typeof fetch = fetch): Promise<boolean> {
   const answer = agreed();
   if (!answer?.effective || answer.effective !== termsEffective()) return false;
   if (answer.sentAt) return true;
-  if (url === "off" || !/^https?:\/\//.test(url) || sending) return false;
+  if (!canSend() || sending) return false;
   sending = true;
   try {
-    const res = await post(url, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(termsRecord(answer)),
-      signal: AbortSignal.timeout(15_000),
-      redirect: "error",
-    });
-    if (!res.ok) return false;
+    if (!(await post(answer, get))) return false;
     // Only marked as sent if the agreement is still the same one: another may have been made meanwhile.
     const now = getConfig().termsAgreed;
     if (now?.at === answer.at) saveConfig({ termsAgreed: { ...now, sentAt: new Date().toISOString() } });
@@ -121,6 +122,18 @@ export async function sendTermsRecord(post: typeof fetch = fetch): Promise<boole
   } finally {
     sending = false;
   }
+}
+
+/**
+ * Just after signing in to an account: sends this computer's record again with the new session, so the service files
+ * this copy of Talqava's records under the account. Returns whether that worked; a failure changes nothing here.
+ */
+export async function linkTermsRecord(get: typeof fetch = fetch): Promise<boolean> {
+  const answer = agreed();
+  if (!answer?.effective || !getConfig().account?.token || !canSend()) return false;
+  const ok = await post(answer, get).catch(() => false);
+  if (ok && answer.effective === termsEffective() && !answer.sentAt) saveConfig({ termsAgreed: { ...getConfig().termsAgreed!, sentAt: new Date().toISOString() } });
+  return ok;
 }
 
 /** Tries a record not sent yet a minute after Talqava starts, then every three hours. */

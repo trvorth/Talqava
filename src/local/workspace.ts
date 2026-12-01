@@ -16,6 +16,7 @@ import { loadCrew } from "./crew.ts";
 import { audit } from "./audit.ts";
 import { LEVEL_WORDS, levelOf, mayReceive } from "./sensitivity.ts";
 import { noteItem } from "./sent.ts";
+import { pageTool } from "../core/tools/page.ts";
 import type { Level } from "./sensitivity.ts";
 
 /** Who is acting: the owner (null), an agent's id, or the general chat agent. */
@@ -611,6 +612,20 @@ export const workspace = {
     const files = this.tree(org, who).filter((p) => p.kind !== "page").sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt));
     const names = (kind: PageKind) => [...new Set(files.filter((f) => f.kind === kind && f.folder).map((f) => f.folder))].sort((a, b) => a.localeCompare(b));
     return { files, folders: names("doc"), notebooks: names("note"), tags: [...new Set(files.flatMap((f) => f.tags))].sort() };
+  },
+
+  /** Saves a web page as a private note, in the notebook "Saved from the web". */
+  async clip(org: Org, url: unknown): Promise<Page> {
+    let address: URL;
+    try {
+      address = new URL(String(url ?? "").trim());
+    } catch {
+      throw new Error("Give the page's full address, starting with https://.");
+    }
+    if (address.protocol !== "https:" && address.protocol !== "http:") throw new Error("Give the page's full address, starting with https://.");
+    const text = String(await pageTool().run({ url: address.href }, { signal: AbortSignal.timeout(30_000) } as never));
+    const title = (/^#\s+(.+)$/m.exec(text)?.[1] ?? /^(.{3,80})$/m.exec(text)?.[1] ?? address.hostname).trim().slice(0, 100);
+    return this.create(org, null, { kind: "note", title, folder: "Saved from the web", markdown: `Saved from [${address.hostname}](${address.href}) on ${new Date().toISOString().slice(0, 10)}.\n\n${text.slice(0, 200_000)}` });
   },
 
   /** One page with its text. */

@@ -4,6 +4,7 @@ data/
 *.log
 # The speech program is built on the computer that makes a release, never kept in the repository.
 vendor/whisper/
+app-sdk/dist/
 
 # Keys, passwords and real data never belong in this public repository. The scan in
 # .github/workflows/secret-scan.yml catches what these rules miss.

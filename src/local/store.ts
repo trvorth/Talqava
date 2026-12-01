@@ -127,8 +127,8 @@ export interface Config {
   watches?: { id: string; connection: string; trigger: string; param: string; bot: string; org: string; instructions: string; on: boolean; seen: string[]; addedAt: string; last?: { at: string; started: number; problem?: string } }[];
   /** Encrypted backups: a key made from the owner's passphrase, where they go, and when the last one was made and tested (see backup.ts). */
   backup?: { salt?: string; key?: string; folder?: string; nightly?: boolean; lastAt?: string; lastFiles?: number; lastTestedAt?: string };
-  /** The optional Talqava account (see account.ts): its token, who it is, and whether nightly backups are also sent off-site. */
-  account?: { token: string; email: string; name?: string; signedInAt: string; offsite?: boolean; lastSentAt?: string; lastSentName?: string };
+  /** The optional Talqava account (see account.ts): its session, who it is, and whether nightly backups are also sent off-site. */
+  account?: { token: string; userId?: string; sessionId?: string; email: string; name?: string; signedInAt: string; offsite?: boolean; lastSentAt?: string; lastSentName?: string };
   /** Single sign-on through the company's identity provider (see sso.ts). */
   /** Directory sync (see scim.ts): the hash of the token the company's identity provider signs in with. */
   scim?: { tokenHash: string; role: string; createdAt: string; lastUsedAt?: string; groups?: { id: string; name: string; externalId?: string; members: string[] }[]; groupRoles?: Record<string, string> };
@@ -155,6 +155,8 @@ export interface Config {
   apps?: string[];
   /** Set once the apps list stands on its own. Settings from before it had Files come with Office, so Files is added to them once. */
   appsChosen?: boolean;
+  /** Set once the Labs switches that became apps (Sheets and Slides, Projects) have been turned into apps. */
+  labsToApps?: boolean;
   /** The last model check of each model, by ref. */
   modelChecks: Record<string, CheckResult>;
   /** Repositories bots may work on, by their top folder. */
@@ -253,21 +255,34 @@ export function getConfig(): Config {
     cfg.appsChosen = true;
     appsNow = true;
   }
+  // Sheets and Slides (one Labs switch, "office") and Projects were Labs switches; now they are apps. Whoever had one
+  // switched on gets the app, once. apps.ts puts its package in place when Office starts.
+  let labsNow = false;
+  if (!cfg.labsToApps) {
+    const was = cfg.labs ?? [];
+    const more = [...(was.includes("office") ? ["sheets", "slides"] : []), ...(was.includes("projects") ? ["projects"] : [])].filter((id) => !(cfg.apps ?? []).includes(id));
+    if (more.length) cfg.apps = [...(cfg.apps ?? []), ...more];
+    cfg.labs = was.filter((id) => id !== "office" && id !== "projects");
+    cfg.labsToApps = true;
+    labsNow = true;
+  }
   if (write) writeConfig(cfg, unopened);
   // Only what changed is written back over saved settings, so defaults are never fixed into the file.
-  else if (appsNow || (plain && !sealTried)) {
+  else if (appsNow || labsNow || (plain && !sealTried)) {
     sealTried = true;
-    writeConfig({ ...raw, ...(appsNow ? { apps: cfg.apps, appsChosen: true } : {}) } as Config, unopened);
+    writeConfig({ ...raw, ...(appsNow ? { apps: cfg.apps, appsChosen: true } : {}), ...(labsNow ? { apps: cfg.apps, labs: cfg.labs, labsToApps: true } : {}) } as Config, unopened);
   }
   return cfg;
 }
 
 /** The parts of Talqava that can be set aside: spreadsheets and slides, the organization designer, features for a company with several people, company templates and playbooks, and Git repositories. */
-/** Apps that can be added to Talqava Office. None come with it. */
-export const ADDABLE_APPS = ["files", "contacts"];
-/** Whether the owner has added this app. */
-export const hasApp = (id: string) => (getConfig().apps ?? []).includes(id);
-export const LABS = ["office", "org", "company", "templates", "git", "goals", "desk", "chart", "projects"];
+/** Where added apps are kept, one folder each with its signed package. What an app holds is kept elsewhere. */
+export const APPS_DIR = () => path.join(DATA, "apps");
+/** Whether an app's package is on this computer. Adding, updating and removing apps is in apps.ts. */
+export const appInstalled = (id: string) => /^[a-z][a-z0-9-]{1,30}$/.test(id) && fs.existsSync(path.join(APPS_DIR(), id, "package.tqapp"));
+/** Whether the owner has added this app. None come with Office. */
+export const hasApp = (id: string) => (getConfig().apps ?? []).includes(id) && appInstalled(id);
+export const LABS = ["org", "company", "templates", "git", "goals", "desk", "chart"];
 
 export function saveConfig(patch: Partial<Config>): Config {
   const cfg = { ...getConfig(), ...patch };
@@ -301,7 +316,7 @@ export function publicConfig() {
     backups: cfg.backups ?? [],
     assistantSeesGroups: cfg.assistantSeesGroups !== false,
     labs: (cfg.labs ?? []).filter((id) => LABS.includes(id)),
-    apps: (cfg.apps ?? []).filter((id) => ADDABLE_APPS.includes(id)),
+    apps: (cfg.apps ?? []).filter(appInstalled),
     planFirst: cfg.planFirst ?? "leads",
     moveUp: cfg.moveUp !== false,
     guardrails: cfg.guardrails ?? {},

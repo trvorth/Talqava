@@ -1,0 +1,25 @@
+{
+  "id": "slides",
+  "name": "Slides",
+  "full": "Talqava Slides",
+  "version": "2.0.0",
+  "about": "Presentations: pitches, updates and talks, with layouts, themes, pictures, charts from your sheets, a presenter view and PowerPoint files.",
+  "glyph": "slides",
+  "maker": "Talqava",
+  "licence": "MIT",
+  "source": "https://github.com/Talqava/apps",
+  "keeps": "Your decks, with the other files on this computer. Removing the app keeps them.",
+  "uses": "Nothing outside this computer. PowerPoint files are opened and saved here.",
+  "team": "Your agents may read decks and make new ones. Changing a deck you made waits for your yes.",
+  "permissions": [
+    "files.read",
+    "files.write",
+    "team.ask"
+  ],
+  "screens": "office",
+  "entry": "index.html",
+  "frames": [
+    "slides"
+  ],
+  "office": "0.1.0"
+}

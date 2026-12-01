@@ -28,16 +28,16 @@ const CODE_WORDS = /\b(repo|repos|repository|repositories|code ?base|source code
 export const aboutCode = (text: string) => CODE_WORDS.test(text.replace(/\[This task is for your whole team[\s\S]*$/, ""));
 
 /** What a task needs that is missing. Empty when it can start. */
-export function needsFor({ bot, text, project }: { bot: Bot; text: string; project?: string | null }): Need[] {
+export function needsFor({ bot, text, project, model }: { bot: Bot; text: string; project?: string | null; model?: string }): Need[] {
   const cfg = getConfig();
   const needs: Need[] = [];
 
-  // The model the agent runs on must be reachable with a key.
-  const ref = bot.model ? (bot.model.includes("/") ? bot.model : `anthropic/${bot.model}`) : cfg.model;
+  // The model the task runs on (one chosen for this task, or the agent's own) must be reachable with a key.
+  const ref = model || (bot.model ? (bot.model.includes("/") ? bot.model : `anthropic/${bot.model}`) : cfg.model);
   const { providerId } = splitRef(ref);
   const provider = cfg.providers.find((p) => p.id === providerId);
   if (!provider) {
-    needs.push({ id: "model-key", title: "Choose a model", detail: `${bot.name} is set to use "${ref}", which is not available. Connect its service under Connections → AI models, or choose another model.`, fix: "integrations-ai-models", canSkip: false });
+    needs.push({ id: "model-key", title: "Choose a model", detail: `${model ? "The model chosen for this task" : `${bot.name} is set to use`} "${ref}", which is not available. Connect its service under Connections → AI models, or choose another model.`, fix: "integrations-ai-models", canSkip: false });
   } else if (provider.kind === "anthropic" && !apiKey(cfg)) {
     needs.push({ id: "model-key", title: "Add your Anthropic key", detail: `${bot.name} runs on Claude, and no Anthropic key is saved, so the task would fail straight away. Connect Anthropic under Connections → AI models, or connect another AI service and choose one of its models.`, fix: "integrations-ai-models", canSkip: false });
   } else if (provider.id === "openrouter" && !provider.apiKey) {

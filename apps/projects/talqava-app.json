@@ -1,0 +1,17 @@
+{
+  "id": "projects",
+  "name": "Projects",
+  "full": "Talqava Projects",
+  "version": "1.0.0",
+  "about": "A card for each piece of work, with its tasks, files and chats kept together.",
+  "glyph": "projects",
+  "maker": "Talqava",
+  "licence": "MIT",
+  "source": "https://github.com/Talqava/apps",
+  "keeps": "Your projects and which tasks, files and chats belong to each, on this computer.",
+  "uses": "Nothing outside this computer.",
+  "team": "Agents working on a project are told about its files and its own memory.",
+  "permissions": ["files.read", "team.ask"],
+  "screens": "office",
+  "office": "0.1.0"
+}

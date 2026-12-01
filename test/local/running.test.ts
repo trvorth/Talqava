@@ -98,7 +98,10 @@ test("Contacts over the web: add, find, change, note, bring in a list, remove", 
 });
 
 test("apps: only known ones can be added, and removing one keeps its records", async () => {
-  const added = await (await call("PUT", "settings", { apps: ["contacts", "nonsense"] })).json();
+  assert.equal((await call("POST", "apps/nonsense", {})).status, 404);
+  assert.equal((await call("POST", "apps/contacts", {})).status, 200);
+  // Settings can take an app away, never add one: that goes through the signed catalog.
+  const added = await (await call("PUT", "settings", { apps: ["contacts", "nonsense", "files"] })).json();
   assert.deepEqual(added.apps, ["contacts"]);
   const removed = await (await call("PUT", "settings", { apps: [] })).json();
   assert.deepEqual(removed.apps, []);
@@ -159,4 +162,18 @@ test("a service Talqava does not offer can be asked for, and the request is kept
   assert.equal(again.wanted.length, 1);
   assert.equal((await call("GET", "integrations/services/gmail/recent")).status, 200);
   assert.equal((await call("GET", "integrations/services/nothing/recent")).status, 400);
+});
+
+test("a task can be given its own AI model, and one that is not connected is caught before the task is made", async () => {
+  const crew = (await (await call("GET", "crew")).json()) as { bots: { id: string }[] };
+  const owner = crew.bots[0]?.id;
+  assert.ok(owner, "a new office has someone to give work to");
+  const odd = await call("POST", "work", { owner, description: "Plan our spring sale", model: "not a model" });
+  assert.equal(odd.status, 400);
+  assert.match(((await odd.json()) as { error: string }).error, /from the list/);
+  const missing = (await (await call("POST", "work", { owner, description: "Plan our spring sale", model: "nowhere/some-model" })).json()) as { needs?: { id: string; detail: string; canSkip: boolean }[]; item?: unknown };
+  assert.equal(missing.item, undefined, "no task is made");
+  const need = missing.needs?.find((n) => n.id === "model-key");
+  assert.ok(need && !need.canSkip);
+  assert.match(need.detail, /The model chosen for this task "nowhere\/some-model"/);
 });
