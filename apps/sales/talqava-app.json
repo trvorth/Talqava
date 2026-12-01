@@ -1,0 +1,18 @@
+{
+  "id": "sales",
+  "name": "Sales",
+  "full": "Talqava Sales",
+  "version": "1.0.0",
+  "about": "Your sales pipeline: each deal, who it is with, what it is worth and how far along it is.",
+  "glyph": "usage",
+  "maker": "Talqava",
+  "licence": "MIT",
+  "source": "https://github.com/Talqava/apps",
+  "keeps": "Your deals: what each is, its value, its stage and when it should close, on this computer. People come from Contacts.",
+  "uses": "Nothing outside this computer.",
+  "team": "Your agents may look at the pipeline. Adding a deal or changing one waits for your yes.",
+  "permissions": ["sales.read", "sales.write", "contacts.read", "team.ask"],
+  "screens": "frame",
+  "entry": "index.html",
+  "office": "0.1.0"
+}

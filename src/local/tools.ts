@@ -33,6 +33,7 @@ import { libraryPrompt, libraryTool, GENERAL_AGENT } from "./library.ts";
 import { projectFilesPrompt, workspacePrompt, workspaceTool } from "./workspace.ts";
 import { tableTool } from "./tables.ts";
 import { contactsTool } from "./contacts.ts";
+import { dealsTool } from "./deals.ts";
 import { guard } from "./guardrails.ts";
 import { wordpressTools } from "./wordpress.ts";
 import { serviceNotes, serviceTools } from "./connector-kit.ts";
@@ -520,7 +521,7 @@ function teamworkTools(org: ReturnType<typeof orgs.active>, botId: string): Tool
     libraryForAgents,
     workspaceForAgents,
     tablesForAgents,
-    ...(hasApp("contacts") ? [contactsForAgents] : []),
+    ...appTools(),
     sheetsForAgents,
     ...(leads ? [proposeTool] : []),
   ];
@@ -534,6 +535,9 @@ const workspaceForAgents = workspaceTool((conversationId) => agentOf(conversatio
 const tablesForAgents = tableTool((conversationId) => agentOf(conversationId)?.id ?? GENERAL_AGENT);
 /** Contacts (people and companies), for whoever is running in a conversation. Notes are signed with the agent's job. */
 const contactsForAgents = contactsTool((conversationId) => ((b) => (b ? { id: b.id, name: b.name } : { id: GENERAL_AGENT, name: "Your assistant" }))(agentOf(conversationId)));
+const dealsForAgents = dealsTool((conversationId) => ((b) => (b ? { id: b.id, name: b.name } : { id: GENERAL_AGENT, name: "Your assistant" }))(agentOf(conversationId)));
+/** The tools of the apps the owner added: Contacts for people, Sales for deals. */
+const appTools = () => [...(hasApp("contacts") ? [contactsForAgents] : []), ...(hasApp("sales") ? [dealsForAgents] : [])];
 /** Office sheets (budgets, forecasts), for whoever is running in a conversation. */
 const sheetsForAgents = sheetTool((conversationId) => agentOf(conversationId)?.id ?? GENERAL_AGENT);
 
@@ -763,7 +767,7 @@ function unguardedRunSpec(jobs: JobBook) {
       const why = question ? "" : whyPrompt(quest);
       // Whoever may hand work to someone gets assign_task; every member can ask a colleague and use the shared memory.
       // Every agent on a task, and on the parts handed on from it, shares the task's board.
-      const teamwork = !onChart ? [boardTool] : question ? [teamMemory, libraryForAgents, workspaceForAgents, tablesForAgents, ...(hasApp("contacts") ? [contactsForAgents] : []), sheetsForAgents, boardTool] : [...teamworkTools(org, bot.id), boardTool];
+      const teamwork = !onChart ? [boardTool] : question ? [teamMemory, libraryForAgents, workspaceForAgents, tablesForAgents, ...appTools(), sheetsForAgents, boardTool] : [...teamworkTools(org, bot.id), boardTool];
       const shared = question ? "" : boardPrompt(org, quest.id);
       if (question) {
         // Answering a colleague is a small job, so it is run as one: a short prompt with only who the agent is and
@@ -837,7 +841,7 @@ function unguardedRunSpec(jobs: JobBook) {
     }
 
     const model = resolveModel(cfg);
-    const tools = [...(await localTools(jobs)), ...(orgs.active().members.length ? [assignTool, askTool, teamMemory] : []), libraryForAgents, workspaceForAgents, tablesForAgents, ...(hasApp("contacts") ? [contactsForAgents] : []), sheetsForAgents];
+    const tools = [...(await localTools(jobs)), ...(orgs.active().members.length ? [assignTool, askTool, teamMemory] : []), libraryForAgents, workspaceForAgents, tablesForAgents, ...appTools(), sheetsForAgents];
     const claude = model.kind === "anthropic";
     const linked = await connectors(true);
     return {

@@ -1,5 +1,5 @@
-// The backend adapter: the one door between Talqava and the service that runs accounts, off-site backups, support
-// messages and the terms record.
+// The backend adapter: the one door between Talqava and the services that run accounts, cloud storage, off-site
+// backups, support messages and the terms record.
 //
 // The rule (the owner's, 29 November 2026): the rest of the app calls the plain functions below and does not know who
 // provides them. Only the adapter file, backend-appwrite.ts, knows. Moving to another provider means writing another
@@ -55,6 +55,28 @@ export interface TermsAcceptance {
 }
 
 /** A refusal, already said as a plain sentence. */
+/** Whose cloud space: the signed-in person's own ("me"), or an organization they belong to, by its id. */
+export type Space = "me" | string;
+
+/** What kind of data an object holds, for the owner's usage report only; the service never sees content. */
+export type StoredKind = "files" | "contacts" | "backup" | "sync";
+
+/** Room in a cloud space, in bytes. */
+export interface SpaceUsage {
+  cap: number;
+  used: number;
+  /** Uploads that have been given room but have not arrived yet. */
+  pending: number;
+}
+
+/** A single-use address for one stored piece: send it with exactly these headers. */
+export interface PieceAddress {
+  id: string;
+  url: string;
+  headers: Record<string, string>;
+  bytes?: number;
+}
+
 export class BackendError extends Error {
   kind: "unreachable" | "signed-out" | "refused";
   /** The service's own status number, when it answered. */
@@ -93,9 +115,32 @@ export interface Backend {
   downloadBackup(session: Session, id: string, get?: Fetch): Promise<Buffer>;
   removeBackup(session: Session, id: string, get?: Fetch): Promise<void>;
 
+  /**
+   * Cloud storage: bytes already encrypted on this computer, kept as pieces of at most 64 MB in a space. The service
+   * checks who is asking and the plan's room, then gives single-use addresses; the bytes go straight to the store and
+   * never through the service. src/local/cloud-store.ts builds files on top of this.
+   */
+  storageUsage(session: Session, space: Space, get?: Fetch): Promise<SpaceUsage>;
+  /** Room for up to 100 pieces at once, all or none. */
+  reservePieces(session: Session, space: Space, sizes: number[], kind: StoredKind, get?: Fetch): Promise<PieceAddress[]>;
+  sendPiece(address: PieceAddress, data: Buffer, get?: Fetch): Promise<void>;
+  /** Says which pieces arrived; only those count as stored. */
+  confirmPieces(session: Session, space: Space, ids: string[], get?: Fetch): Promise<string[]>;
+  piecesToRead(session: Session, space: Space, ids: string[], get?: Fetch): Promise<PieceAddress[]>;
+  readPiece(address: PieceAddress, get?: Fetch): Promise<Buffer>;
+  removePieces(session: Session, space: Space, ids: string[], get?: Fetch): Promise<string[]>;
+
   sendSupportMessage(session: Session, message: { subject: string; message: string; appVersion: string }, get?: Fetch): Promise<void>;
   /** Sends the record to the service at an address, with the session when there is one. Says whether it was kept. */
   recordTermsAcceptance(record: TermsAcceptance, at: string, session?: Session, get?: Fetch): Promise<boolean>;
+
+  /**
+   * The app catalog: the signed list of apps that can be added to Office, and each app's signed package, by the file
+   * name the catalog gives. Anyone may read them, with no account. What comes back is checked by its signature
+   * (src/local/apps.ts), so the service is trusted only to hand the files over.
+   */
+  getAppCatalog(get?: Fetch): Promise<Buffer>;
+  getAppPackage(file: string, get?: Fetch): Promise<Buffer>;
 }
 
 /** The provider in use. */

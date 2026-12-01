@@ -6,12 +6,14 @@
 import crypto from "node:crypto";
 import os from "node:os";
 import { setting } from "../core/index.ts";
-import { BackendError, type Backend, type Fetch, type Plan, type Session } from "./backend.ts";
+import { BackendError, type Backend, type Fetch, type PieceAddress, type Plan, type Session, type SpaceUsage } from "./backend.ts";
 
 /** Talqava's own project, in New York. Its ID is public, like the address. */
 const HOME_URL = "https://nyc.cloud.appwrite.io/v1";
 const HOME_PROJECT = "6b0c9eb9003662dc21cf";
 const FILES = "/storage/buckets/backups/files";
+/** The app catalog and the apps it lists, readable by anyone. A package's file ID is its name without ".tqapp". */
+const APPS = "/storage/buckets/apps/files";
 /** The function for support messages and deleting one's own account, and the one for terms records. */
 const SUPPORT_FUNCTION = "support";
 const TERMS_FUNCTION = "terms";
@@ -79,14 +81,35 @@ async function call(method: string, route: string, opts: Asking, get: Fetch = fe
 const ask = async <T>(method: string, route: string, opts: Asking, get?: Fetch) => (await (await call(method, route, opts, get)).json()) as T;
 
 /** Runs one of the project's functions, and turns its refusal into its plain sentence. */
-async function run(id: string, body: unknown, opts: Asking, get?: Fetch) {
+async function run<T = unknown>(id: string, body: unknown, opts: Asking, get?: Fetch): Promise<T> {
   const ran = await ask<{ status: string; responseStatusCode: number; responseBody: string }>("POST", `/functions/${id}/executions`, { ...opts, body: { body: JSON.stringify(body), async: false, method: "POST", path: "/" } }, get);
-  if (ran.status === "completed" && ran.responseStatusCode < 300) return;
+  if (ran.status === "completed" && ran.responseStatusCode < 300) {
+    try {
+      return JSON.parse(ran.responseBody || "{}") as T;
+    } catch {
+      return {} as T;
+    }
+  }
   let said: string | undefined;
   try {
     said = (JSON.parse(ran.responseBody) as { error?: string }).error;
   } catch {}
   throw new BackendError("refused", said || `${label()} could not do that just now. Try again later.`);
+}
+
+const store = <T>(session: Session, body: Record<string, unknown>, get?: Fetch) => run<T>(SUPPORT_FUNCTION, { action: "storage", ...body }, { session, timeout: 60_000 }, get);
+
+/** A single-use storage address: only to the store's own host, over HTTPS, never with the session. */
+async function outside(method: "PUT" | "GET", address: PieceAddress, data: Buffer | undefined, get: Fetch): Promise<Response> {
+  if (!/^https:\/\/[a-z0-9.-]+\.amazonaws\.com\//.test(address.url)) throw new BackendError("refused", "Cloud storage gave an address that is not its own.");
+  let res: Response;
+  try {
+    res = await get(address.url, { method, headers: method === "PUT" ? address.headers : {}, body: data ? new Uint8Array(data) : undefined, signal: AbortSignal.timeout(5 * 60_000), redirect: "error" });
+  } catch {
+    throw new BackendError("unreachable", "Cloud storage could not be reached. Check this computer is online, then try again.");
+  }
+  if (!res.ok) throw new BackendError("refused", res.status === 403 ? "That storage address has run out. Try again." : `Cloud storage answered with an error (${res.status}). Try again later.`);
+  return res;
 }
 
 /** The session the service handed back, from its cookie. */
@@ -160,7 +183,29 @@ export const appwrite: Backend = {
     await call("PATCH", "/account/name", { session, body: { name } }, get);
   },
   // The project's function does this, and only for whoever the session belongs to.
-  deleteAccount: (session, get) => run(SUPPORT_FUNCTION, { action: "delete-account", confirm: "DELETE" }, { session, timeout: 60_000 }, get),
+  deleteAccount: async (session, get) => void (await run(SUPPORT_FUNCTION, { action: "delete-account", confirm: "DELETE" }, { session, timeout: 60_000 }, get)),
+
+  // Cloud storage: the support function (Appwrite Free allows two functions) checks the caller and the plan's room and
+  // hands out single-use Amazon S3 addresses; the bytes go straight to S3. See appwrite/functions/support/src/storage.js.
+  storageUsage: (session, space, get) => store<SpaceUsage>(session, { op: "usage", space }, get),
+  async reservePieces(session, space, sizes, kind, get) {
+    return (await store<{ pieces: PieceAddress[] }>(session, { op: "put", space, sizes, kind }, get)).pieces;
+  },
+  async sendPiece(address, data, get = fetch) {
+    await outside("PUT", address, data, get);
+  },
+  async confirmPieces(session, space, ids, get) {
+    return (await store<{ stored: string[] }>(session, { op: "done", space, ids }, get)).stored;
+  },
+  async piecesToRead(session, space, ids, get) {
+    return (await store<{ pieces: PieceAddress[] }>(session, { op: "get", space, ids }, get)).pieces;
+  },
+  async readPiece(address, get = fetch) {
+    return Buffer.from(await (await outside("GET", address, undefined, get)).arrayBuffer());
+  },
+  async removePieces(session, space, ids, get) {
+    return (await store<{ removed: string[] }>(session, { op: "remove", space, ids }, get)).removed;
+  },
 
   checksum: (raw) => crypto.createHash("sha256").update(raw).digest("hex"),
   async listBackups(session, get) {
@@ -206,7 +251,7 @@ export const appwrite: Backend = {
     await call("DELETE", `${FILES}/${id}`, { session }, get);
   },
 
-  sendSupportMessage: (session, message, get) => run(SUPPORT_FUNCTION, message, { session, timeout: 60_000 }, get),
+  sendSupportMessage: async (session, message, get) => void (await run(SUPPORT_FUNCTION, message, { session, timeout: 60_000 }, get)),
   async recordTermsAcceptance(record, at, session, get) {
     // The session goes only to the service it came from, never to another address the record was pointed at.
     const own = !off() && trimmed(at) === url() ? session : undefined;
@@ -218,5 +263,14 @@ export const appwrite: Backend = {
       if (!(err instanceof BackendError && err.kind === "signed-out")) return false;
     }
     return send().catch(() => false);
+  },
+
+  async getAppCatalog(get) {
+    return Buffer.from(await (await call("GET", `${APPS}/catalog/download`, { timeout: 15_000 }, get)).arrayBuffer());
+  },
+  async getAppPackage(file, get) {
+    const id = file.replace(/\.tqapp$/, "");
+    if (!/^[a-z0-9][a-z0-9.-]{1,35}$/.test(id)) throw new BackendError("refused", "That is not an app in the catalog.");
+    return Buffer.from(await (await call("GET", `${APPS}/${id}/download`, { timeout: 2 * 60_000 }, get)).arrayBuffer());
   },
 };

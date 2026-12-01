@@ -111,6 +111,7 @@ export function plainStep(name: string, input: Record<string, any> = {}): string
   if (name === "conversation_search") return `Looked through past chats for ${quote(input.query) || "something"}`;
   if (name === "assign_task") return `Gave a task to ${input.to || "someone on the team"}`;
   if (name === "contacts") return input.action === "add" ? `Added ${input.name || "someone"} to Contacts` : input.action === "update" ? "Changed someone in Contacts" : input.action === "note" ? "Wrote a note about someone in Contacts" : input.action === "quiet" ? "Looked for people not contacted lately" : "Looked in Contacts";
+  if (name === "deals") return input.action === "add" ? `Added the deal ${quote(input.title, 60) || "to Sales"}`.trim() : input.action === "update" ? "Changed a deal in Sales" : "Looked at the sales pipeline";
   if (name === "memory") return "Looked at what it remembers";
   if (name === "skill") return input.action === "save" || input.action === "create" ? `Saved a skill ${quote(input.name, 40)}`.trim() : `Read a skill ${quote(input.name, 40)}`.trim();
   if (name === "schedule") return "Looked at or changed a repeating job";

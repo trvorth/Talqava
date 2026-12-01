@@ -30,7 +30,7 @@ Pick one sentence under each question.
 
 - **A hard stop**: **Steps in one run**. 40 suits most work.
 - **What you use**: which pages you open, counted on this computer only.
-- **Labs**: parts that are set aside, such as Sheets and Slides, Goals and Projects. Tick one to bring it back. Nothing is deleted when one is off.
+- **Labs**: parts that are set aside, such as Goals and the Organization designer. Tick one to bring it back. Nothing is deleted when one is off.
 - **About and legal**: the Terms of Use, Privacy Policy, licence and other policies, when you agreed to the terms, and where your data is kept. See [Terms and privacy](terms.md).
 
 ## How Talqava keeps long tasks cheap

@@ -11,7 +11,8 @@ const out = path.join(here, "build", "server");
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
-for (const item of ["src", "public", "crew", "quests", "marketplace", "scripts", "legal", "guide", "package.json", "package-lock.json", "LICENSE", "SECURITY.md", "THIRD_PARTY_NOTICES.md"]) {
+// Of the app toolkit, only the part that checks signatures: never its test key. app-catalog/ is the signed apps Office offers.
+for (const item of ["src", "public", "crew", "quests", "marketplace", "scripts", "legal", "guide", "app-sdk/src", "app-catalog", "package.json", "package-lock.json", "LICENSE", "SECURITY.md", "THIRD_PARTY_NOTICES.md"]) {
   fs.cpSync(path.join(root, item), path.join(out, item), { recursive: true });
 }
 // The speech program (whisper.cpp's server), when this computer has built it: see scripts/build-speech-program.md.

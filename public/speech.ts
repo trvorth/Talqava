@@ -3,7 +3,7 @@
 // A screen in a file of its own. It takes the page's building blocks from app.ts, which shows this screen in turn;
 // nothing here runs until the page has started.
 import { AUDIO_TYPES, IMAGE_TYPES, KIND_COLORS, VIDEO_TYPES, accessLabel, api, attempt, fill, h, libBase, libDialog, libIcon, libParent, loadCrew, sizeWords, state, toast, ui } from "/app.js";
-import { LEVEL_NAMES } from "/workspace.js";
+import { LEVEL_NAMES, inFiles } from "/workspace.js";
 import { shortWhen } from "/words.js";
 
 /** Any recording as the plain sound the speech program takes: one channel, 16,000 samples a second, 16 bits (WAV). */
@@ -197,6 +197,7 @@ async function droppedFiles(dataTransfer) {
 }
 
 export async function libraryView() {
+  if (inFiles("library")) return;
   ui.body.className = "body";
   ui.log = null;
   const col = h("div", { class: "library files" });
@@ -510,6 +511,7 @@ export async function libraryView() {
 
   fill(
     col,
+    ui.libFull ? h("button", { class: "plain small", onclick: () => ((ui.libFull = false), (ui.libPreview = null), libraryView()) }, "‹ Back to the Library in Files") : null,
     h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, "Library"), h("p", { class: "lead" }, `${lib.organization}'s files, kept on this computer. Organize them in folders, and choose for each file or folder whether your agents may use it or it stays private.`))),
     h(
       "div",

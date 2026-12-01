@@ -22,7 +22,7 @@ import { memoryView } from "/memory.js";
 import { jobsView } from "/schedules.js";
 import { usageView } from "/usage.js";
 
-import { appOf, appOpen, appsView, contactsView, hasApp } from "/apps.js";
+import { anyAppView, appOf, appOpen, appsView, contactsView, hasApp, loadApps } from "/apps.js";
 import { NAMES, basename, money, plainStep, shortWhen, when } from "/words.js";
 
 export const app = document.getElementById("app");
@@ -241,7 +241,7 @@ export async function boot() {
   // The Terms of Use are agreed to before anything else: once, and again when they change.
   if (state.config.terms && !state.config.terms.accepted && !state.me?.mustSetUpSecondStep) return showTerms(state.config.terms, boot);
   if (!state.config.projects.includes(state.project)) state.project = "";
-  await Promise.all([loadCrew(), loadQuests(), refreshList(), loadTemplates(), loadSpaces(), loadOrgs(), loadProblems()]);
+  await Promise.all([loadCrew(), loadQuests(), refreshList(), loadTemplates(), loadSpaces(), loadOrgs(), loadProblems(), loadApps()]);
   // A first run (no AI model, or nobody on the team yet) opens as a short set-up chat, until it is finished or skipped.
   if (!state.me?.mustSetUpSecondStep && state.view === "start" && setupWanted()) state.view = "setup";
   render();
@@ -398,20 +398,20 @@ const AREAS = {
  * Nothing is deleted when one is off; what was made with it is kept.
  */
 export const LABS = [
-  ["office", "Sheets and Slides", "Spreadsheets that calculate and presentation decks, under Files.", "Talqava Sheets and Talqava Slides"],
   ["org", "Organization designer", "Example structures to copy, how you run the organization, and each position's goals and decisions.", "Talqava Company"],
   ["company", "Company features", "People with their own sign-in and roles, single sign-on, and rules for sensitive information, under Security.", "Talqava Company"],
   ["templates", "The full marketplace", "Ready-made teams, company templates, playbooks and every agent by category, where Add someone shows a short list."],
   ["git", "Git repositories", "Let agents work on code in repositories on this computer, under Connections.", "Talqava Code"],
   ["goals", "Goals", "Measurable goals for the organization and each group, and which projects serve them, under Tasks.", "Talqava Projects"],
-  ["projects", "Projects", "A card for each piece of work, with its tasks, files and chats kept together, as a tab of Tasks.", "Talqava Projects"],
   ["desk", "Work in progress page", "The older control-room page under Team: every running task, the week's figures by department, and ready-made tasks."],
   ["chart", "Organization chart views", "The extra views of who reports to whom: the chart, the list, access and the organization's memory.", "Talqava Company"],
 ];
 export const lab = (id) => (state.config?.labs ?? []).includes(id);
 /** Pages that belong to a set-aside part. */
-const LAB_VIEWS = { sheets: "office", slides: "office", home: "desk", projects: "projects" };
-const viewShown = (view) => !LAB_VIEWS[view] || lab(LAB_VIEWS[view]) || (view === "projects" && Boolean(state.projectsInUse));
+const LAB_VIEWS = { home: "desk" };
+/** Pages that belong to an app other than the place they sit in: shown once the app is added. */
+const APP_VIEWS = { sheets: "sheets", slides: "slides", projects: "projects" };
+const viewShown = (view) => (!LAB_VIEWS[view] || lab(LAB_VIEWS[view])) && (!APP_VIEWS[view] || hasApp(APP_VIEWS[view]) || (view === "projects" && Boolean(state.projectsInUse)));
 /**
  * Pages that are part of one place and have no tab of their own: documents, notes, workspace pages and the library
  * are all reached from Files, which lists them together. Their own pages still open, with Files marked as where you are.
@@ -433,15 +433,16 @@ const lastIn = (area) => {
 export function renderAreaTabs() {
   if (!ui.tabs) return;
   const area = areaOf(state.view);
-  ui.tabs.hidden = !area;
-  if (!area) return fill(ui.tabs);
-  const at = tabOf(area, state.view);
+  ui.tabs.hidden = !area && state.view !== "app";
+  if (!area && state.view !== "app") return fill(ui.tabs);
+  const at = area ? tabOf(area, state.view) : state.view;
   try {
-    localStorage.setItem(`talqava.area.${area}`, at);
+    if (area) localStorage.setItem(`talqava.area.${area}`, at);
   } catch {}
   // Inside an app, the bar says which app this is and leads back to Apps.
   const app = appOf(state.view);
-  if (app) return (ui.tabs.hidden = false), ui.tabs.setAttribute("aria-label", app.name), fill(ui.tabs, h("button", { class: "plain appback", onclick: () => go("apps") }, "Apps"), h("span", { class: "appsep", "aria-hidden": "true" }, "/"), h("button", { class: `areatab ${state.view === app.view ? "on" : ""}`, onclick: () => go(app.view) }, app.name));
+  if (app) return (ui.tabs.hidden = false), ui.tabs.setAttribute("aria-label", app.name), fill(ui.tabs, h("button", { class: "plain appback", onclick: () => go("apps") }, "Apps"), h("span", { class: "appsep", "aria-hidden": "true" }, "/"), h("button", { class: `areatab ${state.view === app.view ? "on" : ""}`, onclick: () => (app.view === "app" ? go("app", app.id) : go(app.view)) }, app.name));
+  if (!area) return (ui.tabs.hidden = true), fill(ui.tabs);
   // A place with one page has no tabs to choose between, so the bar is left out.
   if (AREAS[area].views.filter(([v]) => !FOLDED[v] && viewShown(v)).length < 2) return (ui.tabs.hidden = true), fill(ui.tabs);
   ui.tabs.setAttribute("aria-label", `Parts of ${AREAS[area].name}`);
@@ -603,6 +604,7 @@ export function go(view, id: any = null) {
   ui.wsFlush?.();
   // There is one place to ask: a new session. What used to be a separate home page leads there.
   if (view === "start") (view = "sessions"), (id = null);
+  if (view === "app") state.appId = id;
   // An app's front page opens only once the app is added; until then Apps is shown, where it can be added.
   if (!appOpen(view)) (view = "apps"), (id = null);
   // A count, kept on this computer only and sent nowhere, of which pages get opened: what the owner can look at
@@ -615,6 +617,7 @@ export function go(view, id: any = null) {
   } catch {}
   // A task opened from the list of sessions stays part of Sessions; opened from anywhere else, it belongs to Team.
   if (view !== "quest") ui.questFrom = null;
+  if (view !== "library") ui.libFull = false;
   if (!["workspace", "docs", "notes", "sheets", "slides"].includes(view)) (ui.wsEditor?.destroy(), (ui.wsEditor = null), (ui.wsFlush = null));
   state.view = view;
   state.convId = view === "chat" || view === "quest" ? id : null;
@@ -646,7 +649,7 @@ export function renderBody() {
   state.source = null;
   ui.log = null;
   ui.body.className = "body";
-  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView, help: helpView };
+  const views = { sessions: sessionsView, people: peopleView, usage: usageView, setup: setupView, home: homeView, quest: questView, bot: botView, chat: chatView, memory: memoryView, skills: skillsView, jobs: jobsView, settings: settingsView, market: marketView, marketbot: marketBotView, inbox: inboxView, team: teamView, integrations: integrationsView, library: libraryView, audit: auditView, workspace: workspaceView, tasks: tasksView, projects: projectsView, project: projectView, security: securityView, office: officeView, apps: appsView, contacts: contactsView, app: anyAppView, slides: slidesView, docs: docsView, notes: notesView, sheets: sheetsView, help: helpView };
   if (!appOpen(state.view)) state.view = "apps";
   (views[state.view] || homeView)();
 }
@@ -704,10 +707,10 @@ function renderSpent() {
 
 // ---------- the command box ----------
 /** Pages that are set aside are left out of the box too, unless their part is switched on (or, for projects, in use). */
-const COMMAND_LABS = { Contacts: "app", Sheets: "office", Slides: "office", Projects: "projects", Organization: "org", "Security: people and sign-in": "company", "Security: sensitive information": "company" };
-/** Pages that belong to an app are left out until the app is added. */
-const COMMAND_APPS = { Files: "files", Documents: "files", Sheets: "files", Slides: "files", Notes: "files", "Workspace (pages)": "files", "Library (files)": "files" };
-const commandShown = (name) => (!COMMAND_APPS[name] || hasApp(COMMAND_APPS[name])) && (!COMMAND_LABS[name] || lab(COMMAND_LABS[name]) || (name === "Projects" && Boolean(state.projectsInUse)) || (name === "Organization" && lab("chart")) || (name === "Contacts" && hasApp("contacts")));
+const COMMAND_LABS = { Organization: "org", "Security: people and sign-in": "company", "Security: sensitive information": "company" };
+/** Pages that belong to an app are left out until the app is added (Projects also while projects are in use). */
+const COMMAND_APPS = { Files: "files", Documents: "files", Sheets: "sheets", Slides: "slides", Notes: "files", "Workspace (pages)": "files", "Library (files)": "files", Contacts: "contacts", Projects: "projects" };
+const commandShown = (name) => (!COMMAND_APPS[name] || hasApp(COMMAND_APPS[name]) || (name === "Projects" && Boolean(state.projectsInUse))) && (!COMMAND_LABS[name] || lab(COMMAND_LABS[name]) || (name === "Organization" && lab("chart")));
 const COMMANDS: [string, () => void][] = [
   ["Home", () => go("start")],
   ["New session", () => go("chat")],

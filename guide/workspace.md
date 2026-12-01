@@ -10,7 +10,7 @@ The Workspace is your company handbook: procedures, checklists, price lists and 
 
 ## What you'll see
 
-A list of pages on the left, as a tree: a page can hold pages inside it. A number on a row means changes are waiting; a lock means private. The home screen has **Search every page**, **Waiting for you**, **Recently changed** and **Start from a template**.
+The Workspace is drawn by the Files app. A list of pages on the left, as a tree: a page can hold pages inside it. A number on a row means changes are waiting. The front page has **Waiting for you**, **Recently changed** and **Start from a template**. To move a page, open it and choose where it sits under **Inside**.
 
 ## Add a page
 
@@ -21,7 +21,7 @@ A list of pages on the left, as a tree: a page can hold pages inside it. A numbe
 
 ## Choose who can see a page
 
-Press **Sharing** and pick what your team may do: **Read it, and suggest changes**, **Read it, and change it without asking**, or **Nothing: keep it private**. A private page is never sent to any AI model. A page inside another starts with the same setting as the one above it.
+Open the page's **⋯** menu and choose **Sharing, what agents may change, and history**. In the full editor, press **Sharing** and pick what your team may do: **Read it, and suggest changes**, **Read it, and change it without asking**, or **Nothing: keep it private**. A private page is never sent to any AI model. A page inside another starts with the same setting as the one above it.
 
 ## Accept a suggested change
 

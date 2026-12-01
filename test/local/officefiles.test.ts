@@ -64,8 +64,8 @@ test("a sheet goes out as an Excel file and comes back with its values, formulas
   const files = unzip(xlsx);
   assert.ok(files.has("xl/workbook.xml") && files.has("xl/worksheets/sheet1.xml") && files.has("xl/worksheets/sheet2.xml"));
   const sheet1 = files.get("xl/worksheets/sheet1.xml")!().toString();
-  assert.match(sheet1, /<c r="B4"><f>B2-B3<\/f><v>800.5<\/v><\/c>/, "a formula carries its worked-out value");
-  assert.match(sheet1, /<c r="A2" t="inlineStr"><is><t xml:space="preserve">Sales &amp; more<\/t>/);
+  assert.match(sheet1, /<c r="B4"(?: s="\d+")?><f>B2-B3<\/f><v>800.5<\/v><\/c>/, "a formula carries its worked-out value");
+  assert.match(sheet1, /<c r="A2"(?: s="\d+")? t="inlineStr"><is><t xml:space="preserve">Sales &amp; more<\/t>/);
   const back = F.fromXlsx(xlsx);
   assert.match(back, /^!sheet Forecast$/m);
   assert.match(back, /^!sheet Rates$/m);
@@ -111,10 +111,18 @@ test("slides go out as a PowerPoint file and come back: titles, bullets with the
   ]);
   const read = F.fromPptx(theirs).slides;
   assert.deepEqual(read[0], { title: "First shown", body: "- **Bold point**\n  - Under it\n\n| A | B |\n| --- | --- |\n| 1 | 2 |", notes: "Say hello." });
-  assert.deepEqual(read[1], { title: "Second in file", body: "A subtitle", notes: "" });
+  assert.deepEqual(read[1], { title: "Second in file", body: "!layout title\nA subtitle", notes: "" }, "a PowerPoint title slide comes in as a title slide");
 });
 
 test("a chart line on a slide goes into a PowerPoint file as words, not as the raw line", () => {
   const back = F.fromPptx(F.toPptx("Deck", [{ title: "Sales", body: "- Up again\n\n!chart pg_abc123 Sales by month", notes: "" }]));
   assert.equal(back.slides[0].body, "- Up again\n(Chart: Sales by month)");
+});
+
+test("a slide's own settings and the deck's (layout, background, theme, accent, font, footer, hidden, builds) are not words: they stay out of a PowerPoint file", () => {
+  const back = F.fromPptx(F.toPptx("Deck", [{ title: "Hello", body: "!theme ocean\n!accent #e8590c\n!font serif\n!transition fade\n!footer Acme\n!numbers\n!date\n!layout two\n!bg #ffeecc\n!hidden\n!build\n- Left\n!col\n- Right", notes: "" }]));
+  assert.equal(back.slides[0].body, "- Left\n- Right");
+  const hidden = F.toPptx("Deck", [{ title: "Shown", body: "", notes: "" }, { title: "Not shown", body: "!hidden", notes: "" }]);
+  assert.match(unzip(hidden).get("ppt/slides/slide2.xml")!().toString(), /<p:sld [^>]*show="0"/, "a hidden slide stays hidden in PowerPoint");
+  assert.doesNotMatch(unzip(hidden).get("ppt/slides/slide1.xml")!().toString(), /show="0"/);
 });

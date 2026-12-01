@@ -17,7 +17,9 @@ An open document or note is the page itself, with a toolbar in words (**Text**, 
 ## Write a document or note
 
 1. Press **New**, then **Write something**.
-2. Type a title, then write. Type `/` for headings, lists and tables. It saves as you type.
+2. Type a title, then write. Type `/` for headings, lists and tables, or `[[` to link another document or note. It saves as you type.
+
+Documents, Notes, the Library and the Workspace are drawn by the Files app itself. For **Sharing**, changes from your team, comments, attachments, earlier versions and Word files, open the file's **⋯** menu and choose **Sharing, changes, history and Word** (for a note, **Who can see it, comments and history**). That opens it in the full editor; **Documents**, **Notes** or **Workspace** at its top brings you back.
 
 ## Have your team write it
 
@@ -43,8 +45,10 @@ Switch on **Protected** and your team can never change it without asking. **Only
 ## Notes
 
 - A new note is private: no agent can read it, and it is never sent to an AI model, until you share it.
-- Add a **Notebook** and **Tags** in the side panel. Click one to see only those notes.
-- **Remind me** puts a reminder in your Inbox at a time you choose.
+- Type a **Notebook** and **Tags** above the note. Click one at the left to see only those notes.
+- Write with the same toolbar as documents: headings, lists, to-dos and links. It saves as you type.
+- **Pin** keeps a note at the top. **Save a web page as a note** keeps a page's words as a private note.
+- **⋯ › Who can see it, comments and history** opens the note in the full editor, for **Sharing**, comments, attachments, **Remind me** and earlier versions. **Notes** at the top of the full editor brings you back.
 - Notes agents save for you go to the **From agents** notebook.
 
 ## Attachments and voice memos
@@ -63,7 +67,7 @@ Text, headings, lists and tables come across. Fonts, colours and pictures do not
 
 ## Sheets and Slides
 
-Spreadsheets that calculate and presentation decks are set aside. Switch on **Sheets and Slides** under **Settings**, **More**, **Labs**.
+Spreadsheets that calculate and presentation decks are apps of their own: add **Sheets** or **Slides** under **Apps**.
 
 - **Sheets**: type numbers, words, or formulas such as `=SUM(B2:B6)`. **Lock for agents** keeps cells safe. Agents' cell changes wait for you. Import and export CSV and Excel.
 - **Slides**: a title, a few points and speaker notes per slide. **Present** shows them full screen. Export to PowerPoint.
@@ -74,7 +78,7 @@ Spreadsheets that calculate and presentation decks are set aside. Switch on **Sh
 
 ## If something goes wrong
 
-- **An agent can't find a note.** Notes are private. Open **Sharing** and let your team read it.
+- **An agent can't find a note.** Notes are private. Open the note's **⋯ › Who can see it, comments and history**, then **Sharing**, and let your team read it.
 - **The Word file looks plain.** Fonts and layout are set in Word.
 - **#NAME?** or **#DIV/0!** in a sheet. Check the formula's spelling, or that you are not dividing by an empty cell.
 

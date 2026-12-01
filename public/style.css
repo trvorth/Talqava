@@ -1013,6 +1013,10 @@ dialog.needs .row.end { justify-content: flex-end; margin-top: 8px; }
 a.button { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--line2); background: var(--panel); color: var(--text); text-decoration: none; font-size: 13px; }
 a.button:hover { background: var(--raised); }
 .libdialog { max-width: 560px; }
+.pickerlist { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-s); margin-top: 8px; }
+.pickrow { padding: 6px 10px; gap: 10px; cursor: pointer; border-bottom: 1px solid var(--line); }
+.pickrow:last-child { border-bottom: 0; }
+.pickrow:hover { background: var(--raised); }
 .accesschoices { display: flex; flex-direction: column; gap: 8px; }
 .accesschoice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-m); cursor: pointer; }
 .accesschoice:has(input:checked) { border-color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 7%, transparent); }

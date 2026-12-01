@@ -1,5 +1,6 @@
 {
   "projectId": "6b0c9eb9003662dc21cf",
+  "endpoint": "https://nyc.cloud.appwrite.io/v1",
   "projectName": "Talqava",
   "settings": {
     "auth": {
@@ -39,6 +40,23 @@
       ],
       "compression": "none",
       "encryption": true,
+      "antivirus": false
+    },
+    {
+      "$id": "apps",
+      "name": "App catalog",
+      "$permissions": [
+        "read(\"any\")"
+      ],
+      "fileSecurity": false,
+      "enabled": true,
+      "maximumFileSize": 20971520,
+      "allowedFileExtensions": [
+        "json",
+        "tqapp"
+      ],
+      "compression": "none",
+      "encryption": false,
       "antivirus": false
     }
   ],
@@ -212,6 +230,100 @@
           ]
         }
       ]
+    },
+    {
+      "$id": "objects",
+      "databaseId": "talqava",
+      "name": "Cloud storage objects",
+      "rowSecurity": true,
+      "$permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "space",
+          "type": "varchar",
+          "size": 40,
+          "required": true
+        },
+        {
+          "key": "bytes",
+          "type": "integer",
+          "required": true,
+          "min": 1,
+          "max": 67108864
+        },
+        {
+          "key": "state",
+          "type": "string",
+          "format": "enum",
+          "elements": [
+            "pending",
+            "stored"
+          ],
+          "required": true
+        },
+        {
+          "key": "kind",
+          "type": "string",
+          "format": "enum",
+          "elements": [
+            "files",
+            "contacts",
+            "backup",
+            "sync"
+          ],
+          "required": false,
+          "default": "files"
+        }
+      ],
+      "indexes": [
+        {
+          "key": "by_space",
+          "type": "key",
+          "columns": [
+            "space",
+            "state"
+          ],
+          "orders": [
+            "asc",
+            "asc"
+          ]
+        }
+      ]
+    },
+    {
+      "$id": "spaces",
+      "databaseId": "talqava",
+      "name": "Cloud storage spaces",
+      "rowSecurity": true,
+      "$permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "used",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 9000000000000000,
+          "default": 0
+        },
+        {
+          "key": "plan",
+          "type": "varchar",
+          "size": 20,
+          "required": false,
+          "default": "free"
+        },
+        {
+          "key": "seats",
+          "type": "integer",
+          "required": false,
+          "min": 1,
+          "max": 100000,
+          "default": 1
+        }
+      ],
+      "indexes": []
     }
   ],
   "topics": [
@@ -245,7 +357,7 @@
     },
     {
       "$id": "support",
-      "name": "Support, account deletion and backup limits",
+      "name": "Support, account deletion, backup limits and cloud storage",
       "runtime": "node-22",
       "specification": "s-0.5vcpu-512mb",
       "execute": [

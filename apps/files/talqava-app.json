@@ -1,0 +1,28 @@
+{
+  "id": "files",
+  "name": "Files",
+  "full": "Talqava Files",
+  "version": "1.3.1",
+  "about": "Your drive: every file in one place, with documents, notes, pages and the files you bring in, folders, stars, tags, versions and a search that looks inside them.",
+  "glyph": "office",
+  "maker": "Talqava",
+  "licence": "MIT",
+  "source": "https://github.com/Talqava/apps",
+  "keeps": "Documents, notes, workspace pages and the files you bring in, on this computer.",
+  "uses": "Nothing outside this computer, except a web page you ask to save as a note.",
+  "team": "Your agents may read files and write new ones. Changing a file you wrote waits for your yes.",
+  "permissions": [
+    "files.read",
+    "files.write"
+  ],
+  "screens": "office",
+  "entry": "index.html",
+  "frames": [
+    "office",
+    "notes",
+    "docs",
+    "library",
+    "workspace"
+  ],
+  "office": "0.1.0"
+}

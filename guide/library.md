@@ -10,18 +10,20 @@ The Library holds your organization's files: contracts, price lists, policies an
 
 ## What you'll see
 
-A toolbar with the folder path, a search box, a sort menu, and **New folder**, **Upload files** and **Upload a folder**. Each row shows the name, an **AI access** chip, the size and when it changed. Click a file to preview it.
+The Library is drawn by the Files app. At the left: **+ Add files**, **Add a folder from your computer**, **New folder**, a search box and your folders. In the middle: the folder path, then a row for each folder and file with its size, when it changed and who may use it. Click a file to preview pictures, video, sound and text. **Rename**, **Move** and **Delete** are on each row.
+
+**Open it on this computer** and **Who can use it** open the file in Office's own library, which has **Open**, **Show in Finder**, **Download**, **AI access**, **Sensitivity** and **Deleted**. **‹ Back to the Library in Files** brings you back.
 
 ## Add files
 
 1. Open the folder you want them in.
-2. Press **Upload files** or **Upload a folder**, or drag them onto the list.
+2. Press **+ Add files** or **Add a folder from your computer**, or drop them on the page.
 
 Talqava reads PDF, Word, PowerPoint, Excel, text, CSV and web pages. Pictures and other files are found by name only. A scanned PDF has no text to read.
 
 ## Choose who may use a file
 
-1. Click the **AI access** chip on its row.
+1. Click the file, then **Who can use it**. In Office's library, click the **AI access** chip on its row.
 2. Pick **All agents can use it**, **Only some departments or agents**, **Private: locked from AI**, or **Same as its folder**.
 3. Press **Save**.
 

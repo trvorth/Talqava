@@ -16,6 +16,7 @@ export const GUIDES = [
   ["workspace", "Workspace", "Files and apps"],
   ["apps", "Apps", "Files and apps"],
   ["contacts", "Contacts", "Files and apps"],
+  ["sales", "Sales", "Files and apps"],
   ["integrations", "Connections", "Connect"],
   ["ai-models", "AI models", "Connect"],
   ["marketplace", "Marketplace", "Connect"],

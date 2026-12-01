@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { orgs } from "../orgs.ts";
 import { EVERYONE, ensureFolders, library, libraryFolder, syncLibrary } from "../library.ts";
+import { drive } from "../drive.ts";
 import { execFile } from "node:child_process";
 import { levelOf, policy } from "../sensitivity.ts";
 import type { Asked } from "./asked.ts";
@@ -24,7 +25,11 @@ export async function libraryRoutes({ req, res, url, parts, route, body, send, a
         if (size > 60_000_000) throw new Error("That file is larger than 60 MB. Put it in the library folder yourself; very large files are skipped.");
         chunks.push(chunk as Buffer);
       }
-      return library.add(org, decodeURIComponent(url.searchParams.get("name") ?? "file"), Buffer.concat(chunks), url.searchParams.get("folder") ?? EVERYONE);
+      const name = decodeURIComponent(url.searchParams.get("name") ?? "file");
+      const folder = url.searchParams.get("folder") ?? EVERYONE;
+      // Replacing keeps what was there as an earlier version (drive.ts); otherwise a taken name gets a number.
+      if (url.searchParams.get("replace") === "1") return drive.replace(org, `${folder}/${name}`, Buffer.concat(chunks));
+      return library.add(org, name, Buffer.concat(chunks), folder);
     }));
   }
   // Who may use a file or folder, as the page sends it: every agent, some departments and agents, private, or as its folder says.
@@ -55,6 +60,17 @@ export async function libraryRoutes({ req, res, url, parts, route, body, send, a
       "content-security-policy": doc.type === "pdf" ? "frame-ancestors 'self'" : "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'",
     });
     fs.createReadStream(full).pipe(res);
+    return true;
+  }
+  if (route === "POST library" && parts[1] === "download") {
+    // One file as it is, or several files and folders as one zip, to save on this computer.
+    const chosen = items(body.items);
+    const one = chosen.length === 1 && chosen[0].kind === "file" ? library.list(org).find((d) => d.path === chosen[0].path) : undefined;
+    const data = await attempt(() => (one ? fs.readFileSync(library.file(org, one.id).full) : drive.zip(org, chosen)));
+    if (!Buffer.isBuffer(data)) return send(res, 400, data);
+    const name = one ? one.name : `${chosen.length === 1 ? chosen[0].path.split("/").pop() : "Files"}.zip`;
+    res.writeHead(200, { "content-type": one ? "application/octet-stream" : "application/zip", "content-length": String(data.length), "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`, "x-file-name": encodeURIComponent(name), "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    res.end(data);
     return true;
   }
   if (route === "GET library" && parts[2] === "text") return send(res, 200, await attempt(() => library.read(org, null, Number(parts[1]), 1, 60_000)));

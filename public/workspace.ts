@@ -14,6 +14,8 @@ import { showGuide } from "/help.js";
 import { ago, officeDay, shortWhen, when } from "/words.js";
 import { fileSort, fileWords, filesSummary } from "/app-lines.js";
 import { addMenu } from "/files-add.js";
+import { APPS, hasApp, kindShown } from "/apps.js";
+import { appFrameView } from "/app-frame.js";
 import { fileSide, wordTools } from "/file-side.js";
 
 // A tree of pages on the left; a page on the right, edited in place and saved as you type. Agents read pages,
@@ -23,14 +25,24 @@ let editorModule: any = null;
 const EDITOR_FILE: string = "/vendor/editor.js";
 const loadEditor = () => (editorModule ??= import(EDITOR_FILE));
 
-/** Opens the workspace, at a page or at its home. */
-export async function openPage(id) {
+/**
+ * Opens a file where it belongs: in the app that draws its kind (Files, Sheets, Slides), or in Office's full editor
+ * when no app draws it or `full` is asked for (to share it, comment on it, or go back through its history).
+ */
+export async function openPage(id, full = false) {
   ui.ws ??= { collapsed: new Set<any>() };
   // A document or a note opens in Office; a page opens in the Workspace.
   let kind = "page";
   if (id) kind = await api("GET", `workspace/pages/${id}`).then((p) => p.kind).catch(() => (ui.ws.data?.tree ?? []).find((p) => p.id === id)?.kind ?? "page");
   const host = kind === "doc" ? "docs" : kind === "note" ? "notes" : kind === "sheet" ? "sheets" : kind === "deck" ? "slides" : "workspace";
   ui.ws.host = host;
+  if (id && !full && frameApp(host)) {
+    ui.ws.open = null;
+    ui.appOpen = id;
+    if (state.view !== host) go(host);
+    else wsReload();
+    return;
+  }
   ui.ws.open = id;
   if (state.view !== host) go(host);
   else wsReload();
@@ -40,6 +52,7 @@ export async function openPage(id) {
 const wsReload = () => (ui.ws?.host === "docs" ? docsView() : ui.ws?.host === "notes" ? notesView() : ui.ws?.host === "sheets" ? sheetsView() : ui.ws?.host === "slides" ? slidesView() : workspaceView());
 
 export async function workspaceView() {
+  if (inFiles("workspace")) return;
   ui.ws ??= { collapsed: new Set<any>() };
   ui.ws.host = "workspace";
   ui.wsFlush?.();
@@ -418,7 +431,7 @@ async function renderWsPage(col, id) {
         "article",
         { class: `wsdoc ${page.kind === "doc" ? "paper" : ""}` },
         office ? h("nav", { class: "wstrail note small", "aria-label": "Where this is" }, h("button", { class: "plain link", onclick: () => ((ui.ws.open = null), wsReload()) }, page.kind === "doc" ? "Documents" : "Notes"), page.folder ? ` › ${page.folder}` : "") : null,
-        trail.length ? h("nav", { class: "wstrail note small", "aria-label": "Where this page is" }, trail.map((t) => [h("button", { class: "plain link", onclick: () => openPage(t.id) }, t.title), " › "])) : null,
+        !office && page.kind === "page" ? h("nav", { class: "wstrail note small", "aria-label": "Where this page is" }, h("button", { class: "plain link", onclick: () => openPage(null) }, "Workspace"), " › ", trail.map((t) => [h("button", { class: "plain link", onclick: () => openPage(t.id) }, t.title), " › "])) : null,
         h("div", { class: "wshead" }, iconBtn, title),
         h("p", { class: "note small wsmeta" }, `Edited by ${page.updatedBy}, ${when(page.updatedAt)}${page.protected ? ", protected" : ""}`),
         conflict,
@@ -786,6 +799,7 @@ function presentDeck(slides, from = 0) {
 
 /** Office › Slides: presentations as a list of slides, each a title, a few points and speaker notes. */
 export async function slidesView() {
+  if (inFiles("slides")) return;
   const side = h("aside", { class: "side wsside", "aria-label": "Slides" });
   const col = h("main", { class: "center wscenter" });
   const data = await officeLoad("slides", side, col);
@@ -1231,6 +1245,7 @@ export function officeTemplateCard(t) {
 
 /** Office home: start something, what is waiting, recent files of every kind, and a search across them all. */
 export async function officeView() {
+  if (inFiles("office")) return;
   ui.body.className = "body";
   ui.log = null;
   ui.wsFlush?.();
@@ -1258,7 +1273,7 @@ export async function officeView() {
   const q = h("input", { type: "search", placeholder: "Search what is written here, including the words inside", "aria-label": "Search Office" });
   const results = h("div");
   // Everything in one list: documents and notes, workspace pages, and the files in the library, newest change first.
-  const office = data.files.filter((f) => lab("office") || (f.kind !== "sheet" && f.kind !== "deck"));
+  const office = data.files.filter((f) => kindShown(f.kind));
   const aside = data.files.length - office.length;
   const everything = [
     ...office.map((f) => ({ kind: f.kind, title: f.title, sub: f.folder, when: f.updatedAt, by: f.updatedBy, who: officeWho(f), level: f.level, pinned: f.pinned, open: () => openPage(f.id) })),
@@ -1304,10 +1319,10 @@ export async function officeView() {
     h("div", { class: "row fileshead" }, h("div", { class: "grow" }, h("h1", {}, "Files"), h("p", { class: "lead" }, h("b", {}, stand.lead), ` ${stand.rest}`)), everything.length ? newMenu : null),
     // What the team suggests comes first: nothing in a file changes until the owner says so.
     waiting.length ? h("section", { class: "isec" }, h("h2", { class: "simplelabel needs" }, "Waiting for you ", h("span", { class: "simplecount" }, String(waiting.length))), h("div", { class: "simplecard" }, waiting.map((f) => h("div", { class: "simplerow needs" }, h("button", { class: "plain simplerowmain", onclick: () => openPage(f.id), title: f.title }, h("span", { class: "fileicon writing", "aria-hidden": "true" }), h("span", { class: "simplewords" }, h("b", {}, f.title), h("span", { class: "note small" }, `Your team suggests ${f.suggestions} change${f.suggestions === 1 ? "" : "s"}`))), h("button", { class: "small primary", onclick: () => openPage(f.id) }, "Look at the changes"))))) : null,
-    !everything.length || ui.filesStart ? h("section", { class: "isec" }, h("h2", {}, "Start something"), h("div", { class: "mgrid wide" }, Object.entries(KIND).filter(([kind]) => kind === "doc" || (lab("office") && (kind === "sheet" || kind === "deck"))).map(([kind, [name, about]]) => h("button", { class: "plain card officestart", onclick: () => start(kind) }, h("b", {}, kind === "doc" ? "+ Write something" : `+ ${name}`), h("div", { class: "note small" }, kind === "doc" ? "A letter, a note, a plan, a policy" : about))), h("button", { class: "plain card officestart", onclick: () => go("library") }, h("b", {}, "+ Files from your computer"), h("div", { class: "note small" }, "PDFs, Word and Excel files, pictures"))), org.members.length ? h("div", { class: "officeask" }, h("b", {}, "Or have someone on your team make it"), askBox({ placeholder: "e.g. A cash forecast for the next three months, from our sales sheet", brief: made })) : null) : null,
+    !everything.length || ui.filesStart ? h("section", { class: "isec" }, h("h2", {}, "Start something"), h("div", { class: "mgrid wide" }, Object.entries(KIND).filter(([kind]) => kind === "doc" || ((kind === "sheet" || kind === "deck") && kindShown(kind))).map(([kind, [name, about]]) => h("button", { class: "plain card officestart", onclick: () => start(kind) }, h("b", {}, kind === "doc" ? "+ Write something" : `+ ${name}`), h("div", { class: "note small" }, kind === "doc" ? "A letter, a note, a plan, a policy" : about))), h("button", { class: "plain card officestart", onclick: () => go("library") }, h("b", {}, "+ Files from your computer"), h("div", { class: "note small" }, "PDFs, Word and Excel files, pictures"))), org.members.length ? h("div", { class: "officeask" }, h("b", {}, "Or have someone on your team make it"), askBox({ placeholder: "e.g. A cash forecast for the next three months, from our sales sheet", brief: made })) : null) : null,
     everything.length ? h("section", { class: "isec fileslist" }, q, results) : null,
-    !everything.length ? null : h("details", { class: "isec filesmore filesfold" }, h("summary", {}, "Folders, and the page for each kind of file"), h("p", { class: "note small" }, "Documents, notes and workspace pages each still have a page of their own, with folders and their own tools; the library is where files from your computer are added and organized."), h("div", { class: "row wrap" }, [["docs", "Documents"], ["notes", "Notes"], ["workspace", "Workspace pages"], ["library", "Library: add and organize files"], ...(lab("office") ? [["sheets", "Sheets"], ["slides", "Slides"]] : [])].map(([v, label]) => h("button", { onclick: () => go(v) }, label)))),
-    h("details", { class: "isec filesmore filesfold", id: "files-templates", open: !everything.length }, h("summary", {}, "Start from a template"), h("p", { class: "note small" }, "Ready-made files with the parts to fill in marked in [SQUARE BRACKETS]."), h("div", { class: "mgrid wide" }, templates.filter((t) => lab("office") || (t.kind !== "sheet" && t.kind !== "deck")).map(officeTemplateCard))),
+    !everything.length ? null : h("details", { class: "isec filesmore filesfold" }, h("summary", {}, "Folders, and the page for each kind of file"), h("p", { class: "note small" }, "Documents, notes and workspace pages each still have a page of their own, with folders and their own tools; the library is where files from your computer are added and organized."), h("div", { class: "row wrap" }, [["docs", "Documents"], ["notes", "Notes"], ["workspace", "Workspace pages"], ["library", "Library: add and organize files"], ...(hasApp("sheets") ? [["sheets", "Sheets"]] : []), ...(hasApp("slides") ? [["slides", "Slides"]] : [])].map(([v, label]) => h("button", { onclick: () => go(v) }, label)))),
+    h("details", { class: "isec filesmore filesfold", id: "files-templates", open: !everything.length }, h("summary", {}, "Start from a template"), h("p", { class: "note small" }, "Ready-made files with the parts to fill in marked in [SQUARE BRACKETS]."), h("div", { class: "mgrid wide" }, templates.filter((t) => kindShown(t.kind)).map(officeTemplateCard))),
     // Ready-made sets of pages (a handbook, a price list) are started from here too: previewed first, and undone in one step.
     (market?.packs ?? []).length
       ? h("details", { class: "isec filesmore filesfold" }, h("summary", {}, "Ready-made sets of pages"), h("p", { class: "note small" }, "A handbook, a price list, a library of procedures: pages your agents follow and you edit to match how you work."), h("div", { class: "mgrid wide" }, market.packs.map((k) => h("article", { class: "mcard tcard" }, h("div", { class: "mhead" }, h("span", { class: "packicon", "aria-hidden": "true" }, k.icon), h("div", {}, h("b", {}, k.name), h("div", { class: "by" }, `${k.pages.length} pages`))), h("p", { class: "mdesc" }, k.summary), h("div", { class: "mfoot" }, h("span", { class: "mono small muted" }, k.added ? "✓ In your files" : "Free, can be undone"), h("button", { class: k.added ? "madd" : "madd primary", onclick: () => (k.added ? openPage(k.added) : packPreview(k)) }, k.added ? "Open" : "Preview and add"))))))
@@ -1318,6 +1333,7 @@ export async function officeView() {
 
 /** Office › Documents: letters, proposals and reports, by folder. Agents write them, suggest changes, or read them. */
 export async function docsView() {
+  if (inFiles("docs")) return;
   const side = h("aside", { class: "side wsside", "aria-label": "Documents" });
   const col = h("main", { class: "center wscenter" });
   const data = await officeLoad("docs", side, col);
@@ -1401,6 +1417,7 @@ export async function docsView() {
 
 /** Office › Sheets: files of cells with formulas. Agents read the worked-out values and change cells under the file's rules. */
 export async function sheetsView() {
+  if (inFiles("sheets")) return;
   const side = h("aside", { class: "side wsside", "aria-label": "Sheets" });
   const col = h("main", { class: "center wscenter" });
   const data = await officeLoad("sheets", side, col);
@@ -1780,8 +1797,31 @@ async function renderSheet(col, id) {
   drawAll();
 }
 
-/** Office › Notes: quick notes in notebooks, with tags. A note is private until the owner shares it. */
+/**
+ * Draws a screen that has moved into the Files app, in its sealed frame, unless a file of that screen is open in
+ * Office's full editor (for sharing, comments, attachments, changes from agents and history), a library file is open
+ * in Office's own library (to open it on this computer or say who may use it), or the Files app added
+ * is from before that screen moved. Says whether it did.
+ */
+export function inFiles(screen: "notes" | "docs" | "library" | "workspace" | "sheets" | "slides" | "office") {
+  const app = frameApp(screen);
+  if (!app || (screen === "library" ? ui.libFull : ui.ws?.open && ui.ws.host === screen)) return false;
+  // A file asked for elsewhere in Office (a search, a task, the overview) opens in the app straight away.
+  const open = ui.appOpen;
+  ui.appOpen = null;
+  appFrameView(app, screen, open);
+  return true;
+}
+/** The added app that draws one of Office's screens, if any. */
+export const frameApp = (screen: string) => APPS.find((a) => a.added && a.entry && a.frames?.includes(screen)) ?? null;
+
+/**
+ * Office › Notes: quick notes in notebooks, with tags. A note is private until the owner shares it. Notes are drawn
+ * by the Files app in its sealed frame; a note opened in the full editor (to share it, comment, attach or look back
+ * through its history), and Files from before its Notes screen, are drawn here.
+ */
 export async function notesView() {
+  if (inFiles("notes")) return;
   const side = h("aside", { class: "side wsside notesside", "aria-label": "Notes" });
   const col = h("main", { class: "center wscenter" });
   const data = await officeLoad("notes", side, col);
@@ -2789,7 +2829,7 @@ async function drawTables(box, pageId) {
     box,
     data.tables.length ? h("h3", {}, "Tables") : null,
     data.tables.map(one),
-    !lab("office") && !data.tables.length ? null : h(
+    !hasApp("sheets") && !data.tables.length ? null : h(
       "div",
       { class: "row wrap" },
       h("button", { class: "small", onclick: () => run(() => api("POST", "workspace/tables", { page: pageId, name: "New table", columns: [{ name: "Name", type: "text" }, { name: "Status", type: "choice", options: ["To do", "Doing", "Done"] }, { name: "Owner", type: "person" }, { name: "Due", type: "date" }, { name: "Amount", type: "number" }] })) }, "+ Add a table"),

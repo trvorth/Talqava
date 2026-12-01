@@ -21,7 +21,7 @@ export async function contactsRoutes({ req, res, url, parts, route, body, send, 
     if (route === "POST contacts" && id && sub === "notes") return send(res, 200, await attempt(() => contacts.addNote(org, id, body.text)));
   }
   if (kind === "companies" && id) {
-    if (route === "PATCH contacts") return send(res, 200, await attempt(() => contacts.updateCompany(org, id, body)));
+    if (route === "PATCH contacts") return send(res, 200, await attempt(() => contacts.updateCompany(org, id, body as Record<string, unknown>)));
     if (route === "DELETE contacts") return send(res, 200, await attempt(() => (contacts.removeCompany(org, id), { ok: true })));
   }
   return false;

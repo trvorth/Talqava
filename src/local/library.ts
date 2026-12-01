@@ -18,6 +18,7 @@ import { defineTool, htmlToText } from "../core/index.ts";
 import type { Tool } from "../core/index.ts";
 import { DATA, getConfig } from "./store.ts";
 import { memberOf, orgs } from "./orgs.ts";
+import { drive } from "./drive.ts";
 import type { Org } from "./orgs.ts";
 
 export const EVERYONE = "Everyone";
@@ -704,10 +705,38 @@ export const library = {
         db.exec("rollback");
         throw err;
       }
+      // Stars, tags and earlier versions go with it (drive.ts).
+      drive.followMove(org.id, from, rel, item.kind === "folder");
       moved.push(rel);
     }
     await syncLibrary(org);
     return { moved };
+  },
+
+  /**
+   * Copies files and folders into a folder. Copying into the folder they are in makes a duplicate with a number added.
+   * Copies follow the folder they land in for who may use them, and start with no stars, tags or earlier versions.
+   */
+  async copy(org: Org, items: { kind: "file" | "folder"; path: string }[], to: unknown): Promise<{ copied: string[] }> {
+    const dest = cleanRel(to);
+    const destFull = fullOf(org, dest);
+    if (!fs.existsSync(destFull) || !fs.statSync(destFull).isDirectory()) throw new Error("That folder is not there any more.");
+    const copied: string[] = [];
+    let bytes = 0;
+    for (const item of items) {
+      const from = cleanRel(item.path);
+      if (!from) continue;
+      const fromFull = fullOf(org, from);
+      if (!fs.existsSync(fromFull)) throw new Error(`“${baseOf(from)}” is not there any more.`);
+      if (fs.statSync(fromFull).isDirectory() && (dest === from || dest.startsWith(`${from}/`))) throw new Error(`A folder cannot be copied inside itself: “${baseOf(from)}”.`);
+      bytes += sizeOfTree(fromFull);
+      if (bytes > 2_000_000_000) throw new Error("That is more than 2 GB to copy at once. Copy it in smaller parts.");
+      const target = uniqueTarget(destFull, baseOf(from));
+      fs.cpSync(fromFull, target, { recursive: true, errorOnExist: true, force: false });
+      copied.push(path.relative(libraryFolder(org.id), target).split(path.sep).join("/"));
+    }
+    await syncLibrary(org);
+    return { copied };
   },
 
   /** Saves a file into a folder of the library (made if missing) and reads it in. A name may carry sub-folders, as a dropped folder does. */
@@ -763,7 +792,7 @@ export const library = {
     const cutoff = Date.now() - KEEP_DELETED_DAYS * 24 * 3600 * 1000;
     const all = readTrash(org.id);
     const keep = all.filter((t) => new Date(t.at).getTime() >= cutoff && fs.existsSync(path.join(trashHome(org.id), t.id)));
-    for (const t of all) if (!keep.includes(t)) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true });
+    for (const t of all) if (!keep.includes(t)) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true }), drive.forget(org.id, t.from);
     if (keep.length !== all.length) writeTrash(org.id, keep);
     return keep.map(({ access: _a, folderAccess: _f, ...t }) => t).reverse();
   },
@@ -791,7 +820,7 @@ export const library = {
   purge(org: Org, id: unknown | "all") {
     const trash = readTrash(org.id);
     const gone = id === "all" ? trash : trash.filter((t) => t.id === id);
-    for (const t of gone) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true });
+    for (const t of gone) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true }), drive.forget(org.id, t.from);
     writeTrash(org.id, trash.filter((t) => !gone.includes(t)));
     return { removed: gone.length };
   },
