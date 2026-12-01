@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
   id-token: write
 
 concurrency:
@@ -45,7 +47,7 @@ jobs:
           for r in $REPOS; do
             git clone --quiet --mirror "https://github.com/Talqava/$r.git" "$r.git"
             git -C "$r.git" bundle create "$PWD/out/$r.bundle" --all
-            git bundle verify "out/$r.bundle" >/dev/null
+            git -C "$r.git" bundle verify "$PWD/out/$r.bundle" >/dev/null
             # Issues, pull requests and their comments: what the code alone does not hold.
             for kind in issues pulls issues/comments pulls/comments; do
               n=1; : >"out/$r-${kind//\//-}.jsonl"
