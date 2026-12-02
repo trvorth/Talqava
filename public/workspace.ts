@@ -1015,38 +1015,6 @@ function importOfficeFile(accept, box) {
   input.click();
 }
 
-/** The first-run welcome: the idea in a line, and the few places that matter. Shown once; Home can show it again. */
-export function showWelcome() {
-  const dialog = h("dialog", { class: "aidialog welcome" });
-  const close = () => {
-    try {
-      localStorage.setItem("talqava.welcomed", "1");
-    } catch {}
-    dialog.close();
-    dialog.remove();
-  };
-  const point = (where, about) => h("li", {}, h("b", {}, where), ` ${about}`);
-  fill(
-    dialog,
-    h("h3", {}, "Welcome to Talqava Office"),
-    h("p", {}, "You ask, your team of AI agents does the work, and anything that sends, changes or deletes waits for your yes."),
-    h(
-      "ul",
-      {},
-      point("Home.", "Type what you need. Everything you asked for is listed below the box."),
-      point("Tasks.", "The work you handed to your team, and the work that repeats by itself."),
-      point("Team.", "Your agents, each with one job. Add someone when you need another."),
-      point("Apps.", "The tools your business runs on. Office starts with none: add the ones you want, such as Files or Contacts."),
-      point("Inbox.", "The one place you say yes: approvals, questions and finished work to accept."),
-    ),
-    h("p", { class: "note" }, "Your account button, at the bottom left, has connections, settings and help for the page you are on."),
-    h("div", { class: "row" }, h("button", { class: "primary", onclick: () => (close(), go("start")) }, "Start"), h("button", { class: "plain", onclick: () => (close(), showGuide("getting-started")) }, "Read Getting started")),
-  );
-  dialog.addEventListener("cancel", close);
-  document.body.append(dialog);
-  dialog.showModal();
-}
-
 /** Whether to open on the set-up chat: something is still missing, and the owner has not finished or skipped it. */
 export function setupWanted() {
   try {

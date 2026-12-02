@@ -9,8 +9,9 @@ import { projectView, projectsView } from "/projects.js";
 import { createTask, openTask, refreshTasks, tasksView } from "/tasks.js";
 import { chatView, connect, conversationPane, renderChatList, sessionsView, submit } from "/sessions.js";
 import { showTerms } from "/terms.js";
-import { docsView, guideFor, notesView, officeView, openPage, securityView, setupView, setupWanted, sheetsView, showGuide, showWelcome, slidesView, workspaceView } from "/workspace.js";
+import { docsView, guideFor, notesView, officeView, openPage, securityView, setupView, setupWanted, sheetsView, showGuide, slidesView, workspaceView } from "/workspace.js";
 import { helpView } from "/help.js";
+import { showTour, tourDue } from "/tour.js";
 import { integrationsView } from "/connections.js";
 import { settingsView } from "/settings.js";
 import { teamView } from "/organization.js";
@@ -245,6 +246,8 @@ export async function boot() {
   // A first run (no AI model, or nobody on the team yet) opens as a short set-up chat, until it is finished or skipped.
   if (!state.me?.mustSetUpSecondStep && state.view === "start" && setupWanted()) state.view = "setup";
   render();
+  // The very first time Office opens, the one-minute tour is offered before anything else.
+  if (!state.me?.mustSetUpSecondStep && tourDue()) showTour();
   clearInterval(flags.bootTimer);
   // One heartbeat keeps every part of the window current.
   flags.bootTimer = setInterval(tick, 2000);
@@ -572,9 +575,9 @@ function accountMenu(anchor) {
     h("div", { class: "acctlabel" }, "Look"),
     look,
     h("div", { class: "acctsep" }),
-    // Help opens the guide for the page you are on; the welcome can be seen again from here.
+    // Help opens the guide for the page you are on; the one-minute tour can be watched again from here.
     row("guide", guideFor(state.view) ? "Help with this page" : "Help", () => showGuide(guideFor(state.view) ?? "getting-started")),
-    row("new", "Show the welcome again", () => showWelcome()),
+    row("new", "Watch the 1-minute tour", () => showTour()),
     // Product news. A plain link, so the Mac app hands it to the owner's own browser.
     h("a", { class: "acctrow", role: "menuitem", href: "https://x.com/talqava", target: "_blank", rel: "noopener", onclick: () => menu.close() }, icon("news"), h("span", { class: "grow" }, "Follow us on X")),
     me ? row("security", "Sign out", () => attempt(async () => (await api("POST", "logout"), (state.me = null), showLogin()))) : null,

@@ -1,6 +1,7 @@
 /** The user guides, in the order of the Help page's list, each with the group it sits under there. */
 export const GUIDES = [
   ["getting-started", "Getting started", "Start here"],
+  ["tour", "The one-minute tour", "Start here"],
   ["glossary", "Words Talqava uses", "Start here"],
   ["chat", "Chat", "Everyday work"],
   ["inbox", "Inbox", "Everyday work"],

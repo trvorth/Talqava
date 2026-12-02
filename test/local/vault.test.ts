@@ -33,7 +33,10 @@ test("a sealed key opens only with its own vault key, and a changed one does not
   assert.equal(sealed.includes(ANTHROPIC), false);
   assert.equal(vault.unseal(sealed, key), ANTHROPIC);
   assert.equal(vault.unseal(sealed, crypto.randomBytes(32)), null);
-  assert.equal(vault.unseal(sealed.slice(0, -2) + (sealed.endsWith("A") ? "B" : "A") + sealed.slice(-1), key), null);
+  // Change one byte of what was sealed. (Swapping a character of the text could leave it as it was, about one time in 64.)
+  const raw = Buffer.from(sealed.slice("vault:v1:".length), "base64url");
+  raw[raw.length - 1] ^= 1;
+  assert.equal(vault.unseal(`vault:v1:${raw.toString("base64url")}`, key), null);
   assert.notEqual(vault.seal(ANTHROPIC, key), sealed, "each sealing is different");
 });
 

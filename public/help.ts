@@ -6,6 +6,7 @@
 import { api, fill, go, h, icon, state, ui } from "/app.js";
 import { inline, renderMarkdown } from "/markdown.js";
 import { showLegal } from "/workspace.js";
+import { showTour } from "/tour.js";
 
 type Guide = { id: string; title: string; group: string; markdown: string };
 
@@ -187,7 +188,7 @@ function drawHome() {
     h(
       "div",
       { class: "helphome" },
-      h("div", {}, h("h1", {}, "How can we help?"), h("p", { class: "helplead" }, "Short answers about every part of Talqava. Search above, or pick a guide. Each one starts with the answer, then the steps.")),
+      h("div", {}, h("h1", {}, "How can we help?"), h("p", { class: "helplead" }, "Short answers about every part of Talqava. Search above, or pick a guide. Each one starts with the answer, then the steps."), h("button", { class: "primary helptour", onclick: () => showTour() }, "Watch the 1-minute tour")),
       fresh.length
         ? h(
             "section",

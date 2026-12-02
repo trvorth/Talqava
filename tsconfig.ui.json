@@ -134,6 +134,15 @@
       ],
       "/help.js": [
         "./public/help.ts"
+      ],
+      "/tour.js": [
+        "./public/tour.ts"
+      ],
+      "/tour-music.js": [
+        "./public/tour-music.ts"
+      ],
+      "/tour-words.js": [
+        "./public/tour-words.ts"
       ]
     },
     "noUnusedLocals": true,
