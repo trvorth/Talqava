@@ -64,6 +64,10 @@ Fixes from the 2026-12-01 security scan.
 - **Warning colour in light mode** is a little darker, so amber text is easier to read (4.8:1 contrast, up from 4.1:1).
 - **Terms of Use.** The terms now say plainly that Talqava comes as it is with no obligation of support, fixes or updates; that every charge from your AI provider and other services is yours, including when a limit in Talqava fails to stop the spending; that what your agents do is your responsibility; and that agents and add-ons written by others are not guaranteed by us. The warranty and liability sections are fuller.
 
+### Fixed
+
+- **The monthly limit for all agents opens the right place.** When all your agents together reach this month's limit, the Inbox card's button (now **Change the limit**) and the notice on Tasks open **Usage**, **Limits**, where that limit is set. They used to open Team and Settings, which do not have it.
+
 ## 0.1.0 (preview), 29 November 2026
 
 The first preview release, with an unsigned Mac app for Apple-chip Macs: [release notes and download](https://github.com/Talqava/Talqava/releases/tag/v0.1.0).
