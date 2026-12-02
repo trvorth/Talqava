@@ -27,6 +27,18 @@ export const PIECE_MAX = 64 * 1024 * 1024;
 export const BATCH = 100;
 /** Uploads not confirmed in this long stop counting against the space. */
 const PENDING_FOR = 60 * 60_000;
+/**
+ * An upload address works for 15 minutes, as often as it is used. A piece removed before its address runs out keeps
+ * its row (state "closing") and its room until then, and is removed again afterwards, so a late upload to that address
+ * can never become an object nobody counts (F46).
+ */
+const ADDRESS_FOR = 20 * 60_000;
+async function closeOrForget(space, r, s3, db, get) {
+  await removeObject(s3, `${space.prefix}${r.$id}`, get);
+  if (now() - Date.parse(r.$createdAt) < ADDRESS_FOR) return db.updateRow({ databaseId: DB, tableId: "objects", rowId: r.$id, data: { state: "closing" } });
+  await db.deleteRow({ databaseId: DB, tableId: "objects", rowId: r.$id });
+  await giveRoom(space, r.bytes, db);
+}
 
 const KINDS = new Set(["files", "contacts", "backup", "sync"]);
 const idOk = (s) => typeof s === "string" && /^[a-f0-9]{24}$/.test(s);
@@ -46,8 +58,11 @@ async function capOf(space, me, db) {
     const best = (me.labels ?? []).filter((l) => Object.hasOwn(SPACE, l) && l !== "team" && l !== "business").map((l) => SPACE[l]);
     return Math.max(SPACE.free, ...best);
   }
+  // Anyone signed in can make an Appwrite team, so a team is only an organization with room once Talqava itself has
+  // given its space a plan (a row written by billing, never by the person). Until then it has none (F121).
   const row = await db.getRow({ databaseId: DB, tableId: "spaces", rowId: space.key }).catch(() => null);
-  const plan = row?.plan && Object.hasOwn(SPACE, row.plan) ? row.plan : "free";
+  if (!row?.plan || !Object.hasOwn(SPACE, row.plan)) return 0;
+  const plan = row.plan;
   return SPACE[plan] * (plan === "team" || plan === "business" ? Math.max(1, row?.seats ?? 1) : 1);
 }
 
@@ -88,12 +103,14 @@ async function giveRoom(space, bytes, db) {
 async function sweep(space, s3, db, get) {
   const before = new Date(now() - PENDING_FOR).toISOString();
   const { rows } = await db.listRows({ databaseId: DB, tableId: "objects", queries: [Query.equal("space", space.key), Query.equal("state", "pending"), Query.lessThan("$createdAt", before), Query.limit(BATCH)] });
-  for (const r of rows) {
+  // Pieces removed while their upload address still worked: removed again now that it has run out.
+  const closing = (await db.listRows({ databaseId: DB, tableId: "objects", queries: [Query.equal("space", space.key), Query.equal("state", "closing"), Query.lessThan("$createdAt", new Date(now() - ADDRESS_FOR).toISOString()), Query.limit(BATCH)] })).rows;
+  for (const r of [...rows, ...closing]) {
     await removeObject(s3, `${space.prefix}${r.$id}`, get);
     await db.deleteRow({ databaseId: DB, tableId: "objects", rowId: r.$id });
     await giveRoom(space, r.bytes, db);
   }
-  return rows.length;
+  return rows.length + closing.length;
 }
 
 async function usedOf(space, db) {
@@ -160,11 +177,7 @@ export async function storage({ res, error }, me, got, asService, get = fetch, d
           if (size === r.bytes) {
             await db.updateRow({ databaseId: DB, tableId: "objects", rowId: r.$id, data: { state: "stored" } });
             stored.push(r.$id);
-          } else if (size !== null) {
-            await removeObject(s3, `${space.prefix}${r.$id}`, get);
-            await db.deleteRow({ databaseId: DB, tableId: "objects", rowId: r.$id });
-            await giveRoom(space, r.bytes, db);
-          }
+          } else if (size !== null) await closeOrForget(space, r, s3, db, get);
         }
         return res.json({ stored });
       }
@@ -173,12 +186,8 @@ export async function storage({ res, error }, me, got, asService, get = fetch, d
         return res.json({ pieces: rows.map((r) => ({ id: r.$id, bytes: r.bytes, url: presign(s3, { method: "GET", key: `${space.prefix}${r.$id}` }) })) });
       }
       case "remove": {
-        const rows = await mine(space, got.ids, db);
-        for (const r of rows) {
-          await removeObject(s3, `${space.prefix}${r.$id}`, get);
-          await db.deleteRow({ databaseId: DB, tableId: "objects", rowId: r.$id });
-          await giveRoom(space, r.bytes, db);
-        }
+        const rows = (await mine(space, got.ids, db)).filter((r) => r.state !== "closing");
+        for (const r of rows) await closeOrForget(space, r, s3, db, get);
         return res.json({ removed: rows.map((r) => r.$id) });
       }
       default:

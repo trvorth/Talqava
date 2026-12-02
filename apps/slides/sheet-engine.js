@@ -484,6 +484,13 @@ function textFormat(v, code) {
     const ss = secs % 60;
     const ampm = /am\/pm/i.test(c);
     const hasTime = /h/i.test(c);
+    // For each place in the code, whether the last letter before it is an h: "mm" there means minutes. Worked out in
+    // one pass, so a long code costs no more than its length.
+    const afterHour = new Uint8Array(c.length + 1);
+    for (let i = 0, last = ""; i <= c.length; i++) {
+      afterHour[i] = last === "h" ? 1 : 0;
+      if (i < c.length && /[a-z]/i.test(c[i])) last = c[i].toLowerCase();
+    }
     return c.replace(/am\/pm|yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|hh|h|ss|s/gi, (t, at) => {
       const low = t.toLowerCase();
       if (low === "am/pm") return hh < 12 ? "AM" : "PM";
@@ -492,7 +499,7 @@ function textFormat(v, code) {
       if (low === "mmmm") return MONTHS[m - 1];
       if (low === "mmm") return MONTHS[m - 1].slice(0, 3);
       // "mm" after an hour is minutes, as in Excel.
-      if (low === "mm" || low === "m") return hasTime && /h[^a-z]*$/i.test(c.slice(0, at)) ? pad(mi) : low === "mm" ? pad(m) : String(m);
+      if (low === "mm" || low === "m") return hasTime && afterHour[at] ? pad(mi) : low === "mm" ? pad(m) : String(m);
       if (low === "dddd") return WEEKDAYS[wd];
       if (low === "ddd") return WEEKDAYS[wd].slice(0, 3);
       if (low === "dd") return pad(d);
@@ -728,7 +735,48 @@ const numbers = (args) =>
   });
 // Numbers typed straight into a function count, as in Excel: =SUM(1,"2") is 3.
 const numbersLoose = (args) => args.flatMap((a) => (Array.isArray(a) ? numbers([a]) : a === "" || a == null ? [] : typeof a === "boolean" ? [a ? 1 : 0] : [num(a)]));
-const wildcard = (pattern) => new RegExp(`^${String(pattern).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/~\*/g, "\u0001").replace(/~\?/g, "\u0002").replace(/\*/g, ".*").replace(/\?/g, ".").replace(/\u0001/g, "\\*").replace(/\u0002/g, "\\?")}$`, "is");
+// Excel's wildcards: * is any run of characters, ? any one, ~* and ~? the characters themselves. Matched piece by
+// piece rather than as a regular expression, so a pattern with many stars can't make the match take forever.
+/** A pattern as the pieces between its stars, each a list of characters where null stands for ?. */
+function globParts(pattern) {
+  const parts = [[]];
+  const p = String(pattern).toLowerCase();
+  for (let i = 0; i < p.length; i++) {
+    if (p[i] === "~" && (p[i + 1] === "*" || p[i + 1] === "?")) parts.at(-1).push(p[++i]);
+    else if (p[i] === "*") parts.push([]);
+    else parts.at(-1).push(p[i] === "?" ? null : p[i]);
+  }
+  return parts;
+}
+const pieceAt = (t, i, piece) => i + piece.length <= t.length && piece.every((ch, k) => ch === null || t[i + k] === ch);
+const pieceFrom = (t, from, piece) => {
+  for (let i = from; i + piece.length <= t.length; i++) if (pieceAt(t, i, piece)) return i;
+  return -1;
+};
+/**
+ * Where a pattern is found in some text, from a given place: the first place it starts, or -1. With `whole`, it must
+ * cover the whole text. The earliest place each piece fits is always the best one, so one pass is enough.
+ */
+function globFind(parts, text, from = 0, whole = false) {
+  const t = String(text).toLowerCase();
+  const first = parts[0];
+  if (parts.length === 1) return whole ? (t.length === first.length && pieceAt(t, 0, first) ? 0 : -1) : pieceFrom(t, from, first);
+  const start = whole ? (pieceAt(t, 0, first) ? 0 : -1) : pieceFrom(t, from, first);
+  if (start < 0) return -1;
+  let at = start + first.length;
+  for (const piece of parts.slice(1, -1)) {
+    const k = pieceFrom(t, at, piece);
+    if (k < 0) return -1;
+    at = k + piece.length;
+  }
+  const last = parts.at(-1);
+  if (whole) return t.length - last.length >= at && pieceAt(t, t.length - last.length, last) ? start : -1;
+  return pieceFrom(t, at, last) < 0 ? -1 : start;
+}
+/** The longest text a cell can hold, as in Excel. Longer results are #VALUE!, so formulas can't build huge strings. */
+const MAX_TEXT = 32767;
+const capped = (t) => (t.length > MAX_TEXT ? fail("#VALUE!") : t);
+const wildcard = (pattern) => ((parts) => ({ test: (v) => globFind(parts, v, 0, true) === 0 }))(globParts(pattern));
 /** A condition as SUMIF and COUNTIF take it: ">100", "<>Paid", "Paid", "Pa*", 5. */
 function matcher(cond) {
   if (typeof cond === "number" || typeof cond === "boolean") return (v) => (typeof v === "string" ? literal(v) : v) === cond;
@@ -780,9 +828,12 @@ const percentile = (ns, k) => {
 const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
 const fact = (n) => (n < 0 ? fail("#NUM!") : n > 170 ? fail("#NUM!") : Array.from({ length: Math.floor(n) }, (_, i) => i + 1).reduce((s, x) => s * x, 1));
 const intArg = (v) => Math.trunc(num(v));
+/** The last day a date can be, 31 December 9999, as in Excel. Dates outside 0..MAX_DATE are #NUM!. */
+const MAX_DATE = 2958465;
 const dateArg = (v) => {
   const n = typeof v === "string" ? literal(v) : v;
   if (typeof n !== "number") fail("#VALUE!");
+  if (!(n >= 0 && n <= MAX_DATE)) fail("#NUM!");
   return Math.floor(n);
 };
 const addMonths = (serial, months) => {
@@ -957,9 +1008,9 @@ const FUNCTIONS = {
   INTERCEPT: (a) => line(a[0], a[1]).intercept,
   FORECAST: (a) => ((l) => l.intercept + l.slope * num(a[0]))(line(a[1], a[2])),
   // text
-  CONCAT: (a) => flat(a).map(text).join(""),
-  CONCATENATE: (a) => flat(a).map(text).join(""),
-  TEXTJOIN: (a) => ((sep, skip) => flat(a.slice(2)).filter((v) => !(skip && (v === "" || v == null))).map(text).join(sep))(text(a[0]), truthy(a[1])),
+  CONCAT: (a) => capped(flat(a).map(text).join("")),
+  CONCATENATE: (a) => capped(flat(a).map(text).join("")),
+  TEXTJOIN: (a) => ((sep, skip) => capped(flat(a.slice(2)).filter((v) => !(skip && (v === "" || v == null))).map(text).join(sep)))(text(a[0]), truthy(a[1])),
   LEN: (a) => text(a[0]).length,
   UPPER: (a) => text(a[0]).toUpperCase(),
   LOWER: (a) => text(a[0]).toLowerCase(),
@@ -972,7 +1023,7 @@ const FUNCTIONS = {
   SUBSTITUTE: (a) => {
     const [t, from, to] = [text(a[0]), text(a[1]), text(a[2])];
     if (!from) return t;
-    if (a.length < 4) return t.split(from).join(to);
+    if (a.length < 4) return (t.split(from).length - 1) * (to.length - from.length) + t.length > MAX_TEXT ? fail("#VALUE!") : t.split(from).join(to);
     const nth = intArg(a[3]);
     let at = -1;
     for (let i = 0; i < nth; i++) {
@@ -987,12 +1038,12 @@ const FUNCTIONS = {
     const t = text(a[1]);
     const from = a.length > 2 ? intArg(a[2]) - 1 : 0;
     const want = text(a[0]);
-    const re = /[*?]/.test(want) ? new RegExp(wildcard(want).source.slice(1, -1), "is") : null;
-    const i = re ? ((m) => (m ? m.index + from : -1))(re.exec(t.slice(from))) : t.toLowerCase().indexOf(want.toLowerCase(), from);
+    const i = /[*?]/.test(want) ? globFind(globParts(want), t, Math.max(0, from)) : t.toLowerCase().indexOf(want.toLowerCase(), from);
     return i < 0 ? fail("#VALUE!") : i + 1;
   },
   REPT: (a) => ((t, n) => (n < 0 || t.length * n > 32767 ? fail("#VALUE!") : t.repeat(n)))(text(a[0]), intArg(a[1])),
-  TEXT: (a) => textFormat(a[0] === "" ? 0 : a[0], text(a[1])),
+  // Excel's format codes are at most 255 characters.
+  TEXT: (a) => (text(a[1]).length > 255 ? fail("#VALUE!") : textFormat(a[0] === "" ? 0 : a[0], text(a[1]))),
   VALUE: (a) => ((v) => (typeof v === "number" ? v : fail("#VALUE!")))(typeof a[0] === "number" ? a[0] : literal(text(a[0]))),
   NUMBERVALUE: (a) => ((v) => (typeof v === "number" ? v : fail("#VALUE!")))(literal(text(a[0]))),
   EXACT: (a) => text(a[0]) === text(a[1]),
@@ -1066,10 +1117,13 @@ const FUNCTIONS = {
   WORKDAY: (a) => {
     let d = dateArg(a[0]);
     let left = intArg(a[1]);
+    // Every step moves the date by a day, so a count bigger than the whole calendar can only run off its end.
+    if (Math.abs(left) > MAX_DATE) fail("#NUM!");
     const off = holidaysOf(a[2]);
     const step = left < 0 ? -1 : 1;
     while (left !== 0) {
       d += step;
+      if (d < 0 || d > MAX_DATE) fail("#NUM!");
       if (workday(d) && !off.has(d)) left -= step;
     }
     return d;
@@ -1252,7 +1306,10 @@ const KEEPS_FORMAT = new Set(["SUM", "MIN", "MAX", "AVERAGE", "ROUND", "ROUNDUP"
  * cell, or a SheetError (#DIV/0!, #REF!, #NAME?, #VALUE!, #N/A, #NUM!, #CYCLE!, #ERROR!). `value.format(sheetIndex,
  * col, row)` is the format the cell shows in: its own, or the one that follows from what was typed or worked out.
  */
+/** How many cells all the ranges of one file may read in total before the rest give #NUM!. */
+const WORK_BUDGET = 5_000_000;
 function compute(file) {
+  let work = 0;
   const done = file.sheets.map(() => new Map());
   const fmts = file.sheets.map(() => new Map());
   const busy = new Set();
@@ -1317,7 +1374,11 @@ function compute(file) {
         const used = n.whole ? extent(file.sheets[where]) : null;
         const r2 = n.whole === "cols" ? Math.min(n.r2, used.rows) : n.r2;
         const c2 = n.whole === "rows" ? Math.min(n.c2, used.cols) : n.c2;
-        if ((r2 - n.r1 + 1) * (c2 - n.c1 + 1) > 2_000_000) throw err("#NUM!");
+        const cells = (r2 - n.r1 + 1) * (c2 - n.c1 + 1);
+        if (cells > 2_000_000) throw err("#NUM!");
+        // The whole file gets a budget of cells read through ranges, so many big ranges can't keep it busy for hours.
+        work += Math.max(0, cells);
+        if (work > WORK_BUDGET) throw err("#NUM!");
         const rows = [];
         for (let r = n.r1; r <= r2; r++) {
           const line = [];
@@ -1347,7 +1408,7 @@ function compute(file) {
           case "^":
             return num(a) ** num(b);
           case "&":
-            return text(a) + text(b);
+            return capped(text(a) + text(b));
           default: {
             const both = typeof a === "number" && typeof b === "number";
             const x = both ? a : a === "" && typeof b === "number" ? 0 : typeof a === "number" ? a : text(a).toLowerCase();
@@ -1970,6 +2031,13 @@ function diffFiles(before, after) {
       const to = b.cells[ref] ?? "";
       if (from !== to) out.push({ sheet: name, ref, from, to });
     }
+    // Everything that is not a cell: locks, names, formats, styles, rules, checks, filters, hidden
+    // rows, notes and charts. Accepting takes the whole version, so all of it is shown.
+    const settings = (sh, file) => (sh ? writeFile({ sheets: [sh], names: file.names ?? {} }).split("\n").filter((l) => l.startsWith("!") && !l.startsWith("!sheet ")) : []);
+    const was = settings(a, before);
+    const now = settings(b, after);
+    for (const line of was.filter((l) => !now.includes(l))) out.push({ sheet: name, ref: "", setting: true, unlocks: line.startsWith("!lock "), from: line, to: "" });
+    for (const line of now.filter((l) => !was.includes(l))) out.push({ sheet: name, ref: "", setting: true, unlocks: false, from: "", to: line });
   }
   const order = (c) => ((at) => (at ? at.row * 1000 + at.col : -1))(parseRef(c.ref));
   return out.sort((x, y) => names.indexOf(x.sheet) - names.indexOf(y.sheet) || order(x) - order(y));

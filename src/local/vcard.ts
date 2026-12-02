@@ -48,14 +48,25 @@ interface Prop {
 /** The lines of a vCard file, unfolded: a line starting with a space or tab carries on the one before. */
 function unfold(text: string): string[] {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
-  const out: string[] = [];
+  // Each line is built from its pieces and joined once, so a file of many carried-on lines costs no more than its
+  // length (security finding F50).
+  const out: string[][] = [];
+  let qp = false;
+  let last = "";
   for (const l of lines) {
-    if (/^[ \t]/.test(l) && out.length) out[out.length - 1] += l.slice(1);
+    const cur = out[out.length - 1];
+    if (/^[ \t]/.test(l) && cur) cur.push((last = l.slice(1)));
     // Quoted-printable (version 2.1) carries on with a "=" at the end of the line instead.
-    else if (out.length && /QUOTED-PRINTABLE/i.test(out[out.length - 1].split(":")[0]) && /=$/.test(out[out.length - 1])) out[out.length - 1] = out[out.length - 1].slice(0, -1) + l;
-    else out.push(l);
+    else if (cur && qp && last.endsWith("=")) {
+      cur[cur.length - 1] = last.slice(0, -1);
+      cur.push((last = l));
+    } else {
+      out.push([(last = l)]);
+      const colon = l.indexOf(":");
+      qp = /QUOTED-PRINTABLE/i.test(colon < 0 ? l : l.slice(0, colon));
+    }
   }
-  return out.filter((l) => l.trim());
+  return out.map((p) => p.join("")).filter((l) => l.trim());
 }
 
 function parseLine(line: string): Prop | null {
@@ -67,14 +78,15 @@ function parseLine(line: string): Prop | null {
     else if (line[i] === ":" && !quoted) break;
   }
   if (i >= line.length) return null;
-  const [rawName, ...rawParams] = line.slice(0, i).split(";");
+  const [rawName, ...rawParams] = line.slice(0, i).split(";").slice(0, 200);
   const name = rawName.replace(/^[^.]*\./, "").toUpperCase();
   const params: Record<string, string[]> = {};
   for (const p of rawParams) {
     const eq = p.indexOf("=");
     // Version 2.1 writes bare types: TEL;WORK;VOICE:
     const [k, v] = eq < 0 ? ["TYPE", p] : [p.slice(0, eq).toUpperCase(), p.slice(eq + 1)];
-    params[k] = [...(params[k] ?? []), ...v.replace(/"/g, "").split(",").map((x) => x.trim())];
+    // Pushed onto the list, not copied each time: a line of many parameters stays quick (finding F105).
+    (params[k] ??= []).push(...v.replace(/"/g, "").split(",").map((x) => x.trim()));
   }
   let value = line.slice(i + 1);
   if ((params.ENCODING ?? []).some((e) => /quoted-printable/i.test(e))) value = quotedPrintable(value, (params.CHARSET ?? ["utf-8"])[0]);

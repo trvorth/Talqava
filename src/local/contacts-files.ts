@@ -212,7 +212,8 @@ function readFile(org: Org, textIn: string, mapping?: unknown): { format: "csv" 
     if (!all.length) throw new Error("That vCard file has no cards in it.");
     return { format: "vcard", cards, noName: all.length - cards.length, columns: [] };
   }
-  const rows = parseCsv(t);
+  // A contacts file has a few dozen columns; a crafted one can't make every row walk a million of them (finding F51).
+  const rows = parseCsv(t).slice(0, 100_001).map((row) => row.slice(0, 300));
   if (rows.length < 2) throw new Error("That file has no people in it. The first line should name the columns: name, email, phone, company.");
   const heads = rows[0].map(evenHead);
   const allowed = new Set(importFields(org).map((f) => f.id));
@@ -243,13 +244,14 @@ function readFile(org: Org, textIn: string, mapping?: unknown): { format: "csv" 
   const fields = new Map(contacts.fields(org).map((f) => [f.id, f]));
   const cards: Card[] = [];
   let noName = 0;
+  const used = map.flatMap((field, i) => (field ? [[field, i] as const] : []));
   for (const r of rows.slice(1)) {
     const c: Card = { name: "", nickname: "", role: "", department: "", company: "", kind: "", birthday: "", emails: [], phones: [], addresses: [], links: [], tags: [], custom: {}, about: "", note: "", photo: "" };
     const parts: Record<string, string> = {};
     const place: Partial<Address> = {};
-    map.forEach((field, i) => {
+    used.forEach(([field, i]) => {
       const v = (r[i] ?? "").trim();
-      if (!field || !v) return;
+      if (!v) return;
       const [base, label] = field.split(":");
       if (base === "email" || base === "phone" || base === "link") (c[`${base}s` as "emails" | "phones" | "links"] as Detail[]).push({ label, value: v });
       else if (base === "custom") {
@@ -280,6 +282,13 @@ function readFile(org: Org, textIn: string, mapping?: unknown): { format: "csv" 
     }
     cards.push(c);
   }
-  const columns = rows[0].map((head, i) => ({ head, field: map[i], sample: rows.slice(1).find((r) => r[i]?.trim())?.[i]?.trim().slice(0, 60) ?? "" }));
+  // One pass over the rows for every column's first value.
+  const samples: string[] = rows[0].map(() => "");
+  let missing = samples.length;
+  for (let k = 1; k < rows.length && missing; k++)
+    rows[k].forEach((v, i) => {
+      if (i < samples.length && !samples[i] && v?.trim()) (samples[i] = v.trim().slice(0, 60)), missing--;
+    });
+  const columns = rows[0].map((head, i) => ({ head, field: map[i], sample: samples[i] }));
   return { format: "csv", cards, noName, columns };
 }

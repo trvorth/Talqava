@@ -2,7 +2,7 @@
 // never on where data is actually kept (files today, a database later).
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Model } from "./models/types.ts";
-import type { TrimOptions } from "./context.ts";
+import type { Condensed, TrimOptions } from "./context.ts";
 
 export type MaybePromise<T> = T | Promise<T>;
 export type Message = Anthropic.Beta.BetaMessageParam;
@@ -33,6 +33,13 @@ export interface Conversation {
   messages: Message[];
   /** Tools the user chose "always allow" for in this conversation. */
   allowed: string[];
+  /**
+   * The outside-content label: set once this conversation has read a web page, an API reply or a connected service's
+   * content, or was started by work that had. It never comes off, so every later change keeps asking first.
+   */
+  outside?: boolean;
+  /** For a model that does not condense on its side: the summary sent in place of the start of a long run (context.ts). */
+  condensed?: Condensed;
   /** Tokens used, and the estimated cost in US dollars when the model's prices are known. */
   usage: {
     input: number;
@@ -62,6 +69,10 @@ export interface SearchScope {
   space?: string;
   /** A conversation to leave out (the one asking). */
   exclude?: string;
+  /** Whether the one asking may be shown a past conversation's text (an edition's sensitivity rules), by its id. */
+  allow?: (conversationId: string) => boolean;
+  /** Told of each past conversation whose text is handed over, so it counts as read. */
+  handed?: (conversationId: string) => void;
 }
 
 export interface SearchHit {
@@ -162,6 +173,8 @@ export interface JobStore {
 export interface ToolContext {
   signal: AbortSignal;
   conversation: Conversation;
+  /** The id of this step (the tool call), for a tool that keeps something per step, such as an undo. */
+  step?: string;
 }
 
 export interface Tool {
@@ -176,6 +189,15 @@ export interface Tool {
   validate(input: unknown): string | null;
   /** Does this call change something, so that "ask" mode should confirm it first? */
   needsApproval(input: any): boolean;
+  /**
+   * What this call would do: read, change, send, delete or run a command. Left out, it is worked out from
+   * needsApproval and the call's action (see checkpoint.ts). A step that is not a read asks after outside content.
+   */
+  effect?(input: any): "read" | "change" | "send" | "delete" | "command" | undefined;
+  /** A plain description of what this call would really do, shown on its approval card (who an email goes to). */
+  describe?(input: any): MaybePromise<string | null>;
+  /** Why this call must ask a person whatever else was allowed (a command that cannot be read), or null. Never remembered. */
+  mustAsk?(input: any): string | null;
   run(input: any, context: ToolContext): MaybePromise<ToolOutput>;
 }
 
@@ -210,6 +232,8 @@ export interface RunSpec {
    * was allowed "always" earlier. "*" means every tool. Set by organization-wide guardrails.
    */
   alwaysAsk?: string[];
+  /** The organization's own allow / ask / never rules, by tool name (see checkpoint.ts). */
+  rules?: { tool: string; decision: "allow" | "ask" | "never" }[];
   /** The exits every run has besides its budget (see RunLimits). */
   limits?: RunLimits;
   /** Applied to everything a tool returns before the model or the record sees it (the edition takes saved secrets out). */
@@ -221,6 +245,11 @@ export interface RunSpec {
   stronger?: Model;
   /** Send old, large tool outputs shortened, to save cost on long runs (default on). See context.ts. */
   trimOutputs?: boolean | TrimOptions;
+  /**
+   * Condense a long run for a model that does not do it on its side: past `atChars` sent, the start is summarized and
+   * about `keepChars` of the latest steps stay whole. On by default; false turns it off. See context.ts.
+   */
+  condense?: false | { atChars?: number; keepChars?: number };
 }
 
 /**
@@ -267,6 +296,10 @@ export interface Approval {
   input: unknown;
   /** Why this asks even though approvals would normally let it run. */
   reason?: string;
+  /** What the step would really do, in plain words (the recipients and words of an email, the guests of an invite). */
+  detail?: string;
+  /** False when "always allow" is not offered: the organization's rules or outside content make this ask each time. */
+  rememberable?: boolean;
 }
 
 export type Delta = { type: "delta"; kind: "text" | "thinking" | "tool"; text: string };

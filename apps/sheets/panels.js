@@ -359,14 +359,15 @@ function waitingPanel() {
               h(
                 "tr",
                 {},
-                h("td", {}, c.ref ? h("button", { class: "plain link mono", onclick: () => goTo(`${ed.file.sheets.length > 1 ? `'${c.sheet}'!` : ""}${c.ref}`) }, `${ed.file.sheets.length > 1 ? `${c.sheet}!` : ""}${c.ref}`) : c.sheet, label(c) ? h("div", { class: "note small" }, label(c)) : null),
+                h("td", {}, c.setting ? h("span", { class: c.unlocks ? "warn" : "" }, ed.file.sheets.length > 1 ? `${c.sheet}: setting` : "Setting") : c.ref ? h("button", { class: "plain link mono", onclick: () => goTo(`${ed.file.sheets.length > 1 ? `'${c.sheet}'!` : ""}${c.ref}`) }, `${ed.file.sheets.length > 1 ? `${c.sheet}!` : ""}${c.ref}`) : c.sheet, label(c) ? h("div", { class: "note small" }, label(c)) : null),
                 h("td", { class: "mono" }, h("s", { class: "from" }, c.from || "(empty)"), " → ", h("span", { class: "to" }, c.to || "(empty)")),
               ),
             ),
           ),
         ),
         cells.length > 60 ? h("p", { class: "note small" }, `and ${cells.length - 60} more`) : null,
-        h("div", { class: "row" }, h("button", { class: "small primary", onclick: () => decide(g, "accept") }, cells.length === 1 ? "Accept" : `Accept all ${cells.length}`), h("button", { class: "small", onclick: () => decide(g, "decline") }, "Decline")),
+        cells.some((c) => c.unlocks) ? h("p", { class: "note small warn" }, "This change takes the lock off cells you locked, so it can't be accepted. Decline it, or ask the agent to leave the locks as they are.") : null,
+        h("div", { class: "row" }, cells.some((c) => c.unlocks) ? null : h("button", { class: "small primary", onclick: () => decide(g, "accept") }, cells.length === 1 ? "Accept" : `Accept all ${cells.length}`), h("button", { class: "small", onclick: () => decide(g, "decline") }, "Decline")),
       ),
     ),
   );

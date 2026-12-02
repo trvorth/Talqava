@@ -68,7 +68,8 @@ export async function auditView() {
     const all: { entries: Entry[] } = await api("GET", `audit?limit=5000&q=&since=${encodeURIComponent(from.toISOString())}`);
     const rows = all.entries.filter((e) => e.at < to);
     if (!rows.length) return toast("Nothing was recorded in that month.");
-    const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    // A value a spreadsheet would read as a formula (=, +, -, @, tab, return first) starts with ' so it stays text (F98).
+    const cell = (v: unknown) => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
     const lines = [["Time", "In plain words", "Who", "Kind", "What", "Detail", "Task", "Cost", "Worked"], ...rows.map((e) => [e.at, sentence(e), e.actorName, e.kind, e.action, e.detail ?? "", e.task ?? "", e.cost ?? "", e.ok === false ? "no" : "yes"])];
     const a = h("a", { href: URL.createObjectURL(new Blob([lines.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" })), download: `talqava-activity-${month}.csv` });
     a.click();

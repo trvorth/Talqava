@@ -46,7 +46,14 @@ export const MODELS = [
 export const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh"];
 
 export function initStore() {
-  for (const dir of [DATA, WORKSPACE, CONV_DIR]) fs.mkdirSync(dir, { recursive: true });
+  for (const dir of [DATA, WORKSPACE, CONV_DIR]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // The data folder is this account's alone, so other accounts on the same computer cannot read the library, the
+  // activity log or anything else in it, whatever the files' own modes are (F125). Windows keeps its own per-user rules.
+  for (const dir of [DATA, CONV_DIR]) {
+    try {
+      if (process.platform !== "win32" && (fs.statSync(dir).mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
+    } catch {}
+  }
 }
 
 export function readJson<T>(file: string, fallback: T): T {
@@ -446,7 +453,7 @@ class FileConversations implements ConversationStore {
    * a General conversation looks everywhere.
    */
   search(query: string, limit = 8, scope: SearchScope = {}): SearchHit[] {
-    const passages: { conversation: string; date: string; role: string; text: string }[] = [];
+    const passages: { id: string; conversation: string; date: string; role: string; text: string }[] = [];
     for (const file of fs.readdirSync(CONV_DIR)) {
       if (!file.endsWith(".json")) continue;
       const id = file.slice(0, -5);
@@ -458,7 +465,8 @@ class FileConversations implements ConversationStore {
         continue;
       }
       if (!entry || (scope.space && entry.space && entry.space !== scope.space)) continue;
-      for (const m of entry.messages) passages.push({ conversation: entry.title, date: entry.date, role: m.role, text: m.text });
+      if (scope.allow && !scope.allow(id)) continue;
+      for (const m of entry.messages) passages.push({ id, conversation: entry.title, date: entry.date, role: m.role, text: m.text });
     }
     const hits: SearchHit[] = [];
     const perConversation = new Map<string, number>();
@@ -468,6 +476,7 @@ class FileConversations implements ConversationStore {
       if ((perConversation.get(key) ?? 0) >= 3) continue;
       perConversation.set(key, (perConversation.get(key) ?? 0) + 1);
       hits.push({ conversation: item.conversation, date: item.date, role: item.role, excerpt: excerpt(item.text, query) });
+      scope.handed?.(item.id);
       if (hits.length >= limit) break;
     }
     return hits;

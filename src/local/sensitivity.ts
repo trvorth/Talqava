@@ -132,8 +132,9 @@ interface Clearance {
 const current = new AsyncLocalStorage<Clearance>();
 
 /** Runs `fn` as part of preparing a run: models chosen inside it narrow what the run may receive. Returns that too. */
-export async function preparing<T>(fn: () => Promise<T>): Promise<{ result: T; levels: Level[] | null; model?: string }> {
-  const store: Clearance = { levels: null };
+export async function preparing<T>(fn: () => Promise<T>, read?: Set<Level>): Promise<{ result: T; levels: Level[] | null; model?: string }> {
+  // Passages put into the run's prompt while it is prepared are reads of the task too (F18).
+  const store: Clearance = { levels: null, read };
   const result = await current.run(store, fn);
   return { result, levels: store.levels ? [...store.levels] : null, model: store.model };
 }
@@ -174,11 +175,30 @@ export function noteRead(level: Level) {
   const read = current.getStore()?.read;
   if (!read || read.has(level)) return;
   read.add(level);
+  saveRead();
+}
+/**
+ * Work handed on carries what its sender had read: the hand-off's text can hold it, so the receiving task may send out
+ * no more than the sender could (F60).
+ */
+export function inheritRead(from: string, to: string) {
+  const had = readOf(from);
+  if (!had.size) return;
+  const set = readOf(to);
+  for (const l of had) set.add(l);
+  saveRead();
+}
+function saveRead() {
   try {
     // Only tasks that read something are kept, the newest 3,000 of them.
     const kept = [...readTasks()].filter(([, s]) => s.size).slice(-3000);
     fs.writeFileSync(readFile(), JSON.stringify(Object.fromEntries(kept.map(([id, s]) => [id, [...s]]))), { mode: 0o600 });
   } catch {}
+}
+/** The most sensitive level this task has read so far, or nothing outside a task or before it reads anything. */
+export function highestRead(): Level | null {
+  const read = current.getStore()?.read;
+  return read?.size ? ([...LEVELS].reverse().find((l) => read.has(l)) ?? null) : null;
 }
 /** The most sensitive level this task has read that may not leave, or nothing when it may send things out. */
 export function heldBack(): Level | null {

@@ -26,7 +26,8 @@ interface StoredPerson {
   salt: string;
   key: string;
   /** The second step: an authenticator app's secret. `on` once a first code proved it was set up. */
-  totp?: { secret: string; on: boolean };
+  /** `pending` is a new authenticator key waiting to be confirmed; the one in use stays on until then (F92). */
+  totp?: { secret: string; on: boolean; pending?: string };
   failed: number;
   lockedUntil?: string;
   createdAt: string;
@@ -83,6 +84,8 @@ const toNumber = (ip: string) => ip.split(".").reduce((n, part) => n * 256 + Num
 /** Whether an address is inside one of the ranges. This computer itself always is, so the owner cannot lock themselves out. */
 export function inRanges(address: string | undefined, ranges: string[]): boolean {
   const ip = String(address ?? "").replace(/^::ffff:/, "");
+  // This computer itself is always allowed. Behind a proxy on the same machine, set TALQAVA_TRUST_PROXY so the real
+  // client's address is judged instead of the proxy's (see gate.ts).
   if (ip === "127.0.0.1" || ip === "::1") return true;
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return false;
   return ranges.some((r) => {
@@ -112,7 +115,7 @@ function load(): Store {
 }
 const save = () => writeJson(file(), load());
 
-const view = (p: StoredPerson): Person => ({ id: p.id, name: p.name, email: p.email, role: p.role, groups: p.groups, secondStep: Boolean(p.totp?.on), locked: Boolean(p.lockedUntil && p.lockedUntil > new Date().toISOString()), active: !p.off, createdAt: p.createdAt, lastSignIn: p.lastSignIn ?? null });
+const view = (p: StoredPerson): Person => ({ id: p.id, name: p.name, email: p.email, role: p.role, groups: p.groups, secondStep: Boolean(p.totp?.on), locked: lockedPerson(p.id), active: !p.off, createdAt: p.createdAt, lastSignIn: p.lastSignIn ?? null });
 const stretch = (password: string, salt: string) => crypto.scryptSync(password, salt, 32).toString("hex");
 const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
 const cleanEmail = (e: unknown) => String(e ?? "").trim().toLowerCase().slice(0, 200);
@@ -158,7 +161,8 @@ function codeFits(secret: string, code: unknown, at = Date.now()): boolean {
 
 // ---------- what each role may do ----------
 /** Parts of the app only an owner or administrator may change. */
-const ADMIN_AREAS = new Set(["settings", "integrations", "gateway", "providers", "people", "model-check", "account", "sharing"]);
+// security-ops is here so a member's change is refused before it can be queued for a second administrator (F28).
+const ADMIN_AREAS = new Set(["settings", "integrations", "gateway", "providers", "people", "model-check", "account", "sharing", "security-ops"]);
 /** Parts a manager may change and a member may not. */
 const MANAGER_AREAS = new Set(["orgs", "marketplace", "jobs", "goals", "crew", "quest-templates"]);
 
@@ -172,6 +176,10 @@ export function mayDo(role: Role, method: string, area: string, sub = "", part =
   if (area === "apps" && method !== "GET" && part !== "call") return role === "owner" || role === "admin";
   if (role === "owner" || role === "admin") return true;
   const reading = method === "GET";
+  // The Telegram line's pairing code makes whoever types it the owner's assistant line: owners and administrators only (F10).
+  if (area === "integrations" && sub === "telegram") return false;
+  // Security alerts and access reviews list every person and what they did: like the activity log, not for members (F16).
+  if (area === "security-ops" || area === "security-center") return reading && role !== "member";
   if (area === "people") return reading && (role === "auditor" || (role === "manager" && sub !== "sessions"));
   if (area === "audit" || area === "sent" || area === "usage") return reading && role !== "member";
   if (role === "auditor") return reading;
@@ -180,6 +188,23 @@ export function mayDo(role: Role, method: string, area: string, sub = "", part =
   if (MANAGER_AREAS.has(area)) return role === "manager";
   return true;
 }
+
+/**
+ * Wrong tries, counted per person and per address they come from, so a stranger sending wrong passwords locks out
+ * only themselves, not the person, the owner included (F84). Re-typing a password or a code in a session counts too,
+ * so a stolen session cannot guess its way past them (F87).
+ */
+const tries = new Map<string, { failed: number; until: number }>();
+const triesKey = (id: string, from?: string) => `${id}|${from ?? ""}`;
+const isLocked = (key: string) => (tries.get(key)?.until ?? 0) > Date.now();
+function failedTry(key: string) {
+  if (!tries.has(key) && tries.size >= 10_000) tries.delete(tries.keys().next().value!);
+  const t = tries.get(key) ?? { failed: 0, until: 0 };
+  if (++t.failed >= MAX_FAILED) (t.until = Date.now() + LOCK_MINUTES * 60_000), (t.failed = 0);
+  tries.set(key, t);
+}
+const lockedPerson = (id: string) => [...tries].some(([k, t]) => k.startsWith(`${id}|`) && t.until > Date.now());
+const unlockPerson = (id: string) => [...tries.keys()].filter((k) => k.startsWith(`${id}|`)).forEach((k) => tries.delete(k));
 
 export const people = {
   /** Set by the app when single sign-on is the only way in (see sso.ts). */
@@ -268,22 +293,32 @@ export const people = {
     const p = s.people.find((x) => x.id === id);
     if (!p) throw new Error("There is no such person.");
     if (by.id === id) {
-      if (!crypto.timingSafeEqual(Buffer.from(stretch(String(current ?? ""), p.salt)), Buffer.from(p.key))) throw new Error("That is not your current password.");
+      const key = triesKey(id, "session");
+      if (isLocked(key)) throw new Error(`Too many wrong tries. Wait ${LOCK_MINUTES} minutes, or ask an administrator to set a new password.`);
+      if (!crypto.timingSafeEqual(Buffer.from(stretch(String(current ?? ""), p.salt)), Buffer.from(p.key))) {
+        failedTry(key);
+        throw new Error("That is not your current password.");
+      }
     } else if (p.role === "owner") throw new Error("Only the owner changes the owner's password.");
     setKey(p, checkPassword(password));
     p.failed = 0;
     p.lockedUntil = undefined;
+    unlockPerson(id);
     s.sessions = s.sessions.filter((x) => x.person !== id);
     save();
     return { ok: true };
   },
 
   /** Starts setting up the second step: a key for the person's authenticator app. It is on only after `confirmSecondStep`. */
-  startSecondStep(id: string): { key: string; link: string } {
+  startSecondStep(id: string, confirmed = true): { key: string; link: string } {
     const p = load().people.find((x) => x.id === id);
     if (!p) throw new Error("There is no such person.");
     const secret = toBase32(crypto.randomBytes(20));
-    p.totp = { secret, on: false };
+    // Replacing a second step that is on takes the password and current code first, and the old one keeps working
+    // until the new one is confirmed (F92).
+    if (p.totp?.on && !confirmed) throw Object.assign(new Error("Type your password and current code again first."), { confirm: true });
+    if (p.totp?.on) p.totp.pending = secret;
+    else p.totp = { secret, on: false };
     save();
     return { key: secret.match(/.{1,4}/g)!.join(" "), link: `otpauth://totp/Talqava:${encodeURIComponent(p.email)}?secret=${secret}&issuer=Talqava` };
   },
@@ -291,7 +326,8 @@ export const people = {
   confirmSecondStep(id: string, code: unknown): Person {
     const p = load().people.find((x) => x.id === id);
     if (!p?.totp) throw new Error("Start setting up the second step first.");
-    if (!codeFits(p.totp.secret, code)) throw new Error("That code is not right. Type the six digits your authenticator app shows now.");
+    if (!codeFits(p.totp.pending ?? p.totp.secret, code)) throw new Error("That code is not right. Type the six digits your authenticator app shows now.");
+    if (p.totp.pending) (p.totp.secret = p.totp.pending), delete p.totp.pending;
     p.totp.on = true;
     save();
     return view(p);
@@ -328,38 +364,32 @@ export const people = {
   signIn(input: { email?: unknown; password?: unknown; code?: unknown }, device = "", from?: string): { token: string; person: Person; setUpSecondStep: boolean } | { needsCode: true } {
     const s = load();
     if (from !== undefined && s.settings.networks?.length && !inRanges(from, s.settings.networks)) throw new Error("Signing in is only allowed from your organization's approved networks.");
-    const wrong = () => new Error("That email and password do not match.");
+    // One message for an unknown email, a wrong password and a locked account, so no answer says who has an account
+    // or whether a password was right while the account waits (F14).
+    const wrong = () => new Error(`That email and password do not match. After ${MAX_FAILED} wrong tries an account waits ${LOCK_MINUTES} minutes; an administrator can set a new password.`);
     const p = s.people.find((x) => x.email === cleanEmail(input.email));
-    // With "only single sign-on", passwords work for the owner alone: the emergency way in.
-    if (this.passwordsOff?.() && p && p.role !== "owner") throw new Error("Sign in with your company account. Passwords are switched off for this organization.");
     // The same work is done for an unknown email, so timing does not give away who has an account.
     const typed = stretch(String(input.password ?? "").slice(0, 200), p?.salt ?? "0000000000000000");
     if (!p) throw wrong();
-    if (p.off) throw new Error("This account has been switched off by your organization. Ask an administrator.");
-    if (p.lockedUntil && p.lockedUntil > new Date().toISOString()) throw new Error(`Too many wrong passwords. Try again after ${new Date(p.lockedUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, or ask an administrator to set a new password.`);
-    if (!crypto.timingSafeEqual(Buffer.from(typed), Buffer.from(p.key))) {
-      p.failed++;
-      if (p.failed >= MAX_FAILED) {
-        p.lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString();
-        p.failed = 0;
-      }
-      save();
+    const key = triesKey(p.id, from);
+    if (isLocked(key)) throw wrong();
+    const right = crypto.timingSafeEqual(Buffer.from(typed), Buffer.from(p.key));
+    // Only someone who knows the password learns that the account is switched off or must use company sign-in.
+    if (right && p.off) throw new Error("This account has been switched off by your organization. Ask an administrator.");
+    // With "only single sign-on", passwords work for the owner alone: the emergency way in.
+    if (right && this.passwordsOff?.() && p.role !== "owner") throw new Error("Sign in with your company account. Passwords are switched off for this organization.");
+    if (!right) {
+      failedTry(key);
       throw wrong();
     }
     if (p.totp?.on) {
       if (input.code === undefined || input.code === "") return { needsCode: true };
       if (!codeFits(p.totp.secret, input.code)) {
-        p.failed++;
-        if (p.failed >= MAX_FAILED) {
-          p.lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString();
-          p.failed = 0;
-        }
-        save();
+        failedTry(key);
         throw new Error("That code is not right. Type the six digits your authenticator app shows now.");
       }
     }
-    p.failed = 0;
-    p.lockedUntil = undefined;
+    tries.delete(key);
     p.lastSignIn = new Date().toISOString();
     const token = crypto.randomBytes(32).toString("hex");
     s.sessions = s.sessions.filter((x) => !this.expired(x)).slice(-500);
@@ -386,10 +416,14 @@ export const people = {
       added = true;
     }
     if (p.off) throw new Error("This account has been switched off by your organization. Ask an administrator.");
+    // The provider is set by administrators, so it never stands in for the owner's own second step, and an owner who
+    // came in through it types their password again before a sensitive change (F81).
+    const owner = p.role === "owner";
+    if (owner && p.totp?.on) throw new Error("The owner signs in with their password and the code from their authenticator app.");
     p.lastSignIn = new Date().toISOString();
     const token = crypto.randomBytes(32).toString("hex");
     s.sessions = s.sessions.filter((x) => !this.expired(x)).slice(-500);
-    s.sessions.push({ hash: hashToken(token), person: p.id, createdAt: p.lastSignIn, seenAt: p.lastSignIn, device: device.slice(0, 200), confirmedAt: p.lastSignIn });
+    s.sessions.push({ hash: hashToken(token), person: p.id, createdAt: p.lastSignIn, seenAt: p.lastSignIn, device: device.slice(0, 200), ...(owner ? {} : { confirmedAt: p.lastSignIn }) });
     save();
     return { token, person: view(p), added };
   },
@@ -496,8 +530,16 @@ export const people = {
     const session = token ? s.sessions.find((x) => x.hash === hashToken(token)) : undefined;
     const p = session && s.people.find((x) => x.id === session.person);
     if (!session || !p) throw new Error("Sign in first.");
-    if (!crypto.timingSafeEqual(Buffer.from(stretch(String(password ?? "").slice(0, 200), p.salt)), Buffer.from(p.key))) throw new Error("That is not your password.");
-    if (p.totp?.on && !codeFits(p.totp.secret, code)) throw new Error("That code is not right. Type the six digits your authenticator app shows now.");
+    const key = triesKey(p.id, "session");
+    if (isLocked(key)) throw new Error(`Too many wrong tries. Wait ${LOCK_MINUTES} minutes, then try again.`);
+    if (!crypto.timingSafeEqual(Buffer.from(stretch(String(password ?? "").slice(0, 200), p.salt)), Buffer.from(p.key))) {
+      failedTry(key);
+      throw new Error("That is not your password.");
+    }
+    if (p.totp?.on && !codeFits(p.totp.secret, code)) {
+      failedTry(key);
+      throw new Error("That code is not right. Type the six digits your authenticator app shows now.");
+    }
     session.confirmedAt = new Date().toISOString();
     save();
     return { ok: true };

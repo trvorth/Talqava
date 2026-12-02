@@ -159,6 +159,8 @@ function db(orgId: string): DatabaseSync {
   if (!(d.prepare("select 1 from pragma_table_info('work_items') where name = 'model'").get())) d.exec("alter table work_items add column model text");
   // The day the owner wants a task by.
   if (!(d.prepare("select 1 from pragma_table_info('work_items') where name = 'due'").get())) d.exec("alter table work_items add column due text");
+  // Set when the task's brief holds text from outside (an event in a connected service): its run starts labelled (F35).
+  if (!(d.prepare("select 1 from pragma_table_info('work_items') where name = 'outside'").get())) d.exec("alter table work_items add column outside integer not null default 0");
   d.exec("create table if not exists agent_pauses (bot text primary key, at text not null, stopped text not null default '[]')");
   ready.add(d);
   return d;
@@ -353,7 +355,7 @@ let again = false;
 
 export const work = {
   /** A new task. It starts as soon as its owner is free, in priority order. */
-  create(org: Org, input: { title?: unknown; description?: unknown; owner: string; priority?: unknown; parent?: unknown; createdBy: string; review?: boolean; direct?: boolean; project?: string | null; handoff?: { conversation: string; by: string; text: string }; goal?: unknown; projectId?: unknown; model?: string; due?: unknown }): WorkItem {
+  create(org: Org, input: { title?: unknown; description?: unknown; owner: string; priority?: unknown; parent?: unknown; createdBy: string; review?: boolean; direct?: boolean; project?: string | null; handoff?: { conversation: string; by: string; text: string }; goal?: unknown; projectId?: unknown; model?: string; due?: unknown; outside?: boolean }): WorkItem {
     const d = db(org.id);
     const crew = bots();
     if (!crew.has(input.owner)) throw new Error("Choose an agent for the task.");
@@ -372,6 +374,7 @@ export const work = {
     );
     if (input.model) d.prepare("update work_items set model = ? where id = ?").run(String(input.model).slice(0, 200), id);
     if (dayOf(input.due)) d.prepare("update work_items set due = ? where id = ?").run(dayOf(input.due), id);
+    if (input.outside) d.prepare("update work_items set outside = 1 where id = ?").run(id);
     audit({ actor: input.createdBy === "owner" ? "owner" : input.createdBy, actorName: nameOf(org, input.createdBy, crew), kind: "task", action: `Created task #${number} for the ${nameOf(org, input.owner, crew)}`, detail: title });
     return this.get(org, id);
   },
@@ -702,7 +705,7 @@ export const work = {
           // Taken off the queue before the run starts, so nothing starts it twice.
           d.prepare("update work_items set state = 'started', updated_at = ? where id = ?").run(now(), row.id);
           try {
-            const quest = await quests.start({ bot, text: briefOf(org, row, rows), title: row.title, project: row.project ?? undefined, parent: handoff ? { id: handoff.conversation, by: handoff.by } : undefined, item: row.id, direct: Boolean((row as { direct?: number }).direct), model: (row as { model?: string | null }).model || undefined });
+            const quest = await quests.start({ bot, text: briefOf(org, row, rows), title: row.title, project: row.project ?? undefined, parent: handoff ? { id: handoff.conversation, by: handoff.by } : undefined, item: row.id, direct: Boolean((row as { direct?: number }).direct), model: (row as { model?: string | null }).model || undefined, outside: Boolean((row as { outside?: number }).outside) });
             d.prepare("update work_items set quest = ?, updated_at = ? where id = ?").run(quest.id, now(), row.id);
             d.prepare("update work_comments set delivered = 1 where item = ? and author = 'owner'").run(row.id);
           } catch (err) {

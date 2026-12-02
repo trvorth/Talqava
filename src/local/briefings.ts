@@ -11,6 +11,9 @@ import { goals } from "./goals.ts";
 import { workspace } from "./workspace.ts";
 import { listServices } from "./connector-kit.ts";
 import { noteSent } from "./sent.ts";
+import { stripTags } from "../core/html-text.ts";
+import { webRequest } from "../core/tools/net.ts";
+import { webRules } from "../core/tools/page.ts";
 
 export type BriefingGroup = "The outside world" | "Money" | "Customers" | "Marketing" | "Running the business" | "People and renewals" | "Your own work";
 export interface BriefingDef {
@@ -428,13 +431,12 @@ export function watchAddress(topic: string): URL | null {
   }
 }
 
+const LINE_ENDS = new Set(["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "header", "footer", "td", "th", "br", "dd", "dt", "blockquote"]);
+const WATCH_SKIP = new Set(["script", "style", "noscript", "svg", "template"]);
+
 /** A page's words, one line for each block of text, without scripts, styles or markup. */
 export function pageLines(html: string): string[] {
-  const text = html
-    .replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<\/(p|div|li|tr|h[1-6]|section|article|header|footer|td|th|br|dd|dt|blockquote)>|<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]*>/g, " ")
+  const text = stripTags(html, (tag, closing) => (tag === "br" || (closing && LINE_ENDS.has(tag)) ? "\n" : " "), WATCH_SKIP)
     .replace(/&nbsp;/g, " ")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
@@ -446,7 +448,26 @@ export function pageLines(html: string): string[] {
 }
 
 /** What a watcher says after one look; nothing when there is nothing to say. `fetcher` is given for tests. */
-export async function watchOnce(def: BriefingDef, topic: string, now = new Date(), fetcher: typeof fetch = fetch): Promise<string> {
+type PageFetcher = (url: URL, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ status: number; ok: boolean; text(): Promise<string> }>;
+
+/**
+ * Reads a page the way agents do: only the public web (this computer, private networks and cloud metadata are
+ * refused after the name is looked up), the organization's approved sites at every redirect, and at most 2 MB.
+ */
+const publicPage: PageFetcher = async (start, init) => {
+  let url = start;
+  for (let hop = 0; ; hop++) {
+    if (webRules.allowed && !webRules.allowed(url.hostname)) throw new Error(`${url.hostname} is not one of the sites this organization approves.`);
+    const res = await webRequest(url, { headers: init.headers, signal: init.signal, maxBytes: 2_000_000 });
+    const location = res.headers.get("location");
+    if (!(res.status >= 300 && res.status < 400 && location)) return res;
+    if (hop >= 5) throw new Error("Too many redirects.");
+    url = new URL(location, url);
+    if (!["http:", "https:"].includes(url.protocol)) throw new Error("Only http and https pages can be read.");
+  }
+};
+
+export async function watchOnce(def: BriefingDef, topic: string, now = new Date(), fetcher: PageFetcher = publicPage): Promise<string> {
   const url = watchAddress(topic);
   const before = watchState(def.id);
   const weekSince = !before.toldAt || now.getTime() - new Date(before.toldAt).getTime() > 7 * 86_400_000;
@@ -456,7 +477,7 @@ export async function watchOnce(def: BriefingDef, topic: string, now = new Date(
   let body = "";
   let problem = "";
   try {
-    const res = await fetcher(url, { redirect: "follow", signal: AbortSignal.timeout(20_000), headers: { "user-agent": "Talqava briefing (checks a page for its owner)" } });
+    const res = await fetcher(url, { signal: AbortSignal.timeout(20_000), headers: { "user-agent": "Talqava briefing (checks a page for its owner)" } });
     status = res.status;
     if (def.watch === "changed" && res.ok) body = (await res.text()).slice(0, 2_000_000);
   } catch (err) {

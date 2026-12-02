@@ -45,16 +45,31 @@ const THEMES = {
 const SLIDE_KEYS = ["layout", "bg", "hidden", "build"];
 const DECK_KEYS = ["theme", "accent", "font", "transition", "footer", "numbers", "date"];
 const FLAGS = new Set(["hidden", "build", "numbers", "date"]);
-const META = new RegExp(`^\\s*!(${[...SLIDE_KEYS, ...DECK_KEYS].join("|")})\\b\\s*(.*)$`);
+const META_KEYS = new Set([...SLIDE_KEYS, ...DECK_KEYS]);
+/** A settings line ("!bg #fff") as [key, value], or null. The value is cut off by position, not matched. */
+function metaLine(line) {
+  const m = /^\s*!([a-z]+)\b/.exec(line);
+  return m && META_KEYS.has(m[1]) ? [m[1], line.slice(m[0].length).trim()] : null;
+}
 const FONTS = { sans: "Sans", serif: "Serif", display: "Display" };
 const TRANSITIONS = { none: "None", fade: "Fade", slide: "Slide in" };
 
+/** Every kind of line break as "\n", so a stray CR or U+2028 can't hide inside a line. */
+const lf = (text) => String(text ?? "").replace(/\r\n?|[\u2028\u2029]/g, "\n");
+/** A deck's text split at its "---" lines, one line at a time (no regex that could backtrack across many lines). */
+function deckParts(text) {
+  const parts = [[]];
+  for (const line of lf(text).split("\n")) {
+    if (line.trim() === "---") parts.push([]);
+    else parts.at(-1).push(line);
+  }
+  return parts.map((p) => p.join("\n"));
+}
 /** A deck's text as slides, and back. The same form Office itself uses (src/local/workspace.ts). */
 function parseDeck(text) {
-  const slides = String(text ?? "")
-    .split(/^\s*---\s*$/m)
+  const slides = deckParts(text)
     .map((part) => {
-      const lines = part.replace(/^\n+|\s+$/g, "").split("\n");
+      const lines = part.replace(/^\n+/, "").trimEnd().split("\n");
       const at = lines.findIndex((l) => /^notes:/i.test(l.trim()));
       const main = at < 0 ? lines : lines.slice(0, at);
       const notes = at < 0 ? "" : [lines[at].trim().replace(/^notes:\s*/i, ""), ...lines.slice(at + 1)].join("\n").trim();
@@ -73,9 +88,9 @@ function metaOf(slide) {
   const out = { text: "" };
   for (const k of [...SLIDE_KEYS, ...DECK_KEYS]) out[k] = "";
   const rest = [];
-  for (const line of String(slide.body ?? "").split("\n")) {
-    const m = META.exec(line);
-    if (m) out[m[1]] = FLAGS.has(m[1]) ? "on" : m[2].trim();
+  for (const line of lf(slide.body).split("\n")) {
+    const m = metaLine(line);
+    if (m) out[m[0]] = FLAGS.has(m[0]) ? "on" : m[1];
     else rest.push(line);
   }
   out.text = rest.join("\n").replace(/^\n+/, "");
@@ -120,11 +135,11 @@ function inline(t) {
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
     .replace(/(^|\W)_([^_\s][^_]*)_(?=\W|$)/g, "$1<i>$2</i>")
     .replace(/~~([^~]+)~~/g, "<s>$1</s>")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "<u>$1</u>");
+    .replace(/\[([^\][]{1,500})\]\([^()]{0,2000}\)/g, "<u>$1</u>");
 }
 /** A slide's words as HTML. Pictures and charts come as placeholders that are filled in once drawn (hydrate). */
 function md(text) {
-  const lines = String(text ?? "").split("\n");
+  const lines = lf(text).split("\n");
   let html = "";
   let i = 0;
   while (i < lines.length) {
@@ -185,7 +200,9 @@ function md(text) {
       while (open.length) html += open.pop();
       continue;
     }
-    const para = [];
+    // The first line is always taken, so a line that looks like the start of a table or a heading
+    // but is not one ("| a") can't stop the loop from moving on.
+    const para = [lines[i++].trim()];
     while (i < lines.length && lines[i].trim() && !/^(\s*)([-*+]|\d+[.)])(\s+|$)|^\||^>|^!|^#{3,6}\s/.test(lines[i].trim())) para.push(lines[i++].trim());
     html += `<p>${para.map(inline).join("<br>")}</p>`;
   }

@@ -884,14 +884,19 @@ const showOnComputer = (where) => act(() => talqava.library.show(where));
 const launch = (d) => act(() => talqava.library.launch(d.id));
 
 // Dragging files and folders onto a folder moves them; holding Option (Alt) copies them instead.
+// What is being dragged is kept here, not read back from the drag: another web page can make a drag that claims to be
+// library items, and dropping it must not move or copy anything (F120).
 const DRAG = "application/x-talqava-items";
+let dragging = null;
 function dragFrom(el, item) {
   el.draggable = true;
   el.addEventListener("dragstart", (e) => {
     const items = L.picked.has(keyOf(item)) ? [...L.picked].map(itemOf) : [item];
-    e.dataTransfer.setData(DRAG, JSON.stringify(items));
+    dragging = items;
+    e.dataTransfer.setData(DRAG, "1");
     e.dataTransfer.effectAllowed = "copyMove";
   });
+  el.addEventListener("dragend", () => (dragging = null));
   return el;
 }
 function dropOn(el, folderPath) {
@@ -908,9 +913,10 @@ function dropOn(el, folderPath) {
     e.preventDefault();
     e.stopPropagation();
     document.body.classList.remove("dropping");
-    const raw = e.dataTransfer.getData(DRAG);
-    if (raw) {
-      const items = JSON.parse(raw).filter((i) => i.path !== folderPath);
+    const held = dragging;
+    dragging = null;
+    if (e.dataTransfer.types.includes(DRAG)) {
+      const items = (held ?? []).filter((i) => i.path !== folderPath);
       if (items.length) await (e.altKey ? copyItems(items, folderPath) : moveTo(items, folderPath));
     } else if (e.dataTransfer.files.length) libUpload(await droppedFiles(e.dataTransfer), folderPath);
   });

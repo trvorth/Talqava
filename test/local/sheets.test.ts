@@ -79,6 +79,15 @@ test("the sheet engine works out formulas, and says plainly when one cannot be w
   delete after.sheets[0].cells.B5;
   after.sheets[1].cells.A2 = "5%";
   assert.deepEqual(diffFiles(file, after), [{ sheet: "Forecast", ref: "B3", from: "18400", to: "19150" }, { sheet: "Forecast", ref: "B5", from: "$3,150", to: "" }, { sheet: "Rates", ref: "A2", from: "", to: "5%" }]);
+
+  // Changes that are not cells are shown too, because accepting takes the whole version; a lock taken off is marked.
+  const sneaky = parseFile(text);
+  sneaky.sheets[0].locks = [];
+  sneaky.sheets[0].hiddenRows = [4];
+  const seen = diffFiles(file, sneaky);
+  assert.ok(seen.every((c) => c.setting && c.ref === ""));
+  assert.ok(seen.some((c) => c.to === "!hide row 5"));
+  assert.ok(seen.some((c) => c.unlocks && c.from === "!lock A1:F1"));
 });
 
 test("an agent reads results and changes cells under the file's rules; locked cells are never changed", async () => {

@@ -57,6 +57,8 @@ function lastLogLines() {
   }
 }
 
+const launchToken = require("node:crypto").randomBytes(32).toString("hex");
+
 async function startServer() {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
@@ -75,6 +77,9 @@ async function startServer() {
     TALQAVA_DATA_DIR: dataDir,
     HOST,
     PORT: String(port),
+    // A new secret each launch: only this window (and programs of this account that read the data folder) can use
+    // the server's port, not other accounts or programs on the computer.
+    TALQAVA_LAUNCH_TOKEN: launchToken,
     PATH: [...extra, process.env.PATH || (process.platform === "win32" ? "" : "/usr/bin:/bin:/usr/sbin:/sbin")].filter(Boolean).join(path.delimiter),
   };
   server = spawn(process.execPath, [path.join(serverDir, "src", "local", "main.ts")], { cwd: serverDir, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -142,7 +147,8 @@ function showWindow() {
     show: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, plugins: true }, // plugins: the built-in PDF viewer, for previews in the library
   });
-  win.loadURL(url);
+  // The first page carries the launch secret once; the server turns it into a cookie and takes it out of the address.
+  win.loadURL(`${url}/?launch=${launchToken}`);
   win.once("ready-to-show", () => win.show());
   // Links to other sites open in the person's own browser.
   win.webContents.setWindowOpenHandler(({ url: target }) => {

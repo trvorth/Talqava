@@ -96,6 +96,10 @@ export interface ActionDef {
   summary: string;
   /** For a change that reaches other people (sending an email): the owner is asked every time, whatever their rule. */
   alwaysAsk?: boolean;
+  /** For a change that reaches other people only with some inputs (a calendar invitation): such a call is a send, and asks. */
+  sends?(input: Record<string, any>): boolean;
+  /** What the owner is shown on the approval card: who it goes to and what it says, read from the service (F39). */
+  preview?(connection: Connection, input: Record<string, any>): Promise<string>;
   properties: Record<string, unknown>;
   required?: string[];
   run(connection: Connection, input: Record<string, any>): Promise<string>;
@@ -261,10 +265,10 @@ export function listServices() {
  * What kind of step one of the kit's tools is, by its name: reading, changing something, sending something to a
  * person outside (an email, a reply to a customer), or deleting. Nothing for a tool that is not the kit's.
  */
-export function toolActionKind(name: string): "read" | "change" | "send" | "delete" | null {
+export function toolActionKind(name: string, input?: unknown): "read" | "change" | "send" | "delete" | null {
   const [service, action] = name.split("__");
   const found = registry.find((d) => d.id === service)?.actions.find((a) => a.name === action);
-  return !found ? null : found.kind === "read" ? "read" : found.kind === "destructive" ? "delete" : found.alwaysAsk ? "send" : "change";
+  return !found ? null : found.kind === "read" ? "read" : found.kind === "destructive" ? "delete" : found.alwaysAsk || found.sends?.((input ?? {}) as Record<string, any>) ? "send" : "change";
 }
 export const changeRules = () => CHANGE_RULES.map((id) => ({ id, words: CHANGE_WORDS[id] }));
 
@@ -291,6 +295,10 @@ export async function connectService(id: string, input: { values?: unknown; rule
     rule: CHANGE_RULES.includes(input.rule as ChangeRule) ? (input.rule as ChangeRule) : (before?.rule ?? "ask"),
     addedAt: before?.addedAt ?? new Date().toISOString(),
     checkedAt: new Date().toISOString(),
+    // Signing in again keeps which agents may use the account and which actions the owner switched off (F85).
+    ...(before?.agents ? { agents: before.agents } : {}),
+    ...(before?.off ? { off: before.off } : {}),
+    ...(before?.users ? { users: before.users } : {}),
   };
   store([...all.filter((c) => c.id !== connection.id), connection]);
   audit({ actor: "owner", actorName: "You", kind: "integration", action: `Connected ${def.name}`, detail: label });
@@ -427,15 +435,30 @@ export function serviceTools(agent?: string): Tool[] {
           description: `${def.name}: ${action.description}${action.kind === "read" ? "" : action.kind === "destructive" ? " This cannot be undone, so the owner is always asked first." : " This changes the owner's account; say what you changed in your report."}`,
           properties: { ...action.properties, ...(several ? { account: { type: "string", description: `Which account: ${mine.map((c) => c.label).join(", ")}.` } } : {}) },
           required: action.required ?? [],
+          // What it does, whatever the account's setting: an "auto" account skips asking, never the checkpoint's
+          // outside-content and organization rules (F12).
+          effect: (input) => (action.kind === "read" ? "read" : action.kind === "destructive" ? "delete" : action.alwaysAsk || action.sends?.(input) ? "send" : "change"),
           needsApproval: (input) => {
             if (action.kind === "read") return false;
-            if (action.kind === "destructive" || action.alwaysAsk) return true;
+            if (action.kind === "destructive" || action.alwaysAsk || action.sends?.(input)) return true;
             try {
               return which(def.id, input.account, agent).rule !== "auto";
             } catch {
               return true;
             }
           },
+          // The approval card shows what really happens, not only the tool's name and an id (F39).
+          ...(action.preview
+            ? {
+                describe: async (input: Record<string, any>) => {
+                  try {
+                    return await action.preview!(await fresh(which(def.id, input.account, agent)), input);
+                  } catch (err) {
+                    return `Could not read what this would send (${(err as Error).message}). Check it in ${def.name} before you allow it.`;
+                  }
+                },
+              }
+            : {}),
           async run(input) {
             const connection = await fresh(which(def.id, input.account, agent));
             if (connection.off?.includes(action.name)) throw new Error(`On ${def.name} (${connection.label}) the owner switched this off: ${action.summary.toLowerCase()}. Say in your report what you would have done.`);
@@ -676,6 +699,10 @@ async function signedIn(def: ServiceDef, p: Pending, values: Record<string, stri
     rule: CHANGE_RULES.includes(p.rule as ChangeRule) ? (p.rule as ChangeRule) : (before?.rule ?? "ask"),
     addedAt: before?.addedAt ?? new Date().toISOString(),
     checkedAt: new Date().toISOString(),
+    // Signing in again keeps which agents may use the account and which actions the owner switched off (F85).
+    ...(before?.agents ? { agents: before.agents } : {}),
+    ...(before?.off ? { off: before.off } : {}),
+    ...(before?.users ? { users: before.users } : {}),
   };
   store([...all.filter((c) => c.id !== connection.id), connection]);
   audit({ actor: "owner", actorName: "You", kind: "integration", action: `Connected ${def.name}`, detail: `${label}, signed in through the browser` });

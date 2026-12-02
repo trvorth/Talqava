@@ -186,6 +186,8 @@ and open <http://localhost:8787>. Tailscale, or an HTTPS reverse proxy such as C
 | Appearance | Account menu → Look | Light (default), dark, or match your computer |
 | Password | `TALQAVA_PASSWORD` in `.env` | Required off `localhost` |
 | Address | `HOST`, `PORT` in `.env` | Default `127.0.0.1:8787` |
+| Trusted proxy | `TALQAVA_TRUST_PROXY` in `.env` | The address of a reverse proxy in front of Talqava (e.g. `127.0.0.1`), so "approved networks" judges the real visitor's address from `X-Forwarded-For`. Without it, everyone coming through the proxy counts as this computer |
+| Other names | `TALQAVA_HOSTS` in `.env` | Names a reverse proxy on the same machine forwards, comma-separated (e.g. `talqava.example.com`). Talqava on `127.0.0.1` answers only to `localhost` and these |
 | Data folder | `TALQAVA_DATA_DIR` in `.env` | Default `./data` |
 
 ## For developers

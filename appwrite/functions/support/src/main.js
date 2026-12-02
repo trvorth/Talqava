@@ -56,6 +56,14 @@ async function support({ res, log, error }, me, got, asService) {
   if (message.length > 20000) return res.json({ error: "That message is too long. Keep it under 20,000 characters." }, 400);
   const subject = String(got.subject ?? "").trim().slice(0, 120);
   const appVersion = String(got.appVersion ?? "").slice(0, 20);
+  // At most five messages an hour and twenty a day from one account, so nobody can flood the table or the inbox (F65).
+  try {
+    const since = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const count = async (hours) => (await new TablesDB(asService).listRows({ databaseId: DB, tableId: "support", queries: [Query.equal("userId", me.$id), Query.greaterThan("$createdAt", since(hours)), Query.limit(25)] })).rows.length;
+    if ((await count(1)) >= 5 || (await count(24)) >= 20) return res.json({ error: "You have sent several messages recently. We read every one; please wait a while before sending another." }, 429);
+  } catch (err) {
+    error(String(err?.message ?? err));
+  }
   try {
     await new TablesDB(asService).createRow({ databaseId: DB, tableId: "support", rowId: ID.unique(), data: { userId: me.$id, email: me.email, subject, message, appVersion }, permissions: [] });
   } catch (err) {
@@ -75,13 +83,18 @@ async function support({ res, log, error }, me, got, asService) {
 async function deleteAccount({ res, error }, me, got, asCaller, asService) {
   if (got.confirm !== "DELETE") return res.json({ error: "Type DELETE to delete your account." }, 400);
   try {
-    const storage = new Storage(asCaller);
+    // Only the person's own backups: a file someone else shared with every user is not theirs to delete, and must not
+    // stop the deletion either (F45). The service looks through every file; each one owned by this person goes.
+    const storage = new Storage(asService);
     const db = new TablesDB(asService);
-    for (;;) {
-      const { files } = await storage.listFiles({ bucketId: BUCKET, queries: [Query.limit(100)] });
-      if (!files.length) break;
-      for (const file of files) await storage.deleteFile({ bucketId: BUCKET, fileId: file.$id });
+    const mine = [];
+    for (let cursor = null; ; ) {
+      const { files } = await storage.listFiles({ bucketId: BUCKET, queries: [Query.limit(100), ...(cursor ? [Query.cursorAfter(cursor)] : [])] });
+      mine.push(...files.filter((f) => ownerOf(f) === me.$id));
+      if (files.length < 100) break;
+      cursor = files.at(-1).$id;
     }
+    for (const file of mine) await storage.deleteFile({ bucketId: BUCKET, fileId: file.$id });
     await db.deleteRows({ databaseId: DB, tableId: "backups", queries: [Query.equal("userId", me.$id)] });
     // Everything the person keeps on Amazon S3: their whole folder there, and its rows here.
     await removePersonSpace(me, asService);
@@ -134,6 +147,8 @@ async function keepToPlan({ req, res, log, error }) {
     const owner = ownerOf(file);
     // A file that names no owner could not be counted against anyone's plan.
     if (!owner) return (log(`Removed ${file.$id}: it names no owner`), await remove(file.$id), res.json({ removed: 1 }));
+    // A backup is its owner's alone: one that also lets anyone else read, change or delete it is removed (F45).
+    if ((file.$permissions ?? []).some((p) => !p.endsWith(`("user:${owner}")`))) return (log(`Removed ${file.$id}: it was shared beyond its owner`), await remove(file.$id), res.json({ removed: 1 }));
     await db.upsertRow({ databaseId: DB, tableId: "backups", rowId: file.$id, data: { userId: owner, fileId: file.$id, bytes: file.sizeOriginal, receivedAt: file.$createdAt }, permissions: [] });
     const plan = await planOf(new Users(service), owner);
     const { rows } = await db.listRows({ databaseId: DB, tableId: "backups", queries: [Query.equal("userId", owner), Query.orderDesc("receivedAt"), Query.limit(500)] });
@@ -157,7 +172,10 @@ async function keepToPlan({ req, res, log, error }) {
   }
 }
 
-/** Removes uploads that began over two hours ago and never finished. The app's slowest upload takes less than one. */
+/**
+ * Removes uploads that began over two hours ago and never finished (the app's slowest upload takes less than one), and
+ * any account's unfinished uploads beyond its newest two, however new, so one account cannot hold many (F122).
+ */
 async function clearUnfinished({ req, res, error }) {
   const storage = new Storage(client().setKey(req.headers["x-appwrite-key"]));
   const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -165,11 +183,20 @@ async function clearUnfinished({ req, res, error }) {
   try {
     const unfinished = [];
     for (let cursor = null; ; ) {
-      const { files } = await storage.listFiles({ bucketId: BUCKET, queries: [Query.greaterThan("chunksTotal", 1), Query.lessThan("$createdAt", ago(2)), Query.greaterThan("$createdAt", ago(24 * 30)), Query.limit(100), ...(cursor ? [Query.cursorAfter(cursor)] : [])] });
+      const { files } = await storage.listFiles({ bucketId: BUCKET, queries: [Query.greaterThan("chunksTotal", 1), Query.greaterThan("$createdAt", ago(24 * 30)), Query.orderDesc("$createdAt"), Query.limit(100), ...(cursor ? [Query.cursorAfter(cursor)] : [])] });
       unfinished.push(...files.filter((f) => f.chunksUploaded < f.chunksTotal));
       if (files.length < 100) break;
       cursor = files.at(-1).$id;
     }
+    const seen = new Map();
+    const old = ago(2);
+    const extra = unfinished.filter((f) => {
+      const n = (seen.get(ownerOf(f) ?? "") ?? 0) + 1;
+      seen.set(ownerOf(f) ?? "", n);
+      return f.$createdAt < old || n > 2 || !ownerOf(f);
+    });
+    unfinished.length = 0;
+    unfinished.push(...extra);
     // One that cannot be removed now is tried again next time; it does not hold up the others.
     for (const f of unfinished) await storage.deleteFile({ bucketId: BUCKET, fileId: f.$id }).then(() => removed++, (err) => error(String(err?.message ?? err)));
     return res.json({ removed });

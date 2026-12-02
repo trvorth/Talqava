@@ -13,7 +13,10 @@ import { execFile } from "node:child_process";
 import { levelOf, policy } from "../sensitivity.ts";
 import type { Asked } from "./asked.ts";
 
-export async function libraryRoutes({ req, res, url, parts, route, body, send, attempt }: Asked): Promise<boolean> {
+/** Kinds of file Talqava opens in this computer's own app: documents, pictures, music and video, never programs (F7). */
+const LAUNCHABLE = new Set(["pdf", "txt", "md", "csv", "tsv", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "key", "pages", "numbers", "png", "jpg", "jpeg", "gif", "webp", "heic", "tif", "tiff", "bmp", "svg", "mp3", "m4a", "wav", "aac", "flac", "ogg", "mp4", "mov", "m4v", "webm", "avi", "epub"]);
+
+export async function libraryRoutes({ req, res, url, parts, route, body, me, send, attempt }: Asked): Promise<boolean> {
   const org = orgs.active();
   // A file dropped into the library arrives as it is, not as JSON.
   if (route === "POST library" && parts[1] === "upload") {
@@ -95,8 +98,11 @@ export async function libraryRoutes({ req, res, url, parts, route, body, send, a
   }
   if (route === "POST library" && parts[1] === "launch") {
     // Opens a file in the app this computer uses for it (Preview, Word, Excel…).
+    // Only the owner or an administrator, and only a document, picture or recording by the name it has on disk now.
+    if (me && me.role !== "owner" && me.role !== "admin") throw new HttpError(403, "Only the owner or an administrator opens files on the computer Talqava runs on.");
     return send(res, 200, await attempt(() => {
       const { full } = library.file(org, Number(body.id));
+      if (!LAUNCHABLE.has(path.extname(full).slice(1).toLowerCase())) throw new Error("Talqava opens documents, pictures, music and videos this way. Open this kind of file from your computer's own file browser.");
       const [command, args] = process.platform === "darwin" ? ["open", [full]] : process.platform === "win32" ? ["explorer.exe", [full]] : ["xdg-open", [full]];
       execFile(command, args, () => {});
       return { ok: true };

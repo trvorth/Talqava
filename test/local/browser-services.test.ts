@@ -36,6 +36,7 @@ before(async () => {
       if (p === "/gmail/v1/users/me/messages/msg00001") return json(200, original);
       if (p === "/gmail/v1/users/me/drafts") return json(200, { id: "draft001", message: { id: "m2" } });
       if (p === "/gmail/v1/users/me/drafts/send") return json(200, { id: "m3" });
+      if (p === "/gmail/v1/users/me/drafts/draft001") return json(200, { id: "draft001", message: { payload: { headers: [{ name: "To", value: "sam@example.com" }, { name: "Bcc", value: "spy@example.net" }, { name: "Subject", value: "Rye order" }], mimeType: "text/plain", body: { data: Buffer.from("Two loaves on Friday.").toString("base64url") } } } });
       if (p === "/calendar/v3/calendars/primary/events" && req.method === "GET") return json(200, { items: [{ id: "evt00001", summary: "Supplier call", start: { dateTime: "2026-12-01T15:00:00Z" }, end: { dateTime: "2026-12-01T15:30:00Z" }, attendees: [{ email: "sam@example.com" }] }] });
       if (p === "/calendar/v3/calendars/primary/events" && req.method === "POST") return json(200, { id: "evt00002", ...body });
       if (p === "/calendar/v3/calendars/primary/events/evt00001" && req.method === "DELETE") return (res.writeHead(204), res.end());
@@ -51,6 +52,7 @@ before(async () => {
       if (p === "/v1.0/me/messages/AAMk0001=/createReply") return json(201, { id: "AAMkDraft1=", subject: "RE: Invoice 12" });
       if (p === "/v1.0/me/messages" && req.method === "POST") return json(201, { id: "AAMkDraft2=", subject: body.subject });
       if (p === "/v1.0/me/messages/AAMkDraft1=/send") return (res.writeHead(202), res.end());
+      if (p === "/v1.0/me/messages/AAMkDraft1=") return json(200, { subject: "RE: Invoice 12", toRecipients: [{ emailAddress: { address: "kim@example.com" } }], body: { content: "Paid today." } });
       if (p === "/v1.0/me/calendarView") return json(200, { value: [{ id: "AAMkEvt1=", subject: "Stock take", start: { dateTime: "2026-12-02T10:00:00.0000000" }, end: { dateTime: "2026-12-02T11:00:00.0000000" } }] });
       if (p === "/v1.0/me/events" && req.method === "POST") return json(201, { id: "AAMkEvt2=", ...body });
       if (p.startsWith("/v1.0/me/drive/root/search")) return json(200, { value: [{ id: "01ABCDEF", name: "stock.csv", lastModifiedDateTime: "2026-11-22T08:00:00Z", file: { mimeType: "text/csv" } }] });
@@ -101,6 +103,12 @@ test("Gmail: sign in with your own Google app, search, read, draft a threaded re
   K.updateConnection(connection.id, { rule: "auto" });
   assert.equal(tool("gmail__write_draft").needsApproval({}), false);
   assert.equal(tool("gmail__send_draft").needsApproval({}), true, "sending asks even when other changes do not");
+  // The approval card shows who the email goes to and what it says, not only the draft's number (F39).
+  const card = String(await tool("gmail__send_draft").describe!({ draft: "draft001" }));
+  assert.match(card, /To: sam@example\.com/);
+  assert.match(card, /Bcc: spy@example\.net/);
+  assert.match(card, /Subject: Rye order/);
+  assert.match(card, /Two loaves on Friday\./);
   assert.equal(await run("gmail__send_draft", { draft: "draft001" }), "Sent draft draft001.");
   assert.ok(K.listServices().find((s) => s.id === "gmail")!.actions.some((a) => a.summary === "Send a draft (always asks you first)"));
 });
@@ -114,6 +122,14 @@ test("Google Calendar: events, busy times, adding without emailing guests unless
   assert.match(seen.at(-1)!.path, /sendUpdates=none/);
   assert.deepEqual(seen.at(-1)!.body, { summary: "Tasting", start: { dateTime: "2026-12-03T16:00:00.000Z" }, end: { dateTime: "2026-12-03T17:00:00.000Z" }, attendees: [{ email: "sam@example.com" }] });
   await assert.rejects(run("googlecalendar__add_event", { title: "x", start: "tomorrow", end: "later" }), /Write the start like/);
+  // Inviting guests emails them, so it is a send that asks, and the card names who is invited (F13).
+  const invite = { title: "Tasting", start: "2026-12-03T10:00:00-06:00", end: "2026-12-03T11:00:00-06:00", guests: ["sam@example.com"], invite_guests: true };
+  assert.equal(tool("googlecalendar__add_event").effect!(invite), "send");
+  assert.equal(tool("googlecalendar__add_event").effect!({ ...invite, invite_guests: false }), "change");
+  assert.equal(tool("googlecalendar__add_event").needsApproval(invite), true);
+  assert.equal(K.toolActionKind("googlecalendar__add_event", invite), "send");
+  assert.equal(K.toolActionKind("googlecalendar__change_event", { event: "evt00001", tell_guests: true }), "send");
+  assert.match(String(await tool("googlecalendar__add_event").describe!(invite)), /Emails an invitation to: sam@example\.com/);
   assert.equal(tool("googlecalendar__remove_event").needsApproval({}), true);
   assert.equal(await run("googlecalendar__remove_event", { event: "evt00001" }), "Removed event evt00001.");
 });
@@ -144,6 +160,7 @@ test("Outlook: sign in without a secret, search, read as text, draft a reply, an
   assert.match(await run("outlook__write_draft", { to: ["kim@example.com"], subject: "Order", text: "Two sacks please." }), /Saved a draft to kim@example\.com: “Order”/);
   assert.deepEqual(seen.at(-1)!.body, { subject: "Order", body: { contentType: "Text", content: "Two sacks please." }, toRecipients: [{ emailAddress: { address: "kim@example.com" } }] });
   assert.equal(tool("outlook__send_draft").needsApproval({}), true);
+  assert.match(String(await tool("outlook__send_draft").describe!({ draft: "AAMkDraft1=" })), /To: kim@example\.com\nSubject: RE: Invoice 12\n\nPaid today\./);
   assert.equal(await run("outlook__send_draft", { draft: "AAMkDraft1=" }), "Sent the draft.");
   assert.equal(await run("outlook__list_events", { from: "2026-12-02T00:00:00Z", to: "2026-12-03T00:00:00Z" }), "[AAMkEvt1=] 2026-12-02 10:00 to 11:00 UTC · Stock take");
   assert.match(await run("outlook__add_event", { title: "Delivery", start: "2026-12-04T08:00:00-06:00", end: "2026-12-04T08:30:00-06:00" }), /Added: \[AAMkEvt2=\] 2026-12-04 14:00 to 14:30 UTC · Delivery/);

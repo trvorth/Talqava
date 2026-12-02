@@ -20,7 +20,7 @@ import { audit } from "../audit.ts";
 import type { Asked } from "./asked.ts";
 
 // Connections: the outside tools agents work with. Git is the first.
-export async function integrationsRoutes({ req, res, url, parts, route, body, send, attempt }: Asked): Promise<boolean> {
+export async function integrationsRoutes({ req, res, url, parts, route, body, me, send, attempt }: Asked): Promise<boolean> {
   if (route === "GET integrations" && !parts[1]) return send(res, 200, await listIntegrations());
   // A service the owner would like and Talqava does not offer: noted on this computer, so it can be counted.
   if (route === "POST integrations" && parts[1] === "wanted") {
@@ -39,7 +39,8 @@ export async function integrationsRoutes({ req, res, url, parts, route, body, se
     // which both Google and Microsoft accept for an app on the owner's own machine (Microsoft ignores its port).
     const redirect = `${req.headers["x-forwarded-proto"] === "https" ? "https" : "http"}://${String(req.headers.host).replace(/^127\.0\.0\.1(?=:|$)/, "localhost")}/api/oauth/callback`;
     if (route === "GET integrations" && !parts[2]) return send(res, 200, { services: listServices(), rules: changeRules(), redirect });
-    if (route === "GET integrations" && parts[2] && parts[3] === "recent") return send(res, 200, await attempt(() => ({ recent: recentUse(parts[2]) })));
+    // Recent use comes from the activity log, which members may not read (F91).
+    if (route === "GET integrations" && parts[2] && parts[3] === "recent") return send(res, 200, await attempt(() => ({ recent: me?.role === "member" ? [] : recentUse(parts[2]) })));
     if (route === "POST integrations" && parts[2] && parts[3] === "sign-in") return send(res, 200, await attempt(async () => startBrowserSignIn(parts[2], body, redirect)));
     if (route === "POST integrations" && parts[2] && parts[3] === "connect") return send(res, 200, await attempt(() => connectService(parts[2], body)));
     if (route === "POST integrations" && parts[2] === "check") return send(res, 200, await checkConnections());

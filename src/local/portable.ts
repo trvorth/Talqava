@@ -11,6 +11,20 @@ import { orgs } from "./orgs.ts";
 import { addMarketBot, loadMarketplace } from "./marketplace.ts";
 import { audit } from "./audit.ts";
 
+/** The powers an agent may bring in an organization file: none of them runs anything or reaches outside services. */
+export const IMPORTED_POWERS = ["web", "files", "memory", "skills", "search"];
+
+/**
+ * An agent from an organization file arrives safe, as agents shared any other way do (the catalogue, cloud sync): it
+ * keeps only powers that cannot run commands, call APIs with stored keys or use connected services, it asks before
+ * every change, and it uses this app's default model. The owner turns more on, one agent at a time (F3).
+ */
+export function arrivesSafely(file: string): string {
+  const agent = (parse(file) ?? {}) as Record<string, unknown>;
+  const powers = Array.isArray(agent.powers) ? agent.powers.map(String).filter((p) => IMPORTED_POWERS.includes(p)) : [];
+  return stringify({ ...agent, powers, approvals: "ask-before-changes", model: "default" });
+}
+
 export const FORMAT = "talqava-organization";
 export const VERSION = 1;
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -100,9 +114,10 @@ export function importOrg(text: unknown): { org: ReturnType<typeof orgs.active>;
     } catch (err) {
       throw new Error(`The agent "${id}" in that file is not valid: ${(err as Error).message}`);
     }
-    if (crew.get(id)?.source !== "personal") bring.set(id, file);
-    // The owner already has their own version: theirs stays. It is worth saying only when the two differ.
-    else if (ownFile(id).trim() !== file.trim()) kept.push(id);
+    // An agent this app already has (its own, a starter or a Marketplace one) stays as it is: a file shared by someone
+    // else never replaces it (F3). It is worth saying only when the two differ.
+    if (!crew.has(id)) bring.set(id, arrivesSafely(file));
+    else if (crew.get(id)?.source !== "personal" || ownFile(id).trim() !== file.trim()) kept.push(id);
   }
   for (const p of positions) {
     const id = String(p?.agent ?? "");

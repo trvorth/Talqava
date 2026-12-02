@@ -7,6 +7,9 @@ import { changes } from "./git.ts";
 import type { QuestCopy } from "./git.ts";
 import type { QuestCheck } from "./templates.ts";
 import { fill } from "./templates.ts";
+import { refusedCommand } from "./safety.ts";
+import { inBox } from "./sandbox.ts";
+import { guardrails } from "./guardrails.ts";
 
 export interface CheckItem {
   label: string;
@@ -67,9 +70,16 @@ function runCommand(command: string, cwd: string, timeoutMs: number): Promise<{ 
   for (const key of Object.keys(env)) if (new RegExp(`^(ANTHROPIC_|${BRAND.envPrefix}PASSWORD)`).test(key)) delete env[key];
   // The command runs on its own, not as part of whatever test run started the app.
   delete env.NODE_TEST_CONTEXT;
-  return new Promise((resolve) => {
-    const child = spawn("bash", ["-c", command], { cwd, env, detached: true });
-    let output = "";
+  // A check command is typed by a person but runs in a copy the agent has just changed, so it gets the same floors
+  // as an agent's command: the organization's rule, the never-run list and the safety box (F6, F31).
+  if (guardrails().commands === "never") return Promise.resolve({ code: null, output: "Not run: this organization's rules say agents never run commands on this computer." });
+  // Where every command asks a person first, a check command nobody approved is not run either; the owner runs it.
+  if (guardrails().commands === "ask") return Promise.resolve({ code: null, output: `Not run: this organization's rules say commands ask a person first. Run \`${command.slice(0, 200)}\` yourself in the task's copy to check it.` });
+  const refused = refusedCommand(command);
+  if (refused) return Promise.resolve({ code: null, output: refused });
+  return inBox(command, cwd).then((box) => new Promise((resolve) => {
+    const child = spawn("bash", ["-c", box.command], { cwd, env, detached: true });
+    let output = box.note ? `${box.note}\n` : "";
     const collect = (chunk: Buffer) => {
       if (output.length < 200_000) output += chunk;
     };
@@ -84,9 +94,10 @@ function runCommand(command: string, cwd: string, timeoutMs: number): Promise<{ 
     child.on("error", (err) => (output += `\n[could not start: ${err.message}]`));
     child.on("close", (code) => {
       clearTimeout(timer);
+      box.done();
       resolve({ code, output });
     });
-  });
+  }));
 }
 
 export async function runChecks(ctx: CheckContext): Promise<CheckResult> {

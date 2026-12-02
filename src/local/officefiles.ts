@@ -5,6 +5,7 @@
 // hidden columns and rows. What is not: page layout, pictures, charts and comments.
 import zlib from "node:zlib";
 import { unzip } from "./library.ts";
+import { cleanXml, xmlAttr, xmlElements, xmlFirst } from "./xml-scan.ts";
 import { colIndex, colName, compute, emptySheet, extent, formatOf, formatParts, goodFormat, isError, parseFile, parseRange, parseRef, rangeName, refName, show, styleAt, writeFile, emptyFile, CURRENCIES, MAX_COLS, MAX_ROWS } from "../../public/sheet-engine.js";
 import type { SheetFile } from "../../public/sheet-engine.js";
 
@@ -122,26 +123,31 @@ export function toDocx(title: string, markdown: string): Buffer {
 
 /** A Word file's text as Markdown: headings, lists, tables, bold and italic. Everything else is left behind. */
 export function fromDocx(buffer: Buffer): { title: string; markdown: string } {
-  const doc = unzip(buffer).get("word/document.xml")?.().toString("utf8");
-  if (!doc) throw new Error("That does not look like a Word file (.docx).");
+  const raw = unzip(buffer).get("word/document.xml")?.().toString("utf8");
+  if (!raw) throw new Error("That does not look like a Word file (.docx).");
+  // Read tag by tag: a crafted file can't make the reading take longer than its length (finding F107).
+  const doc = cleanXml(raw);
   const textOf = (p: string) =>
-    [...p.matchAll(/<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g)]
+    xmlElements(p, ["w:r"])
+      .map((run) => run.inner)
       .map((r) => {
-        const t = [...r[1].matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\/>/g)].map((m) => (m[1] !== undefined ? unxml(m[1]) : m[0].startsWith("<w:tab") ? " " : "\n")).join("");
+        const t = xmlElements(r, ["w:t", "w:tab", "w:br"], { empty: true }).map((m) => (m.name === "w:t" ? unxml(m.inner) : m.name === "w:tab" ? " " : "\n")).join("");
         if (!t.trim()) return t;
-        const bold = /<w:b(\s[^>]*)?\/>/.test(r[1]) && !/<w:b w:val="(0|false)"/.test(r[1]);
-        const italic = /<w:i(\s[^>]*)?\/>/.test(r[1]) && !/<w:i w:val="(0|false)"/.test(r[1]);
+        const bold = /<w:b(\s[^>]*)?\/>/.test(r) && !/<w:b w:val="(0|false)"/.test(r);
+        const italic = /<w:i(\s[^>]*)?\/>/.test(r) && !/<w:i w:val="(0|false)"/.test(r);
         return bold ? `**${t.trim()}**${/\s$/.test(t) ? " " : ""}` : italic ? `*${t.trim()}*${/\s$/.test(t) ? " " : ""}` : t;
       })
       .join("")
       .replace(/\*\*\*\*/g, "");
   const out: string[] = [];
   let title = "";
-  const body = /<w:body>([\s\S]*)<\/w:body>/.exec(doc)?.[1] ?? doc;
-  for (const block of body.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>|<w:p\b[^>]*>[\s\S]*?<\/w:p>|<w:p\b[^>]*\/>/g)) {
-    const b = block[0];
-    if (b.startsWith("<w:tbl")) {
-      const rows = [...b.matchAll(/<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/g)].map((r) => [...r[1].matchAll(/<w:tc>([\s\S]*?)<\/w:tc>/g)].map((c) => [...c[1].matchAll(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g)].map((p) => textOf(p[0]).replace(/\*\*/g, "")).join(" ").replace(/\|/g, "/").trim()));
+  const open = doc.indexOf("<w:body>");
+  const close = doc.lastIndexOf("</w:body>");
+  const body = open >= 0 && close > open ? doc.slice(open + 8, close) : doc;
+  for (const block of xmlElements(body, ["w:tbl", "w:p"], { empty: true })) {
+    const b = block.whole;
+    if (block.name === "w:tbl") {
+      const rows = xmlElements(b, ["w:tr"]).map((r) => xmlElements(r.inner, ["w:tc"]).map((c) => xmlElements(c.inner, ["w:p"]).map((p) => textOf(p.whole).replace(/\*\*/g, "")).join(" ").replace(/\|/g, "/").trim()));
       if (!rows.length) continue;
       const width = Math.max(...rows.map((r) => r.length));
       const line = (r: string[]) => `| ${Array.from({ length: width }, (_, i) => r[i] ?? "").join(" | ")} |`;
@@ -311,22 +317,29 @@ export function toXlsx(text: string): Buffer {
 /** An Excel file as a sheet file's text: each sheet's values, formulas, number formats, look, widths, merges and freezes. Charts are left behind. */
 export function fromXlsx(buffer: Buffer): string {
   const files = unzip(buffer);
-  const read = (name: string) => files.get(name)?.().toString("utf8") ?? "";
+  // Each part is inflated once, however many sheets point at it (finding F69).
+  const parts = new Map<string, string>();
+  const read = (name: string) => parts.get(name) ?? (parts.set(name, cleanXml(files.get(name)?.().toString("utf8") ?? "")).get(name) as string);
   const book = read("xl/workbook.xml");
   if (!book) throw new Error("That does not look like an Excel file (.xlsx).");
-  const shared = [...read("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => [...m[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => unxml(t[1])).join(""));
-  const rels = new Map([...read("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/g)].map((m) => [/Id="([^"]+)"/.exec(m[0])?.[1] ?? "", /Target="([^"]+)"/.exec(m[0])?.[1] ?? ""]));
+  // The XML is read tag by tag, never with patterns that can backtrack on a crafted file (finding F107).
+  const shared = xmlElements(read("xl/sharedStrings.xml"), ["si"]).map((m) => xmlElements(m.inner, ["t"]).map((t) => unxml(t.inner)).join(""));
+  const rels = new Map(xmlElements(read("xl/_rels/workbook.xml.rels"), ["Relationship"], { open: true }).map((m) => [xmlAttr(m.attrs, "Id") ?? "", xmlAttr(m.attrs, "Target") ?? ""]));
   // The looks cells point at, from styles.xml.
   const stylesXml = read("xl/styles.xml");
-  const customFmts = new Map([...stylesXml.matchAll(/<numFmt\b[^>]*numFmtId="(\d+)"[^>]*formatCode="([^"]*)"/g)].map((m) => [Number(m[1]), unxml(m[2])]));
-  const section = (tag: string) => /<(\w+:)?TAG\b[^>]*>([\s\S]*?)<\/(\w+:)?TAG>/.exec(stylesXml.replace(/TAG/g, tag))?.[0] ?? "";
-  const list = (block: string, tag: string) => [...block.matchAll(new RegExp(`<${tag}\\b[^>]*?(?:/>|>[\\s\\S]*?</${tag}>)`, "g"))].map((m) => m[0]);
+  const customFmts = new Map(
+    xmlElements(stylesXml, ["numFmt"], { open: true })
+      .filter((m) => xmlAttr(m.attrs, "numFmtId") && xmlAttr(m.attrs, "formatCode") !== undefined)
+      .map((m) => [Number(xmlAttr(m.attrs, "numFmtId")), unxml(xmlAttr(m.attrs, "formatCode")!)]),
+  );
+  const section = (tag: string) => xmlFirst(stylesXml, tag)?.whole ?? "";
+  const list = (block: string, tag: string) => xmlElements(block, [tag], { empty: true }).map((m) => m.whole);
   const rgb = (t: string) => ((m) => (m ? `#${m[1].slice(-6).toLowerCase()}` : ""))(/rgb="([0-9A-Fa-f]{6,8})"/.exec(t));
-  const fontList = list(/<fonts\b[\s\S]*?<\/fonts>/.exec(stylesXml)?.[0] ?? "", "font").map((f) => ({ b: /<b\/>|<b val="1"/.test(f), i: /<i\/>|<i val="1"/.test(f), u: /<u\b/.test(f), s: /<strike\b/.test(f), color: rgb(/<color\b[^>]*>/.exec(f)?.[0] ?? ""), size: Number(/<sz val="([\d.]+)"/.exec(f)?.[1] ?? 11) }));
-  const fillList = list(/<fills\b[\s\S]*?<\/fills>/.exec(stylesXml)?.[0] ?? "", "fill").map((f) => (/patternType="solid"/.test(f) ? rgb(/<fgColor\b[^>]*>/.exec(f)?.[0] ?? "") : ""));
-  const borderList = list(/<borders\b[\s\S]*?<\/borders>/.exec(stylesXml)?.[0] ?? "", "border").map((b) => ({ bl: /<left style=/.test(b), br: /<right style=/.test(b), bt: /<top style=/.test(b), bb: /<bottom style=/.test(b) }));
+  const fontList = list(section("fonts"), "font").map((f) => ({ b: /<b\/>|<b val="1"/.test(f), i: /<i\/>|<i val="1"/.test(f), u: /<u\b/.test(f), s: /<strike\b/.test(f), color: rgb(/<color\b[^>]*>/.exec(f)?.[0] ?? ""), size: Number(/<sz val="([\d.]+)"/.exec(f)?.[1] ?? 11) }));
+  const fillList = list(section("fills"), "fill").map((f) => (/patternType="solid"/.test(f) ? rgb(/<fgColor\b[^>]*>/.exec(f)?.[0] ?? "") : ""));
+  const borderList = list(section("borders"), "border").map((b) => ({ bl: /<left style=/.test(b), br: /<right style=/.test(b), bt: /<top style=/.test(b), bb: /<bottom style=/.test(b) }));
   void section;
-  const xfList = list(/<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(stylesXml)?.[0] ?? "", "xf").map((x) => {
+  const xfList = list(section("cellXfs"), "xf").map((x) => {
     const id = Number(/numFmtId="(\d+)"/.exec(x)?.[1] ?? 0);
     const format = id === 0 ? "plain" : (BUILTIN_FORMATS[id] ?? (customFmts.has(id) ? fromExcelFormat(customFmts.get(id)!) : "plain"));
     const font = fontList[Number(/fontId="(\d+)"/.exec(x)?.[1] ?? 0)] ?? fontList[0];
@@ -348,25 +361,30 @@ export function fromXlsx(buffer: Buffer): string {
   });
   const file: SheetFile = { sheets: [], names: {} } as SheetFile;
   const sheetNames: string[] = [];
-  for (const s of book.matchAll(/<sheet\b[^>]*>/g)) {
-    const name = unxml(/name="([^"]*)"/.exec(s[0])?.[1] ?? "Sheet");
+  const done = new Set<string>();
+  for (const s of xmlElements(book, ["sheet"], { open: true })) {
+    const name = unxml(xmlAttr(s.attrs, "name") ?? "Sheet");
+    const target = rels.get(xmlAttr(s.attrs, "r:id") ?? "") ?? "";
+    // A crafted file can point many sheets at one part; it is read once.
+    if (done.has(target)) continue;
+    done.add(target);
     sheetNames.push(name);
-    const target = rels.get(/r:id="([^"]+)"/.exec(s[0])?.[1] ?? "") ?? "";
     const data = read(`xl/${target.replace(/^\/?xl\//, "").replace(/^\//, "")}`);
     const sheet: any = emptySheet(name);
-    if (/state="(hidden|veryHidden)"/.test(s[0])) sheet.hidden = true;
+    if (/state="(hidden|veryHidden)"/.test(s.attrs)) sheet.hidden = true;
     // Formats and looks are gathered cell by cell, then written as runs down each column so the file stays short.
     const looks = new Map<string, { format: string; style: Record<string, unknown> }>();
-    for (const c of data.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const cellsXml = xmlElements(data, ["c"], { empty: true });
+    for (const c of cellsXml.map((e) => [e.whole, e.attrs, e.inner] as const)) {
       const at = parseRef(/r="([A-Z]+[0-9]+)"/.exec(c[1])?.[1] ?? "");
       if (!at || at.col >= MAX_COLS || at.row >= MAX_ROWS) continue;
       const xf = xfList[Number(/\ss="(\d+)"/.exec(c[1])?.[1] ?? 0)];
       if (xf && (xf.format !== "plain" || Object.keys(xf.style).length)) looks.set(refName(at.col, at.row), xf);
       const inner = c[2] ?? "";
       const type = /t="([^"]+)"/.exec(c[1])?.[1] ?? "n";
-      const formula = /<f\b[^>]*>([\s\S]*?)<\/f>/.exec(inner)?.[1];
-      const v = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1];
-      const raw = formula ? `=${unxml(formula)}` : type === "s" ? (shared[Number(v)] ?? "") : type === "inlineStr" ? [...inner.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => unxml(t[1])).join("") : type === "b" ? (v === "1" ? "TRUE" : "FALSE") : v !== undefined ? unxml(v) : "";
+      const formula = xmlFirst(inner, "f")?.inner || undefined;
+      const v = xmlFirst(inner, "v")?.inner;
+      const raw = formula ? `=${unxml(formula)}` : type === "s" ? (shared[Number(v)] ?? "") : type === "inlineStr" ? xmlElements(inner, ["t"]).map((t) => unxml(t.inner)).join("") : type === "b" ? (v === "1" ? "TRUE" : "FALSE") : v !== undefined ? unxml(v) : "";
       // Text that would read as something else (a number with leading zeros, a date) keeps its ' so it stays text.
       const kept = !formula && (type === "s" || type === "inlineStr" || type === "str") && raw !== "" && (/^[=']/.test(raw) || /^\d/.test(raw) || /^(true|false)$/i.test(raw)) ? `'${raw}` : raw;
       if (kept !== "") sheet.cells[refName(at.col, at.row)] = kept.slice(0, 2000);
@@ -391,33 +409,38 @@ export function fromXlsx(buffer: Buffer): string {
         }
       }
     }
-    for (const m of data.matchAll(/<col\b[^>]*>/g)) {
+    const hiddenCols = new Set<number>();
+    for (const m of xmlElements(data, ["col"], { open: true }).map((e) => [e.whole] as const)) {
       const [min, max] = [Number(/min="(\d+)"/.exec(m[0])?.[1] ?? 0), Number(/max="(\d+)"/.exec(m[0])?.[1] ?? 0)];
       const width = Number(/width="([\d.]+)"/.exec(m[0])?.[1] ?? 0);
       for (let c = min - 1; c < Math.min(max, MAX_COLS); c++) {
         if (/customWidth="1"/.test(m[0]) && width) sheet.cols[c] = Math.max(8, Math.min(1000, Math.round(width * 7)));
-        if (/hidden="1"/.test(m[0])) sheet.hiddenCols.push(c);
+        if (/hidden="1"/.test(m[0])) hiddenCols.add(c);
       }
     }
-    for (const m of data.matchAll(/<row\b[^>]*>/g)) {
+    // Each hidden column once, however many <col> lines name it (finding F69).
+    sheet.hiddenCols = [...hiddenCols].sort((a, b) => a - b);
+    const hiddenRows = new Set<number>();
+    for (const m of xmlElements(data, ["row"], { open: true }).map((e) => [e.whole] as const)) {
       const r = Number(/r="(\d+)"/.exec(m[0])?.[1] ?? 0) - 1;
       if (r < 0 || r >= MAX_ROWS) continue;
       const ht = Number(/ht="([\d.]+)"/.exec(m[0])?.[1] ?? 0);
       if (/customHeight="1"/.test(m[0]) && ht) sheet.rows[r] = Math.max(8, Math.min(1000, Math.round(ht / 0.75)));
-      if (/hidden="1"/.test(m[0])) sheet.hiddenRows.push(r);
+      if (/hidden="1"/.test(m[0])) hiddenRows.add(r);
     }
+    sheet.hiddenRows = [...hiddenRows].sort((a, b) => a - b);
     for (const m of data.matchAll(/<mergeCell ref="([A-Z]+\d+:[A-Z]+\d+)"/g)) {
       const r = parseRange(m[1]);
       if (r) sheet.merges.push(r);
     }
-    const pane = /<pane\b[^>]*state="frozen"[^>]*>/.exec(data)?.[0];
+    const pane = xmlElements(data, ["pane"], { open: true }).find((e) => /state="frozen"/.test(e.attrs))?.whole;
     if (pane) sheet.freeze = { rows: Math.min(50, Number(/ySplit="(\d+)"/.exec(pane)?.[1] ?? 0)), cols: Math.min(20, Number(/xSplit="(\d+)"/.exec(pane)?.[1] ?? 0)) };
     file.sheets.push(sheet);
     if (file.sheets.length >= 30) break;
   }
   if (!file.sheets.length) throw new Error("That Excel file has no sheets.");
   // Named ranges that point at one range on one sheet.
-  for (const m of book.matchAll(/<definedName\b[^>]*name="([^"]+)"[^>]*>([^<]+)<\/definedName>/g)) {
+  for (const m of xmlElements(book, ["definedName"]).filter((e) => xmlAttr(e.attrs, "name") && e.inner && !e.inner.includes("<")).map((e) => [e.whole, xmlAttr(e.attrs, "name")!, e.inner] as const)) {
     const name = unxml(m[1]);
     const where = /^'?(.+?)'?!\$?([A-Z]{1,2})\$?(\d+)(?::\$?([A-Z]{1,2})\$?(\d+))?$/.exec(unxml(m[2]).replace(/''/g, "'"));
     if (!where || name.startsWith("_xlnm")) continue;
@@ -553,27 +576,27 @@ export function toPptx(title: string, slides: PptSlide[]): Buffer {
 /** The slides of a PowerPoint file: each slide's title, its text as Markdown, and its speaker notes. */
 export function fromPptx(buffer: Buffer): { title: string; slides: PptSlide[] } {
   const files = unzip(buffer);
-  const read = (name: string) => files.get(name)?.().toString("utf8");
+  const read = (name: string) => ((x) => (x === undefined ? undefined : cleanXml(x)))(files.get(name)?.().toString("utf8"));
   const pres = read("ppt/presentation.xml");
   const presRels = read("ppt/_rels/presentation.xml.rels");
   if (!pres || !presRels) throw new Error("That does not look like a PowerPoint file (.pptx).");
-  const targets = (relsXml: string, base: string) => new Map([...relsXml.matchAll(/<Relationship\b[^>]*>/g)].map((m) => [/\bId="([^"]+)"/.exec(m[0])?.[1] ?? "", { type: /\bType="[^"]*\/([^"/]+)"/.exec(m[0])?.[1] ?? "", path: resolvePart(base, /\bTarget="([^"]+)"/.exec(m[0])?.[1] ?? "") }]));
-  const order = [...pres.matchAll(/<p:sldId\b[^>]*\br:id="([^"]+)"/g)].map((m) => m[1]);
+  const targets = (relsXml: string, base: string) => new Map(xmlElements(relsXml, ["Relationship"], { open: true }).map((e) => [e.whole] as const).map((m) => [/\bId="([^"]+)"/.exec(m[0])?.[1] ?? "", { type: /\bType="[^"]*\/([^"/]+)"/.exec(m[0])?.[1] ?? "", path: resolvePart(base, /\bTarget="([^"]+)"/.exec(m[0])?.[1] ?? "") }]));
+  const order = xmlElements(pres, ["p:sldId"], { open: true }).map((e) => xmlAttr(e.attrs, "r:id")).filter((id): id is string => !!id);
   const byId = targets(presRels, "ppt");
   /** A paragraph's words, with bold and italic kept. */
   const paraText = (p: string) =>
-    [...p.matchAll(/<a:r\b[^>]*>([\s\S]*?)<\/a:r>|<a:br\b[^>]*\/?>/g)]
+    xmlElements(p, ["a:r", "a:br"], { empty: true })
       .map((m) => {
-        if (m[1] === undefined) return " ";
-        const t = unxml([...m[1].matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/g)].map((x) => x[1]).join(""));
+        if (m.name === "a:br") return " ";
+        const t = unxml(xmlElements(m.inner, ["a:t"]).map((x) => x.inner).join(""));
         if (!t.trim()) return t;
-        const props = /<a:rPr\b[^>]*>/.exec(m[1])?.[0] ?? "";
+        const props = /<a:rPr\b[^>]*>/.exec(m.inner)?.[0] ?? "";
         return /\bb="1"/.test(props) ? `**${t.trim()}**${/\s$/.test(t) ? " " : ""}` : /\bi="1"/.test(props) ? `*${t.trim()}*${/\s$/.test(t) ? " " : ""}` : t;
       })
       .join("")
       .replace(/\s+/g, " ")
       .trim();
-  const paragraphs = (xmlText: string) => [...xmlText.matchAll(/<a:p\b[^>]*>([\s\S]*?)<\/a:p>/g)].map((m) => ({ text: paraText(m[1]), level: Number(/<a:pPr\b[^>]*\blvl="(\d)"/.exec(m[1])?.[1] ?? 0), plain: /<a:buNone\/>/.test(m[1]) })).filter((p) => p.text);
+  const paragraphs = (xmlText: string) => xmlElements(xmlText, ["a:p"]).map((m) => ({ text: paraText(m.inner), level: Number(/<a:pPr\b[^>]*\blvl="(\d)"/.exec(m.inner)?.[1] ?? 0), plain: /<a:buNone\/>/.test(m.inner) })).filter((p) => p.text);
   const slides: PptSlide[] = [];
   for (const rid of order.slice(0, 500)) {
     const part = byId.get(rid)?.path;
@@ -582,10 +605,10 @@ export function fromPptx(buffer: Buffer): { title: string; slides: PptSlide[] } 
     let title = "";
     const body: string[] = [];
     // Shapes and tables in the order they stand on the slide.
-    for (const m of sld.matchAll(/<p:sp\b[^>]*>[\s\S]*?<\/p:sp>|<a:tbl\b[^>]*>[\s\S]*?<\/a:tbl>/g)) {
-      const block = m[0];
-      if (block.startsWith("<a:tbl")) {
-        const rows = [...block.matchAll(/<a:tr\b[^>]*>([\s\S]*?)<\/a:tr>/g)].map((r) => [...r[1].matchAll(/<a:tc\b[^>]*>([\s\S]*?)<\/a:tc>/g)].map((c) => paragraphs(c[1]).map((p) => p.text).join(" ").replace(/\|/g, "/")));
+    for (const m of xmlElements(sld, ["p:sp", "a:tbl"])) {
+      const block = m.whole;
+      if (m.name === "a:tbl") {
+        const rows = xmlElements(block, ["a:tr"]).map((r) => xmlElements(r.inner, ["a:tc"]).map((c) => paragraphs(c.inner).map((p) => p.text).join(" ").replace(/\|/g, "/")));
         if (rows.length) body.push("", `| ${rows[0].join(" | ")} |`, `| ${rows[0].map(() => "---").join(" | ")} |`, ...rows.slice(1).map((r) => `| ${r.join(" | ")} |`), "");
         continue;
       }
@@ -600,14 +623,14 @@ export function fromPptx(buffer: Buffer): { title: string; slides: PptSlide[] } 
     const sldRels = read(part.replace(/([^/]+)$/, "_rels/$1.rels"));
     const notesPart = sldRels && [...targets(sldRels, part.replace(/\/[^/]+$/, "")).values()].find((t) => t.type === "notesSlide")?.path;
     const notesXml = notesPart && read(notesPart);
-    if (notesXml) notes = [...notesXml.matchAll(/<p:sp\b[^>]*>[\s\S]*?<\/p:sp>/g)].filter((s) => /<p:ph\b[^>]*type="body"/.test(s[0])).flatMap((s) => paragraphs(s[0]).map((p) => p.text)).join("\n");
+    if (notesXml) notes = xmlElements(notesXml, ["p:sp"]).filter((s) => /<p:ph\b[^>]*type="body"/.test(s.whole)).flatMap((s) => paragraphs(s.whole).map((p) => p.text)).join("\n");
     // A title slide stays a title slide.
     const opening = /<p:ph\b[^>]*type="ctrTitle"/.test(sld) ? "!layout title\n" : "";
     slides.push({ title: title || "Untitled slide", body: opening + body.join("\n").replace(/\n{3,}/g, "\n\n").trim(), notes });
   }
   if (!slides.length) throw new Error("That PowerPoint file has no slides Talqava can read.");
   const core = read("docProps/core.xml");
-  return { title: unxml(/<dc:title>([\s\S]*?)<\/dc:title>/.exec(core ?? "")?.[1] ?? "").trim(), slides };
+  return { title: unxml(xmlFirst(core ?? "", "dc:title")?.inner ?? "").trim(), slides };
 }
 /** A part's path from a relationship target, which may be relative to the part that names it. */
 function resolvePart(base: string, target: string): string {

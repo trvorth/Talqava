@@ -1,7 +1,8 @@
 // Tools that only make sense on the user's own machine: a shell and direct
 // file access. The hosted edition never loads this file.
 import { withDiscovery } from "./tool-discovery.ts";
-import { hideSecrets, refusedCommand } from "./safety.ts";
+import { hideSecrets, refusedCommand, unreadableCommand } from "./safety.ts";
+import { keptEdit } from "./undo.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -38,7 +39,17 @@ import { guard } from "./guardrails.ts";
 import { wordpressTools } from "./wordpress.ts";
 import { serviceNotes, serviceTools } from "./connector-kit.ts";
 import "./services/index.ts";
-import { leaving, preparing, readOf, withLevels } from "./sensitivity.ts";
+import { leaving, mayReceive, noteRead, preparing, readOf, withLevels } from "./sensitivity.ts";
+
+/**
+ * What conversation_search may show a run: a past chat whose task read a level this run's AI service may not receive
+ * is left out, and so, for an agent, is one that read anything Restricted (only the agents named on a Restricted item
+ * may see it, and a past chat does not say which item it was). What is shown counts as read (F30).
+ */
+const pastChats = (agent: boolean) => () => ({
+  allow: (id: string) => [...readOf(id)].every((l) => mayReceive(l) && !(agent && l === "restricted")),
+  handed: (id: string) => readOf(id).forEach(noteRead),
+});
 import { sheetTool } from "./sheets.ts";
 import { goalsPrompt } from "./goals.ts";
 import { structureOf } from "./structures.ts";
@@ -46,16 +57,36 @@ import { WORKSPACE, conversations, getConfig, hasApp, memory, skills, spaces } f
 import { resolveModel, strongerThan } from "./models.ts";
 import { isLocalRef } from "./gateway.ts";
 import { connectorTools } from "./connectors.ts";
+import { inBox } from "./sandbox.ts";
 
 const BASH_TIMEOUT_MS = Number(setting("BASH_TIMEOUT_MS") || 120_000);
 
 // ---------- files, confined to the workspace ----------
+/** Whether a path exists as an entry, even a link whose target is missing. */
+const present = (p: string) => {
+  try {
+    fs.lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export function safePath(requested: string, root = WORKSPACE): string {
   const realRoot = fs.realpathSync(root);
   const target = path.resolve(realRoot, String(requested));
-  // Follow symlinks on the part of the path that already exists.
+  // A repository's git folder (or a worktree's .git file) is never the file tool's to write: git settings in it can
+  // make Talqava's own git commands run programs (F5).
+  if (path.relative(realRoot, target).split(/[\\/]/).some((part) => part.toLowerCase() === ".git")) {
+    throw new Error(`"${requested}" is inside git's own folder, which agents may not change.`);
+  }
+  // Follow symlinks on the part of the path that already exists. A link whose target is missing could later be
+  // written through to anywhere, so it is refused (F33).
   let existing = target;
-  while (!fs.existsSync(existing)) existing = path.dirname(existing);
+  while (!fs.existsSync(existing)) {
+    if (present(existing)) throw new Error(`"${requested}" goes through a link to something that is not there, so it is not used.`);
+    existing = path.dirname(existing);
+  }
   const real = path.join(fs.realpathSync(existing), path.relative(existing, target));
   const rel = path.relative(realRoot, real);
   if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
@@ -75,8 +106,14 @@ interface EditorInput {
   view_range?: [number, number];
 }
 
-function editFile(input: EditorInput, root: string): string {
+function editFile(input: EditorInput, root: string, step: { id?: string; conversation?: string } = {}): string {
   const file = safePath(input.path, root);
+  // Every change is kept first, so the owner can undo it from the chat (see undo.ts).
+  if (input.command !== "view") return keptEdit(step, file, input.path, () => changeFile(input, file));
+  return changeFile(input, file);
+}
+
+function changeFile(input: EditorInput, file: string): string {
   switch (input.command) {
     case "view": {
       if (fs.statSync(file).isDirectory()) {
@@ -146,7 +183,8 @@ export const makeEditorTool = (root: string): Tool => ({
   validate: (input) =>
     isObject(input) && typeof input.command === "string" && typeof input.path === "string" ? null : "missing command or path",
   needsApproval: (input: EditorInput) => input.command !== "view",
-  run: (input: EditorInput) => editFile(input, root),
+  effect: (input: EditorInput) => (input.command === "view" ? "read" : "change"),
+  run: (input: EditorInput, context) => editFile(input, root, { id: context?.step, conversation: context?.conversation?.id }),
 });
 export const editorTool = makeEditorTool(WORKSPACE);
 
@@ -158,14 +196,17 @@ interface BashInput {
 
 function runBash(input: BashInput, signal: AbortSignal, cwd: string): Promise<string> {
   if (input.restart) return Promise.resolve("Each command already starts in a fresh shell in the workspace folder.");
-  // The shell does not inherit the agent's own keys or password.
+  // The shell does not inherit Talqava's own settings (the vault key among them), AI service keys, or anything in the
+  // environment named like a key, token or password (F93).
   const env = { ...process.env };
-  const hidden = new RegExp(`^(ANTHROPIC_|${BRAND.envPrefix}PASSWORD)`);
+  const hidden = new RegExp(`^(ANTHROPIC_|OPENAI_|${BRAND.envPrefix})|token|secret|passw|key|credential|private|auth`, "i");
   for (const key of Object.keys(env)) {
-    if (hidden.test(key)) delete env[key];
+    if (hidden.test(key) && key !== "SSH_AUTH_SOCK") delete env[key];
   }
-  return new Promise((resolve) => {
-    const child = spawn("bash", ["-c", input.command ?? ""], { cwd, env, detached: true });
+  return inBox(input.command ?? "", cwd, signal).then((box) => new Promise<string>((resolve) => {
+    // In the safety box (sandbox.ts) the command can write only here and in the temporary folder, cannot read
+    // Talqava's data or git settings, and reaches only the sites the organization allows.
+    const child = spawn("bash", ["-c", box.command], { cwd, env, detached: true });
     let output = "";
     let note = "";
     const kill = () => {
@@ -194,9 +235,10 @@ function runBash(input: BashInput, signal: AbortSignal, cwd: string): Promise<st
     child.on("close", (code) => {
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
-      resolve(`${clip(output)}${note}\n[exit code ${code ?? "none"}]`.trim());
+      box.done();
+      resolve(`${clip(output)}${note}\n[exit code ${code ?? "none"}]${box.note ? `\n${box.note}` : ""}`.trim());
     });
-  });
+  }));
 }
 
 /** The shell, starting in one folder. */
@@ -210,6 +252,9 @@ export const makeBashTool = (root: string): Tool => ({
   // A command on the never-run list is refused here, before an approval is offered (see safety.ts).
   validate: (input) => (isObject(input) && (input.restart === true || typeof input.command === "string") ? (input.restart === true ? null : refusedCommand(input.command)) : "missing command"),
   needsApproval: (input: BashInput) => input.restart !== true,
+  effect: (input: BashInput) => (input.restart === true ? "read" : "command"),
+  // A command whose real steps cannot be read (eval, decoded text piped to a shell) always asks, and is not remembered.
+  mustAsk: (input: BashInput) => (input.restart === true ? null : unreadableCommand(input.command)),
   run: (input: BashInput, { signal }) => runBash(input, signal, root),
 });
 export const bashTool = makeBashTool(WORKSPACE);
@@ -221,7 +266,7 @@ export async function localTools(jobs: JobBook): Promise<Tool[]> {
     bashTool,
     editorTool,
     memoryTool(memory),
-    conversationSearchTool(conversations),
+    conversationSearchTool(conversations, pastChats(false)),
     skillTool(skills),
     httpTool(() => getConfig().secrets),
     scheduleTool(jobs),
@@ -283,9 +328,9 @@ async function botTools(bot: Bot, root: string, jobs: JobBook, claude: boolean):
   if (has("memory")) tools.push(memoryTool(memory));
   if (has("skills")) tools.push(skillTool(skills));
   else if (skills.list().length) tools.push(skillReader);
-  if (has("search")) tools.push(conversationSearchTool(conversations));
+  if (has("search")) tools.push(conversationSearchTool(conversations, pastChats(true)));
   if (has("api")) tools.push(httpTool(() => getConfig().secrets));
-  if (has("schedule")) tools.push(scheduleTool(jobs));
+  if (has("schedule")) tools.push(scheduleTool(jobs, { owner: bot.id, org: orgs.active().id }));
   if (has("web") && !claude) tools.push(pageTool());
   return tools;
 }
@@ -713,6 +758,18 @@ export function shareLeft(questId: string): number {
   return (left - chainBudget() * LEAD_RESERVE) / Math.max(1, busy);
 }
 
+/**
+ * Whether a call can carry words out of this computer through the web. A plain GET can too: what a task read can be
+ * put in the address itself (finding F8). So every web address an agent opens, and every page it types into, counts.
+ */
+function leavesBy(tool: string, input: any): boolean {
+  // A shell command can reach the web too (curl, ssh), so it counts; this only stops anything once the task has read
+  // a level the owner keeps in.
+  if (tool === "http_request" || tool === "read_page" || tool === "bash") return true;
+  if (tool === "browser") return input?.action === "type" || typeof input?.url === "string";
+  return false;
+}
+
 /** Builds what the engine needs for one run, from the settings file and, for a quest, its bot. */
 export function localRunSpec(jobs: JobBook) {
   const build = unguardedRunSpec(jobs);
@@ -721,14 +778,14 @@ export function localRunSpec(jobs: JobBook) {
     const quest = conversation.source === "quest" ? questStore.get(conversation.id) : null;
     // The model chosen while the run is prepared decides which sensitivity levels it may receive; every tool the
     // run calls then carries that with it, so the workspace hands over nothing above it.
-    const { result, levels, model } = await preparing(() => build(conversation));
     // What the task has read so far decides whether it may still send things out (see sensitivity.ts).
     const read = readOf(conversation.id);
+    const { result, levels, model } = await preparing(() => build(conversation), read);
     const guarded = guard(result, quest ? `the ${quest.bot.title || quest.bot.name}` : "the assistant");
     // A session the owner reaches from Telegram cannot run commands on this computer at all: the request comes from
     // outside the app, and an approval cannot be seen there. Saved secrets are taken out of every tool's result.
     const spec = { ...guarded, tools: conversation.via === "telegram" ? guarded.tools.filter((t) => t.name !== "bash") : guarded.tools, clean: hideSecrets };
-    const wrapped = spec.tools.map((t) => ({ ...t, run: (input: any, context: any) => withLevels(levels, () => ((t.name === "http_request" && !["GET", "HEAD"].includes(String(input?.method ?? "GET").toUpperCase())) || (t.name === "browser" && input?.action === "type") ? leaving(t.name === "browser" ? "a web page" : "a web address", conversation.id) : null, t.run(input, context)), model, read) }) as Tool);
+    const wrapped = spec.tools.map((t) => ({ ...t, run: (input: any, context: any) => withLevels(levels, () => (leavesBy(t.name, input) ? leaving(t.name === "browser" ? "a web page" : t.name === "bash" ? "a command on this computer" : "a web address", conversation.id) : null, t.run(input, context)), model, read) }) as Tool);
     // When many service tools are connected they are held back and looked up as needed (see tool-discovery.ts).
     const reach = withDiscovery(conversation.id, wrapped);
     return { ...spec, tools: reach.tools, system: reach.note ? `${spec.system}\n\n${reach.note}` : spec.system };
@@ -853,6 +910,8 @@ function unguardedRunSpec(jobs: JobBook) {
       mcpServers: [],
       approvalMode: cfg.approvalMode,
       budget: cfg.budget,
+      // What connected services return is outside content too, as in every other kind of run (F2).
+      cautionAfter: [...CAUTION_TOOLS, ...linked.names],
     };
   };
 }

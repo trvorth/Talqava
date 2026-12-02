@@ -14,7 +14,8 @@ import type { Access } from "./library.ts";
 import { TEMPLATES } from "./workspace-templates.ts";
 import { loadCrew } from "./crew.ts";
 import { audit } from "./audit.ts";
-import { LEVEL_WORDS, levelOf, mayReceive } from "./sensitivity.ts";
+import { LEVEL_WORDS, LEVELS, highestRead, levelOf, mayReceive } from "./sensitivity.ts";
+import { checkHold, underHold } from "./hold.ts";
 import { noteItem } from "./sent.ts";
 import { pageTool } from "../core/tools/page.ts";
 import type { Level } from "./sensitivity.ts";
@@ -257,6 +258,16 @@ function levelsOf(input: unknown): Levels | null {
   return out;
 }
 
+/** A page's levels: its own, else the nearest page above's, as access is inherited (F64). */
+function levelsFor(byId: Map<string, Row>, row: Row): Levels | null {
+  for (let at: Row | undefined = row, n = 0; at && n < 50; at = at.parent ? byId.get(at.parent) : undefined, n++) {
+    const levels = levelsOf(at.levels);
+    if (levels) return levels;
+    if (parseAccess(at.access)) return null;
+  }
+  return null;
+}
+
 /**
  * What `who` may do with a page. With levels set on it, the most specific one wins: the agent's own, then its
  * group's, then the one for every agent, else nothing. Without levels, whoever may see it may suggest changes, or
@@ -267,7 +278,7 @@ function levelFor(org: Org, byId: Map<string, Row>, row: Row, who: Who): AccessL
   if (who === OWNER) return "edit";
   const { access } = accessOf(byId, row);
   if (access.private) return "none";
-  const levels = levelsOf(row.levels);
+  const levels = levelsFor(byId, row);
   let level: AccessLevel;
   if (levels) {
     const me = who === GENERAL_AGENT ? undefined : memberOf(org, String(who));
@@ -276,7 +287,7 @@ function levelFor(org: Org, byId: Map<string, Row>, row: Row, who: Who): AccessL
   return row.protected && RANK[level] > RANK.suggest ? "suggest" : level;
 }
 /** Whether an agent is named on the page itself (which a Restricted page requires). */
-const namedOn = (byId: Map<string, Row>, row: Row, who: Who) => ((levels) => (levels ? RANK[levels.agents[String(who)] ?? "none"] > 0 : accessOf(byId, row).access.agents.includes(String(who))))(levelsOf(row.levels));
+const namedOn = (byId: Map<string, Row>, row: Row, who: Who) => ((levels) => (levels ? RANK[levels.agents[String(who)] ?? "none"] > 0 : accessOf(byId, row).access.agents.includes(String(who))))(levelsFor(byId, row));
 
 function seen(org: Org, byId: Map<string, Row>, row: Row, who: Who): boolean {
   if (levelFor(org, byId, row, who) === "none") return false;
@@ -288,10 +299,14 @@ function seen(org: Org, byId: Map<string, Row>, row: Row, who: Who): boolean {
 
 /** Plain text of some Markdown, for summaries and search. */
 export function plain(md: string): string {
-  return md
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+  // Page text comes from members and agents, so every step costs no more than the text's length: code blocks are cut
+  // out by splitting, and a link's parts may not run past the end of a line (security finding F25).
+  const parts = String(md).split("```");
+  let text = parts[0];
+  for (let i = 1; i < parts.length; i += 2) text += i + 1 < parts.length ? ` ${parts[i + 1]}` : `\`\`\`${parts[i]}`;
+  return text
+    .replace(/!\[[^\]\n]{0,500}\]\([^)\n]{0,2000}\)/g, " ")
+    .replace(/\[([^\][\n]{0,500})\]\([^)\n]{0,2000}\)/g, "$1")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/gm, "")
     .replace(/[*_`~|]+/g, " ")
     .replace(/^-{3,}$/gm, " ")
@@ -335,7 +350,7 @@ function content(d: DatabaseSync, page: string): { markdown: string; rev: number
   return (d.prepare("select markdown, rev from page_content where page = ?").get(page) as { markdown: string; rev: number } | undefined) ?? { markdown: "", rev: 0 };
 }
 
-/** Saves a page's new text as the next revision, keeps its history short, and refreshes search. */
+/** Saves a page's new text as the next revision, keeps its history short (all of it under a legal hold, F111), and refreshes search. */
 /**
  * "[[Page name]]" written anywhere (by an agent through the workspace tool, or pasted) becomes a link to the page with
  * that name, when there is one. The link points at the page's id, so it keeps working when the page is renamed.
@@ -359,7 +374,7 @@ function write(d: DatabaseSync, row: Row, typed: string, author: string, task: s
   const last = d.prepare("select id, author, at from page_revisions where page = ? order by rev desc limit 1").get(row.id) as { id: number; author: string; at: string } | undefined;
   if (last && last.author === author && author === "owner" && Date.now() - Date.parse(last.at) < 120_000) d.prepare("update page_revisions set rev = ?, markdown = ?, title = ?, at = ? where id = ?").run(next, md, row.title, now(), last.id);
   else d.prepare("insert into page_revisions (page, rev, markdown, title, author, task, at) values (?, ?, ?, ?, ?, ?, ?)").run(row.id, next, md, row.title, author, task, now());
-  d.prepare("delete from page_revisions where page = ? and id not in (select id from page_revisions where page = ? order by rev desc limit ?)").run(row.id, row.id, MAX_REVISIONS);
+  if (!underHold()) d.prepare("delete from page_revisions where page = ? and id not in (select id from page_revisions where page = ? order by rev desc limit ?)").run(row.id, row.id, MAX_REVISIONS);
   d.prepare("update pages set updated_by = ?, updated_at = ? where id = ?").run(author, now(), row.id);
   reindex(d, row.id, row.title, md);
   return next;
@@ -504,10 +519,16 @@ export interface Slide {
 }
 /** A deck's slides from its text: slides are separated by a line of three dashes; "Notes:" starts the speaker notes. */
 export function parseDeck(text: string): Slide[] {
-  const slides = String(text ?? "")
-    .split(/^\s*---\s*$/m)
+  // Split line by line rather than with a pattern that can backtrack over long runs of blank lines (finding F24).
+  const parts: string[][] = [[]];
+  for (const line of String(text ?? "").replace(/\r\n?|[\u2028\u2029]/g, "\n").split("\n")) {
+    if (line.trim() === "---") parts.push([]);
+    else parts[parts.length - 1].push(line);
+  }
+  const slides = parts
+    .map((p) => p.join("\n"))
     .map((part) => {
-      const lines = part.replace(/^\n+|\s+$/g, "").split("\n");
+      const lines = part.replace(/^\n+/, "").trimEnd().split("\n");
       const at = lines.findIndex((l) => /^notes:/i.test(l.trim()));
       const main = at < 0 ? lines : lines.slice(0, at);
       const notes = at < 0 ? "" : [lines[at].trim().replace(/^notes:\s*/i, ""), ...lines.slice(at + 1)].join("\n").trim();
@@ -707,8 +728,11 @@ export const workspace = {
     const d = db(org.id);
     const kind = kindOf(input.kind);
     // Documents and notes are not inside pages: a folder or notebook groups them.
-    const parent = kind === "page" && input.parent ? visible(org, d, String(input.parent), who).row.id : null;
+    const under = kind === "page" && input.parent ? visible(org, d, String(input.parent), who) : null;
+    const parent = under?.row.id ?? null;
     if (who !== OWNER && kind === "page" && !parent) throw new Error("Put the page under a page you may see.");
+    // Filing a page under another is changing that section, so it takes at least the right to suggest there (F64).
+    if (who !== OWNER && under && RANK[levelFor(org, under.byId, under.row, who)] < RANK.suggest) throw new Error("You may only read that page, so you cannot add pages under it. Put your result in a document instead.");
     // The owner's notebooks are the owner's. An agent's own notes go to the one notebook kept for them.
     if (who !== OWNER && kind === "note" && String(input.folder ?? "") !== AGENT_NOTEBOOK) throw new Error("Notes are the owner's. Save your result as a document instead.");
     const title = cleanTitle(input.title) || "Untitled";
@@ -730,6 +754,14 @@ export const workspace = {
       const me = who !== OWNER ? memberOf(org, String(who)) : undefined;
       const access: Access | null = kind === "note" ? { everyone: false, private: true, departments: [], agents: [] } : who !== OWNER ? { everyone: false, private: false, departments: me ? [me.department] : [], agents: [String(who)] } : null;
       d.prepare("update pages set kind = ?, folder = ?, tags = ?, access = ? where id = ?").run(kind, cleanFolder(input.folder), JSON.stringify(cleanTags(input.tags)), access ? JSON.stringify(access) : null, id);
+    }
+    // What an agent writes can hold what its task read, so it starts at least at the most sensitive level the task
+    // has read; a Restricted one is kept to the agent that wrote it until the owner looks at it (F124).
+    const read = who !== OWNER ? highestRead() : null;
+    if (read) {
+      const at = levelOf((d.prepare("select level from pages where id = ?").get(id) as { level: string }).level);
+      if (LEVELS.indexOf(read) > LEVELS.indexOf(at)) d.prepare("update pages set level = ? where id = ?").run(read, id);
+      if (read === "restricted" && kind !== "page" && kind !== "note") d.prepare("update pages set access = ? where id = ?").run(JSON.stringify({ everyone: false, private: false, departments: [], agents: [String(who)] }), id);
     }
     const row = d.prepare("select * from pages where id = ?").get(id) as unknown as Row;
     write(d, row, md, author, input.task ?? null);
@@ -838,6 +870,8 @@ export const workspace = {
    * deleted), or those deleted more than `olderThanDays` ago. Pages that are not deleted are never touched.
    */
   purge(org: Org, { olderThanDays }: { olderThanDays?: number } = {}): { removed: number } {
+    // Under a legal hold nothing goes for good: the 30-day tidy waits, and emptying by hand is refused (F23).
+    if (underHold()) return olderThanDays === undefined ? (checkHold(), { removed: 0 }) : { removed: 0 };
     const d = db(org.id);
     const cutoff = olderThanDays === undefined ? null : new Date(Date.now() - olderThanDays * 86_400_000).toISOString();
     const gone = (d.prepare("select id, updated_at from pages where archived = 1").all() as unknown as { id: string; updated_at: string }[])
@@ -919,6 +953,8 @@ export const workspace = {
       out.push({ page: h.page, title: row.title, heading: h.heading, text: h.text });
       if (out.length >= limit) break;
     }
+    // A passage handed to an agent counts as reading its page, for the rule on what may leave (F18, F21).
+    if (who !== OWNER) for (const page of new Set(out.map((h) => h.page))) ((row) => noteItem(row.title, levelOf(row.level), nameOf(org, String(who))))(byId.get(page)!);
     return out;
   },
 
@@ -1019,6 +1055,7 @@ export const workspace = {
   read(org: Org, who: Who, id: string, section = "", part = 1): { title: string; text: string; part: number; parts: number; sections: string[] } {
     const d = db(org.id);
     const { row } = visible(org, d, id, who);
+    if (who !== OWNER) noteItem(row.title, levelOf(row.level), nameOf(org, String(who)));
     const md = content(d, row.id).markdown;
     const sections = md.split("\n").map((l) => /^\s{0,3}#{1,6}\s+(.*)$/.exec(l)?.[1]).filter(Boolean).map((h) => plain(h!));
     let text = md;

@@ -40,10 +40,18 @@ test("the first account is the owner; passwords are stretched and never stored; 
   // Five wrong passwords lock the account, even for the right password, until an administrator sets a new one.
   const bob = people.add({ name: "Bob", email: "bob@example.com", password: "bob's long password", role: "member" }, owner);
   for (let i = 0; i < P.MAX_FAILED; i++) assert.throws(() => people.signIn({ email: "bob@example.com", password: "guess" }), /do not match/);
-  assert.throws(() => people.signIn({ email: "bob@example.com", password: "bob's long password" }), /Too many wrong passwords/);
+  assert.throws(() => people.signIn({ email: "bob@example.com", password: "bob's long password" }), /do not match.*wait/, "a locked account gives the same answer, even to the right password");
   assert.equal(people.list().find((p) => p.id === bob.id)!.locked, true);
   people.setPassword(bob.id, "a brand new password", owner);
   assert.ok("token" in people.signIn({ email: "bob@example.com", password: "a brand new password" }));
+  // Wrong tries from a stranger's address lock that address only: Bob still signs in from his own (F84).
+  for (let i = 0; i < P.MAX_FAILED; i++) assert.throws(() => people.signIn({ email: "bob@example.com", password: "guess" }, "", "203.0.113.9"));
+  assert.ok("token" in people.signIn({ email: "bob@example.com", password: "a brand new password" }, "", "127.0.0.1"));
+  // Re-typing a password in a session has the same limit (F87).
+  const s = people.signIn({ email: "bob@example.com", password: "a brand new password" }) as { token: string };
+  for (let i = 0; i < P.MAX_FAILED; i++) assert.throws(() => people.confirm(s.token, "guess", ""), /not your password/);
+  assert.throws(() => people.confirm(s.token, "a brand new password", ""), /Too many wrong tries/);
+  people.setPassword(bob.id, "a brand new password", owner); // an administrator's new password clears every lock
 });
 
 test("the second step: a code from an authenticator app, checked against the standard", () => {

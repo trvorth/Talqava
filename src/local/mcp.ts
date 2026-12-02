@@ -21,8 +21,18 @@ function appUrl(): string {
   throw new Error("Talqava is not running. Open the Talqava app on this computer, then try again.");
 }
 
+/** The desktop app's launch secret, which its note in the data folder (readable by this account only) carries. */
+function launchSecret(): Record<string, string> {
+  try {
+    const launch = (JSON.parse(fs.readFileSync(path.join(DATA, "running.json"), "utf8")) as { launch?: string }).launch;
+    return launch ? { "x-talqava-launch": launch } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function app<T>(method: string, route: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${appUrl()}/api/${route}`, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  const res = await fetch(`${appUrl()}/api/${route}`, { method, headers: { ...launchSecret(), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20_000) }).catch(() => null);
   if (!res) throw new Error("Talqava is not running. Open the Talqava app on this computer, then try again.");
   const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (res.status === 401) throw new Error("Talqava asks people to sign in (a password, or people and roles under Security), so it cannot be used from another app yet.");

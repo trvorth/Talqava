@@ -91,6 +91,8 @@ export async function startSso(redirect: string): Promise<string> {
   if (!s) throw new Error("Single sign-on is not set up.");
   const doc = await discover(s.issuer);
   for (const [k, v] of pending) if (Date.now() - v.at > 600_000) pending.delete(k);
+  // At most 200 sign-ins wait at once, the oldest dropped first, so starting sign-ins cannot fill memory (F109).
+  while (pending.size >= 200) pending.delete(pending.keys().next().value!);
   const state = b64(crypto.randomBytes(24));
   const nonce = b64(crypto.randomBytes(24));
   const verifier = b64(crypto.randomBytes(32));
@@ -128,12 +130,20 @@ export async function checkIdToken(token: string, s: SsoSettings, nonce: string,
   return { email, name: String(claims.name ?? "").trim().slice(0, 80) || email.split("@")[0] };
 }
 
-/** Finishes a sign-in the provider sent back: exchanges the code and returns who the provider says the person is. */
-export async function finishSso(code: unknown, state: unknown): Promise<{ email: string; name: string }> {
+/** What the browser that starts a sign-in keeps (as a cookie), so only that browser can finish it (F113). */
+export const stateMark = (state: string) => crypto.createHash("sha256").update(`talqava-sso:${state}`).digest("hex");
+
+/**
+ * Finishes a sign-in the provider sent back: exchanges the code and returns who the provider says the person is.
+ * `browser` is the mark the browser kept when it started; given, it must match, so a sign-in started in one browser
+ * cannot be finished in another.
+ */
+export async function finishSso(code: unknown, state: unknown, browser?: string): Promise<{ email: string; name: string }> {
   const s = sso();
   const waiting = pending.get(String(state ?? ""));
   pending.delete(String(state ?? ""));
   if (!s || !waiting || Date.now() - waiting.at > 600_000) throw new Error("That sign-in took too long or was started somewhere else. Start again.");
+  if (browser !== undefined && browser !== stateMark(String(state))) throw new Error("That sign-in took too long or was started somewhere else. Start again.");
   if (!code) throw new Error("The provider did not complete the sign-in.");
   const doc = await discover(s.issuer);
   const res = await fetch(doc.token_endpoint, {

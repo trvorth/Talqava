@@ -36,9 +36,9 @@ export interface IntegrationInfo {
 /** The categories integrations are filed under, in the order they are shown. */
 export const INTEGRATION_CATEGORIES: readonly string[] = DIRECTORY_CATEGORIES;
 
-const run = (cwd: string, args: string[], timeout = 15_000): Promise<{ ok: boolean; out: string; err: string }> =>
+const run = (cwd: string, args: string[], timeout = 15_000, extra: Record<string, string> = {}): Promise<{ ok: boolean; out: string; err: string }> =>
   new Promise((resolve) => {
-    execFile("git", ["-c", "core.quotepath=off", ...args], { cwd, maxBuffer: 5_000_000, timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }, (err, stdout, stderr) =>
+    execFile("git", ["-c", "core.quotepath=off", ...args], { cwd, maxBuffer: 5_000_000, timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...extra } }, (err, stdout, stderr) =>
       resolve({ ok: !err, out: String(stdout).trim(), err: String(stderr || err?.message || "").trim() }),
     );
   });
@@ -221,10 +221,12 @@ export async function cloneRepository(address: unknown): Promise<string> {
   fs.mkdirSync(home, { recursive: true });
   let target = path.join(home, name);
   for (let n = 2; fs.existsSync(target); n++) target = path.join(home, `${name}-${n}`);
-  // For GitHub, the saved token signs the copy in, so a private repository works. It is passed for this one command only and is not written into the copy.
+  // For GitHub, the saved token signs the copy in, so a private repository works. It is passed for this one command only
+  // and is not written into the copy. It goes through git's environment, not its command line, which other people on the
+  // same computer can see (F100).
   const secret = getConfig().secrets.GITHUB_TOKEN;
-  const signIn = secret && /^https:\/\/github\.com\//.test(url) ? ["-c", `http.https://github.com/.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${secret.value}`).toString("base64")}`] : [];
-  const result = await run(home, [...signIn, "clone", "--", url, target], 180_000);
+  const signIn: Record<string, string> = secret && /^https:\/\/github\.com\//.test(url) ? { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader", GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${secret.value}`).toString("base64")}` } : {};
+  const result = await run(home, ["clone", "--", url, target], 180_000, signIn);
   if (!result.ok) {
     fs.rmSync(target, { recursive: true, force: true });
     const why = /Authentication failed|could not read Username|Permission denied|terminal prompts disabled/i.test(result.err)

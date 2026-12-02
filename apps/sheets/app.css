@@ -235,3 +235,4 @@ kbd { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line2, 
   .toolbar, .fxbar { margin-left: 8px; margin-right: 8px; }
 }
 .painting .view { cursor: copy; }
+.note.warn, span.warn { color: #9a6200; }

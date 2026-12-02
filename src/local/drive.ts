@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { DATA } from "./store.ts";
+import { underHold } from "./hold.ts";
 import type { Org } from "./orgs.ts";
 import { ensureFolders, library, libraryFolder, openOrgDb, syncLibrary } from "./library.ts";
 
@@ -123,7 +124,7 @@ export const drive = {
   /** Called by library.ts when files are deleted for good. Marks go; versions go with the file. */
   forget(orgId: string, rel: string) {
     // Something new may have been put in its place since; that keeps its own marks and versions.
-    if (fs.existsSync(path.join(libraryFolder(orgId), rel))) return;
+    if (fs.existsSync(path.join(libraryFolder(orgId), rel)) || underHold()) return;
     const d = db(orgId);
     d.prepare("delete from drive_marks where path = ? or path like ? escape '\\'").run(rel, likePrefix(rel));
     const gone = d.prepare("select id from drive_versions where path = ? or path like ? escape '\\'").all(rel, likePrefix(rel)) as unknown as { id: string }[];
@@ -137,7 +138,8 @@ export const drive = {
     const d = db(org.id);
     const all = d.prepare("select * from drive_versions where path = ? order by at desc").all(p) as unknown as Version[];
     const cutoff = Date.now() - KEEP_VERSION_DAYS * 86_400_000;
-    const keep = all.filter((v, i) => i < KEEP_VERSIONS && v.at >= cutoff && fs.existsSync(path.join(versionsHome(org.id), v.id)));
+    // Under a legal hold every earlier version is kept, however many or old (F68).
+    const keep = all.filter((v, i) => fs.existsSync(path.join(versionsHome(org.id), v.id)) && (underHold() || (i < KEEP_VERSIONS && v.at >= cutoff)));
     for (const v of all) if (!keep.includes(v)) fs.rmSync(path.join(versionsHome(org.id), v.id), { force: true }), d.prepare("delete from drive_versions where id = ?").run(v.id);
     return keep;
   },

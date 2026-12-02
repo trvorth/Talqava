@@ -49,6 +49,9 @@ export function recordSpend(questId: string, botId: string, cost: number, now = 
   writeJson(file(), ledger);
 }
 
+/** The spending ledger's entry for chats with the assistant, which have no agent of their own. */
+export const CHAT_PAYER = "@chat";
+
 export type BudgetState = "ok" | "warned" | "stopped";
 export interface BudgetLine {
   spent: number;

@@ -73,6 +73,9 @@ test("a person the provider vouches for is signed in; anything off about the pro
   assert.equal(P.people.who(signed.token)?.email, "ada@example.com");
   await assert.rejects(S.finishSso("the-code", s.state), /Start again/, "an answer cannot be used twice");
   await assert.rejects(S.finishSso("the-code", "made-up-state"), /Start again/);
+  // A sign-in started in one browser cannot be finished in another (F113).
+  const elsewhere = await begin();
+  await assert.rejects(S.finishSso("the-code", elsewhere.state, S.stateMark("a different state")), /started somewhere else/);
 
   const cfg = S.sso()!;
   const bad = async (token: string, why: RegExp) => assert.rejects(S.checkIdToken(token, cfg, "n1"), why);

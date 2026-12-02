@@ -41,6 +41,7 @@
     "postinstall": "node scripts/prune-shipped.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "^0.0.83",
     "@anthropic-ai/sdk": "^0.136.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "pdfjs-dist": "^6.5.438",

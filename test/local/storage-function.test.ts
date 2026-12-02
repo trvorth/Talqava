@@ -90,8 +90,14 @@ test("room is taken when an upload is given its address, so uploads at once cann
   assert.deepEqual((await w.call(me, { op: "done", ids: [id] })).body.stored, [id]);
   assert.deepEqual((await w.call(me, { op: "usage" })).body, { cap: 50_000_000, used: half, pending: 0 });
 
-  // Removing it gives the room back.
+  // Removing it takes the object away at once; its room comes back once its upload address has run out, so a late
+  // upload to that address is removed too and never sits uncounted (F46).
   await w.call(me, { op: "remove", ids: [id] });
+  assert.equal(w.objects.size, 0);
+  assert.equal(w.tables.get("spaces")!.get("u-u1").used, half, "held while the upload address still works");
+  w.objects.set(`u/u1/${id}`, half); // someone uses the address again
+  w.tick(21 * 60_000);
+  await w.call(me, { op: "usage" });
   assert.equal(w.tables.get("spaces")!.get("u-u1").used, 0);
   assert.equal(w.objects.size, 0);
 });
@@ -115,6 +121,9 @@ test("a piece that arrives at the wrong size is removed and gives its room back"
   const id = (await w.call(me, { op: "put", sizes: [1000] })).body.pieces[0].id;
   w.objects.set(`u/u1/${id}`, 999);
   assert.deepEqual((await w.call(me, { op: "done", ids: [id] })).body.stored, []);
+  assert.equal(w.objects.size, 0);
+  w.tick(21 * 60_000);
+  await w.call(me, { op: "usage" });
   assert.equal(w.tables.get("spaces")!.get("u-u1").used, 0);
   assert.equal(w.objects.size, 0);
 });

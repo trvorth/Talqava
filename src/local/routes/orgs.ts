@@ -35,6 +35,8 @@ export async function orgsRoutes({ req, res, url, parts, route, body, send, atte
       industries: INDUSTRIES.map((i) => ({ id: i.id, name: i.name, examples: i.examples, recommended: i.recommended, why: i.why, seats: Object.fromEntries(STRUCTURES.map((x) => [x.id, seatsFor(x.id, i).map((seat) => seat.bot)])), sizes: Object.fromEntries(STRUCTURES.map((x) => [x.id, chartSize(seatsFor(x.id, i))])) })),
     });
   }
+  // Every route under an organization's id is for one that exists: a made-up id never opens or creates its files (F52).
+  if (orgId && orgId !== "import" && orgId !== "active" && !orgs.list().orgs.some((o) => o.id === orgId)) throw new HttpError(404, "There is no such organization.");
   // An organization as one readable file, and a file imported as a new organization.
   if (route === "POST orgs" && orgId === "import") return send(res, 200, await attempt(() => importOrg(body.text)));
   if (route === "GET orgs" && sub === "export") return send(res, 200, await attempt(() => exportOrg(orgId)));

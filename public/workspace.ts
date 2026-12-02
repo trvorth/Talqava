@@ -1723,9 +1723,10 @@ async function renderSheet(col, id) {
             "div",
             { class: "card form" },
             h("div", {}, h("b", {}, sg.authorName), sg.note ? h("span", { class: "note small" }, `, ${sg.note}`) : null),
-            h("table", { class: "sheetdiff" }, h("tbody", {}, cells.slice(0, 40).map((c) => h("tr", {}, h("td", {}, `${file.sheets.length > 1 ? `${c.sheet} › ` : ""}${c.ref}${c.ref && labelOf(c) && !/^[A]\d+$/.test(c.ref) ? ` ${labelOf(c)}` : ""}`), h("td", { class: "mono" }, `${c.from || "(empty)"} → ${c.to || "(empty)"}`))))),
-            cells.length > 40 ? h("p", { class: "note small" }, `and ${cells.length - 40} more cells`) : null,
-            h("div", { class: "row" }, h("button", { class: "small primary", onclick: () => decide(sg, "accept") }, cells.length === 1 ? "Accept" : `Accept all ${cells.length}`), h("button", { class: "small", onclick: () => decide(sg, "decline") }, "Decline")),
+            h("table", { class: "sheetdiff" }, h("tbody", {}, cells.slice(0, 40).map((c) => h("tr", {}, h("td", {}, `${file.sheets.length > 1 ? `${c.sheet} › ` : ""}${c.setting ? "Setting" : c.ref}${c.ref && labelOf(c) && !/^[A]\d+$/.test(c.ref) ? ` ${labelOf(c)}` : ""}`), h("td", { class: "mono" }, `${c.from || "(empty)"} → ${c.to || "(empty)"}`))))),
+            cells.length > 40 ? h("p", { class: "note small" }, `and ${cells.length - 40} more changes`) : null,
+            cells.some((c) => c.unlocks) ? h("p", { class: "note small" }, "This change takes the lock off cells you locked, so it can't be accepted. Decline it, or ask the agent to leave the locks as they are.") : null,
+            h("div", { class: "row" }, cells.some((c) => c.unlocks) ? null : h("button", { class: "small primary", onclick: () => decide(sg, "accept") }, cells.length === 1 ? "Accept" : `Accept all ${cells.length}`), h("button", { class: "small", onclick: () => decide(sg, "decline") }, "Decline")),
           ),
         ),
         h("p", { class: "note small" }, "The cells an agent wants to change are outlined in the grid. Nothing changes until you accept."),
@@ -2675,6 +2676,7 @@ export function guardrailsSection(canEdit) {
             ]
           : null,
         h("label", {}, "Deleting in a connected service (a calendar event, a file)", choice("deletes", [["ask", "Always ask a person first"], ["never", "Never"]])),
+        toolRulesPart(data, g, canEdit, save),
         h("label", {}, "The web", choice("web", [["any", "Any site, for agents with that power"], ["approved", "Only the sites approved below"], ["never", "Never"]])),
         g.web === "approved" ? [h("label", {}, "Approved sites", sites), h("p", { class: "note small" }, "A site covers its pages and its sub-sites: example.com also allows www.example.com. With none listed, the web is off."), canEdit ? h("div", {}, h("button", { onclick: () => save({ sites: sites.value }) }, "Save the list")) : null] : null,
         h("div", { class: "row wrap" }, h("label", { class: "grow" }, "Most one task may spend ($)", spend), h("label", { class: "grow" }, "Longest one task may run (minutes)", minutes)),
@@ -2692,6 +2694,31 @@ export function guardrailsSection(canEdit) {
   };
   draw();
   return box;
+}
+
+/**
+ * Your own rules, one line each: a tool, and whether agents may use it without asking, must always ask, or never may.
+ * A "never" always wins. After an agent has read a web page or an outside message, every change asks anyway.
+ */
+function toolRulesPart(data, g, canEdit, save) {
+  const rows = h("div", { class: "colrows" });
+  const words = (id) => data.tools?.find((t) => t.id === id)?.words ?? id;
+  const addRow = (r = { tool: data.tools?.[0]?.id ?? "bash", decision: "ask" }) => {
+    const tool = h("select", { disabled: !canEdit, "aria-label": "What" }, [...(data.tools ?? []), ...(data.tools?.some((t) => t.id === r.tool) ? [] : [{ id: r.tool, words: r.tool }])].map((t) => h("option", { value: t.id, selected: t.id === r.tool }, t.words)));
+    const decision = h("select", { disabled: !canEdit, "aria-label": "Rule" }, [["allow", "Allowed without asking"], ["ask", "Always ask a person first"], ["never", "Never"]].map(([v, t]) => h("option", { value: v, selected: v === r.decision }, t)));
+    const row = h("div", { class: "colrow" }, tool, decision, canEdit ? h("button", { type: "button", class: "plain small danger", "aria-label": `Remove the rule for ${words(r.tool)}`, onclick: () => row.remove() }, "Remove") : null);
+    row.read = () => ({ tool: tool.value, decision: decision.value });
+    rows.append(row);
+  };
+  (g.toolRules ?? []).forEach((r) => addRow(r));
+  return [
+    h("div", { class: "label" }, "Your own rules"),
+    rows,
+    (g.toolRules ?? []).length ? null : h("p", { class: "note small" }, "None yet. Each agent's own setting decides."),
+    canEdit ? h("div", { class: "row wrap" }, h("button", { type: "button", onclick: () => addRow() }, "Add a rule"), h("button", { type: "button", class: "primary", onclick: () => save({ toolRules: [...rows.children].map((r) => r.read()) }) }, "Save the rules")) : null,
+    h("p", { class: "note small" }, "“Never” always wins over anything else. After an agent has read a web page, an API reply or an outside message, every change asks first, whatever these rules allow."),
+    data.box ? h("p", { class: "note small" }, data.box.on ? "Commands run in a safety box: they can change files only in their own folder, cannot read Talqava's data or git settings, and reach only the sites allowed here." : `Commands run without the safety box on this computer: ${data.box.reason}.`) : null,
+  ];
 }
 
 /** A table's columns: names, types and choices. Saving keeps the values that still fit. */

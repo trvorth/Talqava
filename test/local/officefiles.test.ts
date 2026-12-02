@@ -126,3 +126,27 @@ test("a slide's own settings and the deck's (layout, background, theme, accent, 
   assert.match(unzip(hidden).get("ppt/slides/slide2.xml")!().toString(), /<p:sld [^>]*show="0"/, "a hidden slide stays hidden in PowerPoint");
   assert.doesNotMatch(unzip(hidden).get("ppt/slides/slide1.xml")!().toString(), /show="0"/);
 });
+
+test("a crafted Office file is read in time, whatever its XML holds (findings F49, F61, F69, F107)", () => {
+  const started = Date.now();
+  const n = 200_000;
+  const docx = F.zip([{ name: "word/document.xml", data: `<w:document><w:body>${"<w:r>".repeat(n)}${"<w:p ".repeat(n)}<w:p><w:r><w:t>kept</w:t></w:r></w:p></w:body></w:document>` }]);
+  assert.match(F.fromDocx(docx).markdown, /^\s*$|kept/);
+  const sheet = `<worksheet><cols>${'<col min="1" max="104" hidden="1"/>'.repeat(20_000)}</cols><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>hi</t></is></c></row>${"<c ".repeat(n)}${"<row>".repeat(n)}</sheetData></worksheet>`;
+  const xlsx = F.zip([
+    { name: "xl/workbook.xml", data: `<workbook><sheets>${'<sheet name="S" r:id="rId1"/>'.repeat(30)}</sheets></workbook>` },
+    { name: "xl/_rels/workbook.xml.rels", data: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: "xl/worksheets/sheet1.xml", data: sheet },
+  ]);
+  const text = F.fromXlsx(xlsx);
+  assert.equal(text.match(/^!sheet /gm)?.length, 1, "one part read once, however many sheets point at it");
+  assert.equal(text.match(/^!hide col /gm)?.length, 104, "each hidden column once");
+  assert.match(text, /A1\thi/);
+  const pptx = F.zip([
+    { name: "ppt/presentation.xml", data: `<p:presentation><p:sldIdLst><p:sldId r:id="rId2"/></p:sldIdLst></p:presentation>` },
+    { name: "ppt/_rels/presentation.xml.rels", data: '<Relationships><Relationship Id="rId2" Type="x/slide" Target="slides/slide1.xml"/></Relationships>' },
+    { name: "ppt/slides/slide1.xml", data: `<p:sld><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><a:p><a:r><a:t>Title</a:t></a:r></a:p></p:sp>${"<a:r".repeat(n)}${"<p:sp>".repeat(n)}</p:sld>` },
+  ]);
+  assert.equal(F.fromPptx(pptx).slides[0].title, "Title");
+  assert.ok(Date.now() - started < 5_000, `took ${Date.now() - started} ms`);
+});

@@ -23,6 +23,12 @@ interface ToolSpec<Input> {
   properties: Record<string, Property>;
   required?: string[];
   needsApproval?(input: Input): boolean;
+  /** What a call would do (see checkpoint.ts); left out, it is worked out from needsApproval and the action. */
+  effect?(input: Input): "read" | "change" | "send" | "delete" | "command" | undefined;
+  /** What a call would really do, in plain words, for its approval card. */
+  describe?(input: Input): MaybePromise<string | null>;
+  /** A reason this call must ask a person, whatever the agent's mode; nothing when it need not. */
+  mustAsk?(input: Input): string | null;
   run(input: Input, context: ToolContext): MaybePromise<ToolOutput>;
 }
 
@@ -55,6 +61,9 @@ export function defineTool<Input = any>(spec: ToolSpec<Input>): Tool {
     portable: { description: spec.description, parameters: { type: "object", properties: spec.properties, required } },
     validate: (input) => checkInput(input, spec.properties, required),
     needsApproval: (input) => spec.needsApproval?.(input) ?? false,
+    ...(spec.effect ? { effect: spec.effect } : {}),
+    ...(spec.describe ? { describe: spec.describe } : {}),
+    ...(spec.mustAsk ? { mustAsk: spec.mustAsk } : {}),
     run: spec.run,
   };
 }

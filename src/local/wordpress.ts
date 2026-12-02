@@ -9,6 +9,7 @@ import { getConfig, saveConfig } from "./store.ts";
 import { audit } from "./audit.ts";
 import { noteSent } from "./sent.ts";
 import { stripTags } from "./library.ts";
+import { stripTags as htmlText } from "../core/html-text.ts";
 import { findSecrets, leaving } from "./sensitivity.ts";
 
 export const PUBLISH_RULES = ["drafts", "ask", "auto"] as const;
@@ -189,7 +190,8 @@ export function markdownToHtml(markdown: string): string {
 }
 /** Text from WordPress's HTML: tags taken out (until none is left), then entities decoded, the ampersand last. */
 const plainText = (html: string) =>
-  stripTags(html.replace(/<(br|\/p|\/h\d|\/li|\/tr)[^>]*>/gi, "\n"))
+  // One pass over the HTML, whatever it holds (no pattern that backtracks on a long run of "<br").
+  htmlText(html, (tag, closing) => (tag === "br" || (closing && /^(p|h\d|li|tr)$/.test(tag)) ? "\n" : ""), new Set())
     .replace(/&nbsp;/g, " ")
     .replace(/&#8217;|&rsquo;/g, "’")
     .replace(/&#8220;|&#8221;|&quot;/g, '"')
@@ -389,7 +391,7 @@ export function wordpressTools(): Tool[] {
   const all = sites();
   if (!all.length) return [];
   const which = `Which site, when more than one is connected: ${all.map((s) => `${s.name} (${s.id})`).join(", ")}.`;
-  const content = defineTool<{ action: "sites" | "list" | "read" | "draft" | "update" | "terms" | "images"; site?: string; categories?: string[]; tags?: string[]; image?: number; kind?: "post" | "page"; id?: number; title?: string; markdown?: string; excerpt?: string; search?: string }>({
+  const content = defineTool<{ action: "sites" | "list" | "read" | "draft" | "update" | "terms" | "images"; site?: string; categories?: string[]; tags?: string[]; image?: number; kind?: "post" | "page"; id?: number; title?: string; markdown?: string; excerpt?: string; search?: string; live?: boolean }>({
     name: "wordpress__content",
     description:
       "The owner's WordPress site: its posts and pages. \"sites\" lists the connected sites and what you may do on each. \"list\" shows recent posts or pages (give search words to find some). \"read\" returns one, as text. " +
@@ -408,10 +410,22 @@ export function wordpressTools(): Tool[] {
       categories: { type: "array", items: { type: "string" }, description: "For draft and update of a post: the names of its categories, from terms. Replaces the post's categories." },
       tags: { type: "array", items: { type: "string" }, description: "For draft and update of a post: its tags, a few plain words each. Replaces the post's tags." },
       image: { type: "number", description: "For draft and update: the number of a picture from images, to use as the featured image." },
+      live: { type: "boolean", description: "For update of something already public: true, to say the change goes live at once. Changing a public post is publishing, so it asks like publishing does." },
     },
     required: ["action"],
     // Reading asks nothing; anything that writes to the site asks first unless the agent is set to run without asking.
     needsApproval: (input) => input.action === "draft" || input.action === "update",
+    // Changing what is already public is publishing: a send, which asks every time unless the site lets agents
+    // publish without asking (F70).
+    effect: (input) => (input.action === "update" && input.live === true ? "send" : input.action === "draft" || input.action === "update" ? "change" : "read"),
+    mustAsk: (input) => {
+      if (input.action !== "update" || input.live !== true) return null;
+      try {
+        return siteFor(input.site).publish === "auto" ? null : "This changes something already public on the website, so it goes live at once, like publishing.";
+      } catch {
+        return "This changes something already public on the website.";
+      }
+    },
     async run(input) {
       if (input.action === "sites") return sites().map((s) => `${s.name} (${s.id}), ${new URL(s.url).host}: ${PUBLISH_WORDS[s.publish]}.`).join("\n");
       const site = siteFor(input.site);
@@ -458,6 +472,9 @@ export function wordpressTools(): Tool[] {
       const before = await calls.get(input.kind, Number(input.id));
       // On a site where agents only draft, something already public is not changed: the change would go live at once.
       if (before.status === "publish" && site.publish === "drafts") throw new Error(`“${before.title}” is already public, and on this site you only write drafts. Save your version as a new draft and tell the owner what should replace what.`);
+      // Anything public, scheduled or private is live: changing it is publishing, which must be said up front so the
+      // right approval is asked for (F70).
+      if (["publish", "future", "private"].includes(before.status) && input.live !== true) throw new Error(`“${before.title}” is ${before.status === "future" ? "scheduled to go public" : "already live"}, so changing it is publishing. Call update again with live: true; on this site that ${site.publish === "auto" ? "goes ahead" : "asks the owner first"}.`);
       const p = await calls.update(input.kind, Number(input.id), { ...(title ? { title } : {}), ...(text ? { html: markdownToHtml(text) } : {}), excerpt, ...extra });
       audit({ actor: "system", actorName: "WordPress", kind: "integration", action: `An agent changed a ${what} on ${site.name}`, detail: `${p.title} (${p.id}), ${p.status}` });
         noteSent({ kind: "service", to: `WordPress (${site.name})`, what: `Changed a ${what}: ${p.title}` });
@@ -474,6 +491,8 @@ export function wordpressTools(): Tool[] {
       when: { type: "string", description: "Optional: a date and time to publish at, like 2026-12-01T09:00. Left out, it is published now." },
     },
     required: ["id"],
+    // Publishing puts words in front of the public, so it is a send, even on a site set to publish without asking (F44).
+    effect: () => "send",
     needsApproval: (input) => {
       try {
         return siteFor(input.site).publish !== "auto";

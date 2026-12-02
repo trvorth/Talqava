@@ -37,7 +37,9 @@ test("a security change waits for a second administrator, who approves or declin
     await call("POST", "people", { name: "Cy", email: "cy@example.com", password: "cy has a long one", role: "member" }, ada);
     const list = (await call("GET", "security-ops/changes", undefined, bea)).body.changes;
     assert.equal(list.length, 1);
-    assert.deepEqual([list[0].by.name, list[0].summary], ["Ada", "Added a person: Cy as member"]);
+    // The summary shows what will really be done (with secrets hidden), so the second administrator approves that.
+    assert.equal(list[0].by.name, "Ada");
+    assert.match(list[0].summary, /^Added a person: Cy as member · .*"role":"member"/);
     assert.equal(JSON.stringify(list).includes("cy has a long one"), false);
 
     // Ada cannot approve her own change; Bea can, and then it is done.

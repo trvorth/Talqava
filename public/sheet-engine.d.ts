@@ -90,5 +90,6 @@ export function rulesFor(file: SheetFile, value: Values): (si: number, col: numb
 export function checkAt(sheet: Sheet, col: number, row: number): Check | null;
 export function choicesOf(check: Check | null): string[];
 export function refuse(check: Check | null, raw: string): string | null;
-export function diffFiles(before: SheetFile, after: SheetFile): { sheet: string; ref: string; from: string; to: string }[];
+/** Cell changes, and (with `setting`) any other line of the file that changed; `unlocks` marks a lock taken off. */
+export function diffFiles(before: SheetFile, after: SheetFile): { sheet: string; ref: string; from: string; to: string; setting?: boolean; unlocks?: boolean }[];
 export function chartData(file: SheetFile, value: Values, si: number, range: Range): { labels: string[]; series: { name: string; format: string; values: (number | null)[] }[] };

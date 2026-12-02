@@ -350,13 +350,23 @@ test("every loop has an exit: a repeated step, steps that keep failing, and a ti
     return { stopped: events.filter((e) => e.type === "stopped") as { reason: string; text: string }[], saved, ran: events.filter((e) => e.type === "tool_result").map((e) => (e as { result: { is_error?: boolean; content: unknown } }).result) };
   };
 
-  // The same step a third time is not run: the run stops, and every requested step still has an answer.
+  // The same step a third time is not run, and the agent is told once that it is going round in circles. Asking for it
+  // again after that stops the run, and every requested step still has an answer.
   const same = { calls: [{ name: "echo", args: { word: "again" } }] };
-  const repeat = await stops({}, [same, same, same, { text: "never reached" }]);
+  const repeat = await stops({}, [same, same, same, same, { text: "never reached" }]);
   assert.deepEqual(repeat.stopped.map((s) => s.reason), ["repeat"]);
-  assert.match(repeat.stopped[0].text, /same step \(echo\) a third time/);
-  assert.deepEqual(repeat.ran.map((r) => Boolean(r.is_error)), [false, false, true]);
+  assert.match(repeat.stopped[0].text, /same step \(echo\) again .*after being told/);
+  assert.deepEqual(repeat.ran.map((r) => Boolean(r.is_error)), [false, false, true, true]);
   assert.match(String(repeat.ran[2].content), /already tried 2 times/);
+  assert.match(JSON.stringify(repeat.saved.messages), /going round in circles/);
+  // Told once, an agent that takes another way finishes normally.
+  const recovered = await stops({}, [same, same, same, { text: "Found another way." }]);
+  assert.deepEqual(recovered.stopped, []);
+  // Going back and forth between two steps is stuck too, even before either one is repeated a third time.
+  const [one, two] = [{ calls: [{ name: "echo", args: { word: "a" } }] }, { calls: [{ name: "echo", args: { word: "b" } }] }];
+  const pingpong = await stops({}, [one, two, one, two, one, { text: "never reached" }]);
+  assert.deepEqual(pingpong.stopped.map((s) => s.reason), ["repeat"]);
+  assert.equal(pingpong.ran.length, 5);
   assert.equal(repeat.saved.messages.at(-1)!.role, "user"); // the run can be continued: the last step has its answer
 
   // Different steps are fine, however many.
@@ -366,7 +376,7 @@ test("every loop has an exit: a repeated step, steps that keep failing, and a ti
   // Every step failing, four times in a row, stops it.
   const failing = await stops({}, [1, 2, 3, 4, 5].map((n) => ({ calls: [{ name: "echo", args: { other: n } }] })));
   assert.deepEqual(failing.stopped.map((s) => s.reason), ["failing"]);
-  assert.equal(failing.ran.length, 4);
+  assert.equal(failing.ran.length, 5, "told once after four failures, then stopped at the next");
 
   // Past its time limit, it stops before the next step.
   // The clock moves a second each time it is read, so the test does not depend on how fast this computer is.

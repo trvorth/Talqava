@@ -9,6 +9,7 @@
 // key kept in the data folder. Changing a line, removing one from the middle or the end, or adding one by hand breaks
 // the chain, and `verifyAudit` says where. (Someone with full use of this computer and its key could seal a forged
 // record again; sending the record to another system as it is written is what closes that gap.)
+import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -41,7 +42,8 @@ const SECRET_KEYS = /key|token|secret|password|passwd|credential|authorization|c
 /** A copy of something with secrets hidden and long text shortened, fit for the log. */
 export function redact(value: unknown, depth = 0): unknown {
   if (value == null || typeof value === "number" || typeof value === "boolean") return value;
-  if (typeof value === "string") return value.length > 400 ? `${value.slice(0, 400)}…` : value.replace(/\b(sk-[a-z]{2,4}-[\w-]{8,}|gh[pousr]_[\w]{12,}|github_pat_[\w]{12,})\b/gi, "[hidden]");
+  // Keys are taken out first and the text shortened after, so a key in a long command is not kept (F110).
+  if (typeof value === "string") return ((t) => (t.length > 400 ? `${t.slice(0, 400)}…` : t))(value.replace(/\b(sk-[a-z]{2,4}-[\w-]{8,}|gh[pousr]_[\w]{12,}|github_pat_[\w]{12,}|AKIA[0-9A-Z]{16})\b/gi, "[hidden]"));
   if (depth > 3) return "…";
   if (Array.isArray(value)) return value.slice(0, 20).map((v) => redact(v, depth + 1));
   if (typeof value === "object") {
@@ -71,17 +73,55 @@ function key(): Buffer {
 }
 const sealOf = (previous: string, body: string) => crypto.createHmac("sha256", key()).update(previous).update("\n").update(body).digest("hex");
 /** The newest sealed line's seal and how many sealed lines there are, signed so the note itself cannot be edited quietly. */
-function readHead(): { seal: string; count: number } {
+// `retired` is the seal of the last line that left the kept files when they were rotated: the oldest line still kept
+// must link back to it, so taking lines off the start of the record shows (F17).
+const headText = (seal: string, count: number, retired?: string) => (retired ? `${seal}:${count}:${retired}` : `${seal}:${count}`);
+function readHead(): { seal: string; count: number; retired?: string } {
   try {
-    const h = JSON.parse(fs.readFileSync(headFile(), "utf8")) as { seal: string; count: number; mark: string };
-    if (h.mark === sealOf("head", `${h.seal}:${h.count}`)) return { seal: h.seal, count: h.count };
+    const h = JSON.parse(fs.readFileSync(headFile(), "utf8")) as { seal: string; count: number; mark: string; retired?: string };
+    if (h.mark === sealOf("head", headText(h.seal, h.count, h.retired))) return { seal: h.seal, count: h.count, ...(h.retired ? { retired: h.retired } : {}) };
   } catch {}
   return { seal: "", count: 0 };
 }
-const writeHead = (seal: string, count: number) => fs.writeFileSync(headFile(), JSON.stringify({ seal, count, mark: sealOf("head", `${seal}:${count}`) }), { mode: 0o600 });
-let head: { from: string; seal: string; count: number } | null = null;
+const writeHead = (seal: string, count: number, retired?: string) => fs.writeFileSync(headFile(), JSON.stringify({ seal, count, ...(retired ? { retired } : {}), mark: sealOf("head", headText(seal, count, retired)) }), { mode: 0o600 });
+let head: { from: string; seal: string; count: number; retired?: string } | null = null;
+
+/** The seal on the last line of a file, read from its end. */
+function lastSeal(file: string): string | undefined {
+  try {
+    const fd = fs.openSync(file, "r");
+    try {
+      const size = fs.fstatSync(fd).size;
+      const buf = Buffer.alloc(Math.min(size, 64 * 1024));
+      fs.readSync(fd, buf, 0, buf.length, size - buf.length);
+      const lines = buf.toString("utf8").split("\n").filter(Boolean);
+      return /"seal":"([a-f0-9]{64})"\}$/.exec(lines[lines.length - 1] ?? "")?.[1];
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Moves the full log aside. The file that leaves the kept pair is not overwritten but kept under its date, and the
+ * seal of its last line is noted in the head (F17).
+ */
+function rotate() {
+  const older = path.join(DATA, "audit-1.log");
+  if (fs.existsSync(older)) {
+    const retired = lastSeal(older);
+    fs.renameSync(older, path.join(DATA, `audit-${new Date().toISOString().replace(/[:.]/g, "-")}.log`));
+    if (retired && head) head.retired = retired;
+  }
+  fs.renameSync(file(), older);
+}
 
 const listeners: ((entry: AuditEntry) => void)[] = [];
+/** Who the request being handled is from, when people are set up: lines written as "owner" during it name them. */
+export const requestWho = new AsyncLocalStorage<{ actor: string; actorName: string }>();
+
 /** Calls `fn` with every entry as it is written (used to send the record to a monitoring system). */
 export function onAudit(fn: (entry: AuditEntry) => void) {
   listeners.push(fn);
@@ -90,18 +130,23 @@ export function onAudit(fn: (entry: AuditEntry) => void) {
 /** Adds one line to the log. Never throws: a full disk must not stop the work being recorded. */
 export function audit(entry: Omit<AuditEntry, "at"> & { at?: string }) {
   try {
+    // A line written as "the owner" while a signed-in person's request is being handled names that person (F88, F101).
+    const who = entry.actor === "owner" ? requestWho.getStore() : undefined;
+    if (who) entry = { ...entry, ...who };
     fs.mkdirSync(DATA, { recursive: true });
-    const body = JSON.stringify({ at: new Date().toISOString(), ...entry, detail: entry.detail ? String(redact(entry.detail)) : undefined });
+    // Every text field is kept short, so one request cannot write a line of many kilobytes (F29).
+    const short = (v: unknown, n: number) => (typeof v === "string" && v.length > n ? `${v.slice(0, n)}…` : v);
+    const body = JSON.stringify({ at: new Date().toISOString(), ...entry, action: short(entry.action, 300), actorName: short(entry.actorName, 120), detail: entry.detail ? short(String(redact(entry.detail)), 2000) : undefined });
     if (head?.from !== headFile()) head = { from: headFile(), ...readHead() };
     const seal = sealOf(head.seal, body);
     const line = `${body.slice(0, -1)},"seal":"${seal}"}`;
     try {
-      if (fs.statSync(file()).size > MAX_BYTES) fs.renameSync(file(), path.join(DATA, "audit-1.log"));
+      if (fs.statSync(file()).size > MAX_BYTES) rotate();
     } catch {}
     fs.appendFileSync(file(), `${line}\n`);
     head.seal = seal;
     head.count++;
-    writeHead(seal, head.count);
+    writeHead(seal, head.count, head.retired);
     for (const fn of listeners) {
       try {
         fn({ ...(JSON.parse(body) as AuditEntry), seal } as AuditEntry);
@@ -157,6 +202,7 @@ export function verifyAudit(): { intact: boolean; checked: number; unsealed: num
   let previous: string | null = null;
   let checked = 0;
   let unsealed = 0;
+  const retired = readHead().retired;
   for (const line of lines) {
     const m = /^(.*),"seal":"([a-f0-9]{64})"\}$/.exec(line);
     if (!m) {
@@ -166,7 +212,8 @@ export function verifyAudit(): { intact: boolean; checked: number; unsealed: num
       continue;
     }
     const body = `${m[1]}}`;
-    // The oldest line still kept may follow lines that were retired with an old file, so its link back is taken as given.
+    // The oldest line still kept links back to the last retired line, whose seal the head keeps.
+    if (previous === null && checked === 0 && unsealed === 0 && retired && m[2] !== sealOf(retired, body)) return { intact: false, checked, unsealed, problem: { at: whenOf(line), why: "Entries are missing from the start of the record, or the oldest one was changed." } };
     if (previous !== null && m[2] !== sealOf(previous, body)) return { intact: false, checked, unsealed, problem: { at: whenOf(line), why: "This entry, or the one before it, was changed, removed or moved." } };
     if (previous === null && checked === 0 && unsealed === 0 && lines.length && readHead().count === lines.length && m[2] !== sealOf("", body)) return { intact: false, checked, unsealed, problem: { at: whenOf(line), why: "The first entry was changed." } };
     previous = m[2];

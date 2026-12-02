@@ -86,3 +86,77 @@ export function trimOldResults(messages: Message[], options: TrimOptions = {}): 
   });
   return outputs ? { messages: out, outputs, chars } : { messages, outputs: 0, chars: 0 };
 }
+
+// ---------- condensing a long run ----------
+// Shortening old outputs is not enough on a run long enough to fill the model's memory. Then the earlier part of the
+// run is summarized by the model itself, and the summary is sent in its place, followed by the latest steps whole.
+// Anthropic's models do this on their side (compaction), so this is for every other model. The saved conversation
+// stays whole. The idea follows OpenHands' summarizing condenser (MIT); the code is Talqava's own.
+
+/** The summary that stands in for the start of a run, and how many saved messages it covers. */
+export interface Condensed {
+  upTo: number;
+  summary: string;
+}
+
+/** Roughly how many characters a list of messages comes to. */
+export function charsOf(messages: Message[]): number {
+  let n = 0;
+  for (const m of messages) {
+    if (typeof m.content === "string") n += m.content.length;
+    else for (const b of m.content as { type: string; text?: string; input?: unknown; content?: ToolResult["content"]; thinking?: string }[]) {
+      if (b.type === "text") n += (b.text ?? "").length;
+      else if (b.type === "tool_use") n += JSON.stringify(b.input ?? {}).length + 40;
+      else if (b.type === "tool_result") n += sizeOf(b.content ?? "");
+      else if (b.type === "thinking") n += (b.thinking ?? "").length;
+      else if (b.type === "image") n += IMAGE_CHARS;
+      else n += 200;
+    }
+  }
+  return n;
+}
+
+/**
+ * Where to cut: the index of an assistant message, so the kept part starts with the model's own step and every tool
+ * result kept still follows the step that asked for it. The kept part is at most `keepChars`, and at least the last
+ * step. Null when there is nothing worth summarizing.
+ */
+export function cutPoint(messages: Message[], from: number, keepChars: number): number | null {
+  let kept = 0;
+  let cut: number | null = null;
+  for (let i = messages.length - 1; i > from; i--) {
+    kept += charsOf([messages[i]]);
+    if (messages[i].role !== "assistant") continue;
+    if (cut !== null && kept > keepChars) break;
+    cut = i;
+  }
+  return cut !== null && cut > from + 1 ? cut : null;
+}
+
+/** Messages as a plain record for the summarizer, each part kept short. */
+export function asRecord(messages: Message[], most = 4_000): string {
+  const lines: string[] = [];
+  for (const m of messages) {
+    const blocks = typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content as { type: string; text?: string; name?: string; input?: unknown; content?: ToolResult["content"]; is_error?: boolean }[]);
+    for (const b of blocks) {
+      const cut = (t: string) => (t.length > most ? `${t.slice(0, most)} …[${t.length - most} more characters]` : t);
+      if (b.type === "text" && b.text) lines.push(`${m.role === "user" ? "PERSON" : "AGENT"}: ${cut(b.text)}`);
+      else if (b.type === "tool_use") lines.push(`AGENT STEP ${b.name}: ${cut(JSON.stringify(b.input ?? {}))}`);
+      else if (b.type === "tool_result") lines.push(`${b.is_error ? "STEP FAILED" : "STEP RESULT"}: ${cut(textOf(b.content ?? ""))}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+export const CONDENSE_SYSTEM =
+  "You condense the record of an agent's work so it can carry on with less to read. Write a summary in plain words that keeps everything needed to finish the task: the person's request and every instruction they gave, in their own words; what has been done, with the exact names of files, pages, records and ids involved; what was found, with key facts and numbers; what failed and why; what is left to do. Leave out dead ends that taught nothing. Do not invent anything. Write only the summary.";
+
+/** The conversation as sent once condensed: the first message (the request), the summary, then the latest steps whole. */
+export function withSummary(messages: Message[], condensed: Condensed): Message[] {
+  const first = messages[0];
+  const note = { type: "text" as const, text: `[The earlier part of this task was condensed to fit; a summary of it follows. Carry on from where it ends.]\n\n${condensed.summary}` };
+  const opening: Message = first && first.role === "user" && condensed.upTo > 1
+    ? { role: "user", content: [...(typeof first.content === "string" ? [{ type: "text" as const, text: first.content }] : (first.content as never[]).filter((b: { type: string }) => b.type !== "tool_result")), note] as never }
+    : { role: "user", content: [note] as never };
+  return [opening, ...messages.slice(condensed.upTo)];
+}

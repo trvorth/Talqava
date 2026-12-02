@@ -16,7 +16,9 @@ import { accessGraph, accessGraphs } from "./access.ts";
 // ---------- the feed ----------
 const queue: object[] = [];
 let sending = false;
-const status = { sent: 0, failed: 0, lastError: "", lastSentAt: "" };
+const status = { sent: 0, failed: 0, dropped: 0, lastError: "", lastSentAt: "" };
+/** At most this many entries wait for a slow or unreachable feed; the oldest go first, and are counted (F29). */
+const MAX_WAITING = 5000;
 
 /** Where the feed goes, checked: an https address (http only for this computer), and an optional secret for signing. */
 export function feedFrom(input: { url?: unknown; secret?: unknown } | null): { url: string; secret: string } | null {
@@ -73,6 +75,7 @@ export function startAuditFeed() {
   onAudit((entry) => {
     if (!getConfig().auditFeed?.url) return;
     queue.push(entry);
+    if (queue.length > MAX_WAITING) status.dropped += queue.splice(0, queue.length - MAX_WAITING).length;
     void drain();
   });
 }

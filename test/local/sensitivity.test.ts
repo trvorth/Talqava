@@ -193,3 +193,24 @@ test("a ticked AI service counts as approved only if it does not train on what i
   store.saveConfig({ sensitivity: S.policyFrom({ terms: { anthropic: { region: null } } }, S.policy()) });
   assert.equal(S.notApprovedWhy("anthropic", S.policy()), "you have not said where it processes data");
 });
+
+test("search hits, page reads and hand-offs count toward what a task may send out; agent files start at what it read", () => {
+  store.saveConfig({ sensitivity: { services: { public: "any", internal: "any", confidential: "any", restricted: "any" }, leave: { confidential: false } } });
+  const secret = workspace.create(org, null, { title: "Supplier margins", markdown: "Margin on widgets is 61 percent.", level: "confidential" });
+  // A search hit is a read (F18, F21).
+  const read = S.readOf("task-search");
+  S.withLevels(null, () => workspace.search(org, "bookkeeper", "widgets margin"), undefined, read);
+  assert.ok(read.has("confidential"));
+  assert.throws(() => S.withLevels(null, () => S.checkMayLeave("a web address"), undefined, read), /Confidential/);
+  // So is reading the page through the workspace tool.
+  const read2 = S.readOf("task-read");
+  S.withLevels(null, () => workspace.read(org, "bookkeeper", secret.id), undefined, read2);
+  assert.ok(read2.has("confidential"));
+  // Work handed on carries what the sender read (F60).
+  S.inheritRead("task-read", "task-child");
+  assert.ok(S.readOf("task-child").has("confidential"));
+  // A document the agent writes after reading it starts Confidential, not Internal (F124).
+  const made = S.withLevels(null, () => workspace.create(org, "bookkeeper", { kind: "doc", title: "Margins summary", markdown: "About 61 percent." }), undefined, read2);
+  assert.equal(made.level, "confidential");
+  store.saveConfig({ sensitivity: {} });
+});

@@ -15,10 +15,10 @@ import { findTemplate } from "../templates.ts";
 import { journal, questStore, quests, rootOf } from "../quests.ts";
 import type { Quest } from "../quests.ts";
 // Still in server.ts, where the engine and the schedule book live.
-import { engine, lastWords, projectOrNull, questSummary, receiptOf } from "../server.ts";
+import { engine, lastWords, projectOrNull, questSummary, receiptOf, requestActor } from "../server.ts";
 import type { Asked } from "./asked.ts";
 
-export async function questsRoutes({ req, res, url, parts, route, body, send, attempt }: Asked): Promise<boolean> {
+export async function questsRoutes({ req, res, url, parts, route, body, me, send, attempt }: Asked): Promise<boolean> {
   const [, id, action] = parts;
   if (!id && req.method === "GET") return send(res, 200, questStore.together(() => questStore.list().map(questSummary)));
   if (!id && req.method === "POST") {
@@ -33,8 +33,14 @@ export async function questsRoutes({ req, res, url, parts, route, body, send, at
         const crew = loadCrew(project ?? undefined).bots;
         const bot = crew.find((b) => b.id === (body.bot || template.bot));
         if (!bot) throw new Error(`${template.name} needs the bot "${body.bot || template.bot}", which is not in the crew.`);
-        const given = body.inputs && typeof body.inputs === "object" ? body.inputs : {};
-        return send(res, 200, questSummary(await quests.startTemplate({ template, bot, given, project: project ?? undefined })));
+        const given: Record<string, unknown> = body.inputs && typeof body.inputs === "object" ? { ...body.inputs } : {};
+        // An input that becomes the check's shell command is the owner's or an administrator's to choose; anyone else
+        // gets the template's own (F6, F31). The command that will run is written to the activity log.
+        const commandInputs = (template.inputs ?? []).filter((i) => template.check?.command?.includes(`{{${i.id}}}`)).map((i) => i.id);
+        if (me && me.role !== "owner" && me.role !== "admin") for (const id of commandInputs) delete given[id];
+        const quest = await quests.startTemplate({ template, bot, given, project: project ?? undefined });
+        if (template.check?.command) audit({ ...requestActor(req), kind: "task", task: quest.id, action: `Started “${template.name}”, which runs a check command when it ends`, detail: String(quest.template?.inputs ? template.check.command.replace(/\{\{(\w+)\}\}/g, (_, k) => String(quest.template!.inputs![k] ?? "")) : template.check.command).slice(0, 300) });
+        return send(res, 200, questSummary(quest));
       } catch (err) {
         throw refused(err);
       }

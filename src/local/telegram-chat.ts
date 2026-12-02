@@ -48,6 +48,9 @@ async function tg<T = any>(token: string, method: string, body: Record<string, u
 }
 
 const newCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+/** Wrong guesses at the current pairing code, from any chat. Five void it, so nobody can try them all (F97). */
+const MOST_GUESSES = 5;
+let guesses = { code: "", wrong: 0 };
 let problem = "";
 
 /** What the app shows: never the token. */
@@ -145,6 +148,13 @@ export async function handleTelegram(message: any, ask: Ask): Promise<void> {
       keep({ ...t, chat, who, code: undefined, codeUntil: undefined });
       audit({ actor: "owner", actorName: "You", kind: "integration", action: "Paired a Telegram chat with the assistant", detail: who });
       return say(t.token, chat, `Connected. I am your Talqava assistant. ${HELP}`);
+    }
+    if (t.code && /^\d{6}$/.test(typed)) {
+      if (guesses.code !== t.code) guesses = { code: t.code, wrong: 0 };
+      if (++guesses.wrong >= MOST_GUESSES) {
+        keep({ ...t, code: undefined, codeUntil: undefined });
+        audit({ actor: "system", actorName: "Talqava", kind: "security", ok: false, action: "Voided the Telegram pairing code after five wrong guesses", detail: "Make a new code under Connections › Telegram" });
+      }
     }
     return tellOnce(t.token, chat, "This is a private assistant. To connect it, type the 6-digit code shown in Talqava under Connections › Telegram.");
   }

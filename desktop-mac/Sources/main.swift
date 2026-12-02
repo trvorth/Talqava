@@ -13,6 +13,9 @@ import WebKit
 let appName = "Talqava Office"
 let firstPort = 8788 // 8787 is left for the web version, so both can run at once
 let host = "127.0.0.1"
+/// A new secret each launch: only this window (and programs of this account that read the data folder) can use the
+/// server's port, not other accounts or programs on the Mac.
+let launchToken = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
 
 // ---------- where things are ----------
 let fm = FileManager.default
@@ -86,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     if trial { env["TALQAVA_SECOND_COPY"] = "1" }
     env["HOST"] = host
     env["PORT"] = String(port)
+    env["TALQAVA_LAUNCH_TOKEN"] = launchToken
     run.environment = env
     run.standardInput = FileHandle.nullDevice
     run.standardOutput = log
@@ -203,7 +207,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     window = made
     look("light") // the look Talqava starts in; the page says so itself as soon as it draws
     web = view
-    view.load(URLRequest(url: address))
+    // The first page carries the launch secret once; the server turns it into a cookie and takes it out of the address.
+    var first = URLComponents(url: address, resolvingAgainstBaseURL: false)!
+    first.queryItems = [URLQueryItem(name: "launch", value: launchToken)]
+    view.load(URLRequest(url: first.url!))
     made.makeKeyAndOrderFront(nil)
   }
 

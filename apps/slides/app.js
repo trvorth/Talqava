@@ -198,8 +198,13 @@ async function drawCovers(grid) {
         if (dk || !el.isConnected) return;
         const slides = covers.get(id);
         const w = el.clientWidth || 210;
-        el.replaceChildren(mini(0, w, slides));
-        el.classList.add("drawn");
+        // One deck that can't be drawn leaves its plain card, and the others still get theirs.
+        try {
+          el.replaceChildren(mini(0, w, slides));
+          el.classList.add("drawn");
+        } catch {
+          /* leave the plain card */
+        }
       }),
     );
     if (dk || !grid.isConnected) return;

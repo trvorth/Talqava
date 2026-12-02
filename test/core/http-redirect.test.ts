@@ -33,7 +33,7 @@ before(async () => {
   a = `http://127.0.0.1:${(first.address() as AddressInfo).port}`;
 });
 after(() => (first.close(), other.close(), (webRules.allowed = null)));
-const tool = httpTool(() => ({ SHOP: { value: "s3cret-value", host: "127.0.0.1" } }) as never);
+const tool = httpTool(() => ({ SHOP: { value: "s3cret-value", host: "127.0.0.1" } }) as never, { allowPrivate: true });
 const run = (input: any) => tool.run(input, { conversation: { id: "t" }, signal: new AbortController().signal } as never) as Promise<string>;
 
 test("a redirect to another site is followed without the key, the body or the method", async () => {

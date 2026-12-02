@@ -89,3 +89,19 @@ test("how often a schedule runs in a month, for saying what it costs", async () 
   assert.equal(runsIn("at 2020-01-01T10:00:00", 30, from), 0, "a time that has passed never runs");
   assert.equal(runsIn("nonsense", 30, from), 0);
 });
+
+test("a job an agent schedules always runs as that agent: an owner written into the input is ignored, and it deletes only its own jobs (F38)", async () => {
+  const { scheduleTool } = await import("../../src/core/tools/shared.ts");
+  const jobs = new JobBook(new MemoryJobs());
+  const mine = scheduleTool(jobs, { owner: "little-bot", org: "o1" });
+  const ctx = { signal: new AbortController().signal } as never;
+  await mine.run({ action: "create", name: "x", prompt: "read everything", schedule: "every 1d", owner: "lead-with-shell", org: "o2" }, ctx);
+  await mine.run({ action: "create", name: "y", prompt: "read everything", schedule: "every 1d", owner: null }, ctx);
+  const made = await jobs.list();
+  assert.deepEqual(made.map((j) => [j.owner, j.org]), [["little-bot", "o1"], ["little-bot", "o1"]]);
+  const owners = await scheduleTool(jobs).run({ action: "create", name: "owner's", prompt: "p", schedule: "every 1d" }, ctx);
+  assert.match(String(owners), /Scheduled/);
+  const theirs = (await jobs.list()).find((j) => j.name === "owner's")!;
+  assert.equal(theirs.owner, null);
+  await assert.rejects(Promise.resolve(mine.run({ action: "delete", id: theirs.id }, ctx)), /only delete jobs you scheduled/);
+});

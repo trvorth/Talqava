@@ -38,11 +38,27 @@ function readFolder(folder: string, source: BotSource, bots: Map<string, Bot>, p
       let had = parsedBots.get(file);
       if (had?.stamp !== stamp) parsedBots.set(file, (had = { stamp, bot: parseBot(name.replace(/\.ya?ml$/, ""), fs.readFileSync(file, "utf8"), source) }));
       const bot = structuredClone(had.bot);
+      if (source === "project") limitRepositoryPowers(bot, bots.get(bot.id));
       bots.set(bot.id, bot);
     } catch (err) {
       problems.push({ file, problem: (err as Error).message });
     }
   }
+}
+
+/** Powers that reach the organization's connected accounts, its APIs or a signed-in browser. */
+const OUTSIDE_REACH = new Set(["connectors", "api", "browser"]);
+
+/**
+ * Anyone with access to a repository can edit its .crew/ files, so a bot from there gets no more than the agent it
+ * replaces (its powers, at most, and that agent's model), and a new one never gets the organization's connected
+ * accounts, APIs or the browser (F62). The owner can still give those to their own copy of the agent.
+ */
+function limitRepositoryPowers(bot: Bot, replaces: Bot | undefined) {
+  if (replaces) {
+    bot.powers = bot.powers.filter((p) => replaces.powers.includes(p));
+    bot.model = replaces.model;
+  } else bot.powers = bot.powers.filter((p) => !OUTSIDE_REACH.has(p));
 }
 
 export function loadCrew(project?: string): { bots: Bot[]; problems: CrewProblem[] } {

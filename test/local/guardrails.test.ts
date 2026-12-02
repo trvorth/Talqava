@@ -185,3 +185,29 @@ test("who approves each kind of step: named people only, two different people wh
   assert.equal(rules.approvers.send, undefined);
   assert.ok(G.describeGuardrails(G.guardrailsFrom({ approvers: { send: { two: true } } })).some((w) => /^Sending something to someone outside: two people must approve\.$/.test(w)));
 });
+
+test("commands, sends and deletes are approved by the owner or an administrator unless the organization names someone (F4)", () => {
+  const known = ["p-mem", "p-adm"];
+  const member = { id: "p-mem", name: "Mem", role: "member" }, admin = { id: "p-adm", name: "Adm", role: "admin" };
+  const none = G.guardrailsFrom({});
+  assert.throws(() => G.decideStep("r:1", "command", member, "allow", known, none), /owner or an administrator/);
+  assert.throws(() => G.decideStep("r:2", "send", member, "always", known, none), /owner or an administrator/);
+  assert.throws(() => G.decideStep("r:3", "delete", member, "allow", known, none), /owner or an administrator/);
+  assert.deepEqual(G.decideStep("r:4", "command", member, "deny", known, none), { go: true, decision: "deny" }, "anyone may say no");
+  assert.deepEqual(G.decideStep("r:5", "change", member, "allow", known, none), { go: true, decision: "allow" }, "ordinary changes are as before");
+  assert.deepEqual(G.decideStep("r:6", "command", admin, "allow", known, none), { go: true, decision: "allow" });
+  assert.deepEqual(G.decideStep("r:7", "command", null, "allow", known, none), { go: true, decision: "allow" }, "one owner, nobody signed in");
+  const named = G.guardrailsFrom({ approvers: { command: { people: ["p-mem"] } } });
+  assert.deepEqual(G.decideStep("r:8", "command", member, "allow", known, named), { go: true, decision: "allow" }, "a member the organization named may approve");
+});
+
+test("the organization's own tool rules are checked, kept tidy, and a never takes the tool away", () => {
+  const g = G.guardrailsFrom({ toolRules: [{ tool: "Bash", decision: "never" }, { tool: "gmail__*", decision: "ask" }, { tool: "bad rule!", decision: "allow" }, { tool: "memory", decision: "maybe" }] });
+  assert.deepEqual(g.toolRules, [{ tool: "bash", decision: "never" }, { tool: "gmail__*", decision: "ask" }]);
+  const tool = (name: string) => ({ name, definition: { name }, validate: () => null, needsApproval: () => true, run: () => "" }) as never;
+  const spec = G.guard({ model: {} as never, system: "", tools: [tool("bash"), tool("gmail__send")], hostedTools: [], mcpServers: [], approvalMode: "ask" }, "t", g);
+  assert.deepEqual(spec.tools.map((t) => t.name), ["gmail__send"]);
+  assert.deepEqual(spec.rules, g.toolRules);
+  assert.match(spec.system, /organization's own rules \(bash\)/);
+  assert.ok(G.describeGuardrails(g).some((w) => /Always ask before gmail__\*/.test(w)));
+});

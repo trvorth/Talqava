@@ -127,6 +127,10 @@ const INNER_APPROVED = {
   // JBIG2 (PDFium, BSD-3-Clause; Mozilla's wrapper Apache-2.0), OpenJPEG (BSD-2-Clause; wrapper BSD), qcms (MIT),
   // QuickJS (MIT). Their texts are carried into the notices with the package.
   "pdfjs-dist": ["wasm/jbig2.wasm", "wasm/openjpeg.wasm", "wasm/qcms_bg.wasm", "wasm/quickjs-eval.wasm"],
+  // Reviewed 2026-12-01: Sandbox Runtime's Windows helper, built (vendor/srt-win/build.ts) from the package's own Rust
+  // source under its Apache-2.0 licence. Talqava does not run it: the safety box is off on Windows (sandbox.ts). The
+  // package ships no list of the Rust libraries compiled in, so check its repository before the box is used on Windows.
+  "@anthropic-ai/sandbox-runtime": ["vendor/srt-win/arm64/srt-win.exe", "vendor/srt-win/x64/srt-win.exe"],
 };
 
 const licenseOf = (pkg) => (typeof pkg.license === "string" ? pkg.license : pkg.license?.type) || (Array.isArray(pkg.licenses) ? pkg.licenses.map((l) => l.type || l).join(" OR ") : "");

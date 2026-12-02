@@ -2,7 +2,7 @@
 // or a task can make things stricter than these, never looser. They are applied in one place, to every run, just
 // before it starts: tools the rules forbid are taken away, web tools are held to the approved sites, changes ask a
 // person when the rules say so, and spending and time are capped. Each refusal is written to the activity log.
-import type { RunSpec, Tool } from "../core/index.ts";
+import { ruleFor, type RunSpec, type Tool, type ToolRule } from "../core/index.ts";
 import { getConfig } from "./store.ts";
 import { audit } from "./audit.ts";
 import { webRules } from "../core/tools/page.ts";
@@ -50,6 +50,8 @@ export interface Guardrails {
   listings: string[];
   /** Per kind of step an agent asks to take: who may say yes, and whether two people must. Empty: as before. */
   approvers: Partial<Record<StepKind, StepRule>>;
+  /** The organization's own rules by tool: allow it without asking, always ask, or never (see core/checkpoint.ts). */
+  toolRules: ToolRule[];
 }
 /** The kinds of step these rules tell apart. */
 export const STEP_KINDS = ["send", "delete", "change", "command"] as const;
@@ -67,7 +69,7 @@ export interface StepRule {
   two: boolean;
 }
 
-export const NO_GUARDRAILS: Guardrails = { changes: "agent", commands: "allowed", connectors: "allowed", services: [], web: "any", sites: [], deletes: "ask", market: "any", listings: [], approvers: {} };
+export const NO_GUARDRAILS: Guardrails = { changes: "agent", commands: "allowed", connectors: "allowed", services: [], web: "any", sites: [], deletes: "ask", market: "any", listings: [], approvers: {}, toolRules: [] };
 
 /** The guardrails in force. */
 export const guardrails = (): Guardrails => guardrailsFrom(getConfig().guardrails ?? {});
@@ -112,6 +114,13 @@ export function guardrailsFrom(input: unknown, before: Guardrails = NO_GUARDRAIL
       return out;
     })(g.approvers),
     pauseAfter: ((n) => (n === undefined ? undefined : Math.max(2, Math.round(n))))(amount(g.pauseAfter, before.pauseAfter, 50)),
+    toolRules:
+      g.toolRules === undefined
+        ? (before.toolRules ?? [])
+        : (Array.isArray(g.toolRules) ? g.toolRules : [])
+            .map((r) => ({ tool: String((r as ToolRule)?.tool ?? "").trim().toLowerCase(), decision: (r as ToolRule)?.decision }))
+            .filter((r): r is ToolRule => /^[a-z0-9_*][a-z0-9_.*:-]{0,120}$/.test(r.tool) && ["allow", "ask", "never"].includes(r.decision))
+            .slice(0, 200),
   };
 }
 
@@ -205,6 +214,15 @@ export function guard(spec: RunSpec, who: string, g: Guardrails = guardrails()):
     hosted = hosted.map((t) => (HOSTED_WEB_TOOLS.has((t as { name?: string }).name ?? "") ? ({ ...t, allowed_domains: g.sites.slice(0, 100) } as typeof t) : t));
   }
   if (g.changes === "ask") alwaysAsk.add("*");
+  // The organization's own rules go to the checkpoint, which every call passes (core/checkpoint.ts). A tool the rules
+  // say never to use is also taken away, so the agent does not plan around it.
+  const rules = [...(spec.rules ?? []), ...g.toolRules];
+  const never = (t: Tool) => ruleFor(g.toolRules.filter((r) => r.decision === "never" && !r.tool.includes(":")), { name: t.name, input: {} }) === "never";
+  const neverTools = tools.filter(never).map((t) => t.name);
+  if (neverTools.length) {
+    tools = tools.filter((t) => !never(t));
+    taken.push(`these tools, by the organization's own rules (${neverTools.join(", ")})`);
+  }
 
   const cap = Math.min(g.maxTaskSpend ?? Infinity, leftToday);
   const budget = cap !== Infinity ? { ...spec.budget, spend: Math.min(spec.budget?.spend ?? Infinity, cap) } : spec.budget;
@@ -219,6 +237,7 @@ export function guard(spec: RunSpec, who: string, g: Guardrails = guardrails()):
     system: `${spec.system}${note}${sitesNote}`,
     approvalMode: g.changes === "ask" ? "ask" : spec.approvalMode,
     ...(alwaysAsk.size ? { alwaysAsk: [...alwaysAsk] } : {}),
+    ...(rules.length ? { rules } : {}),
     ...(budget ? { budget } : {}),
     ...(limits ? { limits } : {}),
   };
@@ -236,13 +255,14 @@ export function marketAllowed(key: string, g: Guardrails = guardrails()): boolea
 
 // ---------- who may approve a step ----------
 /** The kind of step a tool call is, for the approver rules; nothing for steps those rules do not cover. */
-export function stepKind(name: string, input: unknown, kitKind: (name: string) => "read" | "change" | "send" | "delete" | null): StepKind | null {
+export function stepKind(name: string, input: unknown, kitKind: (name: string, input?: unknown) => "read" | "change" | "send" | "delete" | null): StepKind | null {
   const i = (input ?? {}) as Record<string, unknown>;
   if (name === "bash") return "command";
   if (name === "http_request") return ["GET", "HEAD"].includes(String(i.method ?? "GET").toUpperCase()) ? null : "send";
   if (name === "wordpress__publish") return "send";
+  if (name === "wordpress__content") return i.action === "update" && i.live === true ? "send" : i.action === "draft" || i.action === "update" ? "change" : null;
   if (!name.includes("__")) return null;
-  const kind = kitKind(name);
+  const kind = kitKind(name, input);
   // A tool of a connector added from outside is another company's service: using it changes something there.
   return kind === "read" ? null : (kind ?? "change");
 }
@@ -254,10 +274,19 @@ export type StepDecision = { go: true; decision: "allow" | "always" | "deny" } |
  * is false the answer was noted and another person is needed. Throws when this person may not approve this kind.
  * `known` are the ids of people who still have an account (a named approver who has left is not waited for).
  */
-export function decideStep(key: string, kind: StepKind | null, person: { id: string; name: string } | null, decision: "allow" | "always" | "deny", known: string[], g: Guardrails = guardrails()): StepDecision {
+/** Steps that only an owner or administrator may approve when the organization has named nobody for them (F4). */
+export const ADMIN_ONLY_STEPS: readonly StepKind[] = ["command", "send", "delete"];
+export function decideStep(key: string, kind: StepKind | null, person: { id: string; name: string; role?: string } | null, decision: "allow" | "always" | "deny", known: string[], g: Guardrails = guardrails()): StepDecision {
   const rule = kind ? g.approvers[kind] : undefined;
   // With nobody signed in (people are not set up) there is one owner, and no second person to ask.
-  if (!rule || !person) return { go: true, decision };
+  if (!person) return { go: true, decision };
+  // Running a command, sending something out and deleting are the owner's and administrators' to approve, unless the
+  // organization names other people. Anyone may still say no.
+  const someoneNamed = rule?.people.some((id) => known.includes(id)) ?? false;
+  if (kind && ADMIN_ONLY_STEPS.includes(kind) && !someoneNamed && decision !== "deny" && person.role && person.role !== "owner" && person.role !== "admin") {
+    throw Object.assign(new Error("Only the owner or an administrator may approve this kind of step. Ask one of them, or ask them to name you as an approver in Settings."), { forbidden: true });
+  }
+  if (!rule) return { go: true, decision };
   const named = rule.people.filter((id) => known.includes(id));
   if (named.length && !named.includes(person.id)) throw Object.assign(new Error("This organization's rules name who may approve this kind of step, and you are not one of them."), { forbidden: true });
   if (decision === "deny") {
@@ -292,6 +321,28 @@ export function describeGuardrails(g: Guardrails = guardrails()): string[] {
     g.deletes === "never" ? "Agents never delete anything in a connected service." : "Deleting in a connected service always asks a person first.",
     ...STEP_KINDS.filter((k) => g.approvers[k]).map((k) => `${STEP_WORDS[k].split(" (")[0]}: ${g.approvers[k]!.two ? "two people must approve" : "one person approves"}${g.approvers[k]!.people.length ? `, from ${g.approvers[k]!.people.length} named` : ""}.`),
     g.market === "approved" ? `Only approved Marketplace items may be added (${g.listings.length} approved).` : "Anything in the Marketplace may be added.",
+    ...g.toolRules.map((r) => `${r.decision === "never" ? "Never" : r.decision === "ask" ? "Always ask before" : "Allowed without asking (except after outside content):"} ${r.tool}.`),
     g.pauseAfter !== undefined ? `An agent whose work is stopped for being stuck ${g.pauseAfter} times within an hour is paused, and it is recorded.` : "Agents are not paused automatically.",
+  ];
+}
+
+/** For the guardrails page: what the rules can name, and whether commands run in the safety box. */
+export async function rulesPage(connected: { id: string; name: string }[]) {
+  return { tools: ruleTools(connected), box: await (await import("./sandbox.ts")).boxStatus() };
+}
+
+/** What the organization's own rules can name, in plain words: the usual tools, then each connected service. */
+export function ruleTools(connected: { id: string; name: string }[]): { id: string; words: string }[] {
+  return [
+    { id: "bash", words: "Running commands on this computer" },
+    { id: "str_replace_based_edit_tool", words: "Creating and editing files" },
+    { id: "http_request", words: "Calling web services (APIs)" },
+    { id: "memory", words: "An agent's own memory" },
+    { id: "team_memory", words: "The organization's shared memory" },
+    { id: "skill", words: "Writing down procedures (skills)" },
+    { id: "schedule", words: "Scheduling work for later" },
+    { id: "contacts", words: "Contacts" },
+    { id: "wordpress*", words: "WordPress" },
+    ...connected.filter((c) => c.id !== "wordpress").map((c) => ({ id: `${c.id}__*`, words: c.name })),
   ];
 }

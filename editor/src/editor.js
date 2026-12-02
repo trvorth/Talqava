@@ -4,9 +4,20 @@
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
-import { TableKit } from "@tiptap/extension-table";
+import { TableKit, TableCell, TableHeader } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
+
+// A page's Markdown can come from an agent or another person, and raw HTML in it reaches the editor. A table cell's
+// span is kept small, so a cell that claims to span two billion columns can't make the editor build them all.
+const MAX_SPAN = 100;
+const span = (name) => ({ default: 1, parseHTML: (el) => Math.min(MAX_SPAN, Math.max(1, parseInt(el.getAttribute(name) ?? "1", 10) || 1)) });
+const spans = { colspan: span("colspan"), rowspan: span("rowspan") };
+const SafeCell = TableCell.extend({ addAttributes() { return { ...this.parent?.(), ...spans }; } });
+const SafeHeader = TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...spans }; } });
+// Very long runs of spaces are cut short before parsing. The Markdown reader trims HTML blocks with a pattern that
+// slows down with the square of such a run, so one line of a million spaces would freeze the page.
+const tame = (md) => String(md ?? "").replace(/[ \t]{256,}/g, (run) => run.slice(0, 255));
 
 /** The blocks the slash menu offers, in the order shown. */
 export const BLOCKS = [
@@ -83,11 +94,13 @@ export function createEditor(element, { markdown = "", editable = true, placehol
       StarterKit.configure({ link: { openOnClick: false, autolink: true, defaultProtocol: "https", isAllowedUri: (url, ctx) => url.startsWith("#page/") || ctx.defaultValidate(url) } }),
       TaskList,
       TaskItem.configure({ nested: true }),
-      TableKit.configure({ table: { resizable: false } }),
+      TableKit.configure({ table: { resizable: false }, tableCell: false, tableHeader: false }),
+      SafeCell,
+      SafeHeader,
       Placeholder.configure({ placeholder }),
       Markdown,
     ],
-    content: markdown,
+    content: tame(markdown),
     contentType: "markdown",
     onUpdate: ({ editor: e }) => {
       onChange?.();
@@ -105,7 +118,7 @@ export function createEditor(element, { markdown = "", editable = true, placehol
     /** The page as Markdown. */
     markdown: () => editor.getMarkdown(),
     /** Replaces the page with some Markdown, without counting as an edit. */
-    setMarkdown: (md) => editor.commands.setContent(md ?? "", { contentType: "markdown", emitUpdate: false }),
+    setMarkdown: (md) => editor.commands.setContent(tame(md), { contentType: "markdown", emitUpdate: false }),
     isEmpty: () => editor.isEmpty,
     focus: (where = "end") => editor.commands.focus(where),
     setEditable: (on) => editor.setEditable(Boolean(on)),

@@ -1,6 +1,8 @@
 // The shared core: everything an edition needs to run the agent.
 export * from "./types.ts";
 export { Engine, describeError, outsideContentRead } from "./engine.ts";
+export { DEFAULT_CAUTION, checkpoint, effectOf, ruleFor } from "./checkpoint.ts";
+export type { Effect, RuleDecision, ToolRule } from "./checkpoint.ts";
 export type { EngineOptions } from "./engine.ts";
 export { JobBook, describeSchedule, nextRun, parseSchedule, runsIn } from "./schedule.ts";
 export { systemPrompt } from "./prompt.ts";

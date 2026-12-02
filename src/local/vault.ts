@@ -243,6 +243,9 @@ export function sealKeys<T extends Keyed>(cfg: T, dir: string, unopened: Unopene
 }
 
 /** Forgets the vault key held in memory; for tests that change the data folder or the vault key. */
+/** The vault key already in use, as hex (for hiding it from tool output), or null. Never makes or looks one up. */
+export const heldVaultKey = (): string | null => held?.key?.toString("hex") ?? null;
+
 export function forgetVaultKey() {
   held = null;
 }

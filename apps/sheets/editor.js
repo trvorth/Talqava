@@ -505,7 +505,10 @@ async function splitColumns() {
   const list = [];
   for (const [c, r] of filledIn({ ...ed.sel, c2: ed.sel.c1 })) {
     const parts = String(ed.value.shown(ed.tab, c, r)).split(out).map((p) => p.trim());
-    parts.forEach((p, i) => c + i < E.MAX_COLS && list.push([c + i, r, p]));
+    // Nothing to split: leave the cell as it is, formula and all.
+    if (parts.length < 2) continue;
+    // A piece is what was shown, not what was typed, so text that reads as a formula stays text.
+    parts.forEach((p, i) => c + i < E.MAX_COLS && list.push([c + i, r, asText(p)]));
   }
   setCells(list);
 }
@@ -543,7 +546,7 @@ function sheetCsv(sh, si) {
   const lines = [];
   for (let r = 0; r <= used.rows; r++) {
     const line = [];
-    for (let c = 0; c <= used.cols; c++) line.push(csvCell(sh.cells[refOf(c, r)] === undefined ? "" : ed.value.shown(si, c, r)));
+    for (let c = 0; c <= used.cols; c++) line.push(sh.cells[refOf(c, r)] === undefined ? "" : csvCell(ed.value.shown(si, c, r), typeof ed.value(si, c, r) === "number"));
     lines.push(line.join(","));
   }
   return lines.join("\r\n");

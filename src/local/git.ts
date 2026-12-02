@@ -22,7 +22,7 @@ const MAX_DIFF = 400_000;
 // its result is being checked), so commands on one folder take turns.
 const turns = new Map<string, Promise<unknown>>();
 
-function git(cwd: string, args: string[], options: { allowFail?: boolean } = {}): Promise<string> {
+function git(cwd: string, args: string[], options: { allowFail?: boolean; env?: Record<string, string> } = {}): Promise<string> {
   const mine = (turns.get(cwd) ?? Promise.resolve()).then(
     () => runGit(cwd, args, options),
     () => runGit(cwd, args, options),
@@ -33,9 +33,45 @@ function git(cwd: string, args: string[], options: { allowFail?: boolean } = {})
   return mine;
 }
 
-function runGit(cwd: string, args: string[], { allowFail = false } = {}): Promise<string> {
+// Talqava's own git commands never run a program that a repository's files could name: no hooks, no file-system
+// monitor, no outside diff or text-conversion programs (F5). Keys and the password stay out of git's environment.
+const SAFE = ["-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "-c", `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`, "-c", "diff.external=", "-c", "core.pager=cat"];
+
+/** The environment git runs with: the app's own, without its keys and password. */
+function gitEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", ...extra };
+  for (const key of Object.keys(env)) if (/^(ANTHROPIC_|OPENAI_|OPENROUTER_|TALQAVA_PASSWORD|AWS_SECRET|GITHUB_TOKEN|GH_TOKEN)/.test(key)) delete env[key];
+  return env;
+}
+
+/**
+ * The git folder of a quest's working copy, found from the user's repository (which the agent cannot change), never
+ * from the copy's own .git file (which it could). Git commands in the copy are pointed at it explicitly.
+ */
+async function copyGitDir(copy: QuestCopy): Promise<string | null> {
+  const top = (await git(copy.repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"], { allowFail: true })).trim();
+  const common = path.join(top || path.join(copy.repo, ".git"), "worktrees");
+  if (!fs.existsSync(common)) return null;
+  const want = path.resolve(copy.worktree, ".git");
+  for (const name of fs.readdirSync(common)) {
+    try {
+      const at = fs.readFileSync(path.join(common, name, "gitdir"), "utf8").trim();
+      if (path.resolve(at) === want) return path.join(common, name);
+    } catch {}
+  }
+  return null;
+}
+
+/** Runs git in a quest's working copy with its git folder given explicitly, so a planted .git file is never followed. */
+async function inCopy(copy: QuestCopy, args: string[], options: { allowFail?: boolean } = {}): Promise<string> {
+  const dir = await copyGitDir(copy);
+  if (!dir) throw new Error("This task's working copy is no longer linked to its repository.");
+  return git(copy.worktree, args, { ...options, env: { GIT_DIR: dir, GIT_WORK_TREE: copy.worktree } });
+}
+
+function runGit(cwd: string, args: string[], { allowFail = false, env = {} as Record<string, string> } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["-c", "core.quotepath=off", ...args], { cwd, maxBuffer: 20_000_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }, (err, stdout, stderr) => {
+    execFile("git", [...SAFE, ...args], { cwd, maxBuffer: 20_000_000, env: gitEnv(env) }, (err, stdout, stderr) => {
       if (err && !allowFail) reject(new Error(`git ${args[0]} failed: ${(stderr || err.message).trim()}`));
       else resolve(stdout);
     });
@@ -74,8 +110,8 @@ export interface Changes {
 export async function changes(copy: QuestCopy): Promise<Changes> {
   if (!fs.existsSync(copy.worktree)) return { files: [], diff: "", truncated: false };
   // The quest's working copy has its own index, so staging there touches nothing of the user's.
-  await git(copy.worktree, ["add", "-A"]);
-  const numstat = await git(copy.worktree, ["diff", "--cached", "--numstat", copy.base]);
+  await inCopy(copy, ["add", "-A"]);
+  const numstat = await inCopy(copy, ["diff", "--cached", "--no-ext-diff", "--no-textconv", "--numstat", copy.base]);
   const files = numstat
     .split("\n")
     .filter(Boolean)
@@ -83,12 +119,20 @@ export async function changes(copy: QuestCopy): Promise<Changes> {
       const [added, removed, ...rest] = line.split("\t");
       return { path: rest.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0 };
     });
-  const diff = await git(copy.worktree, ["diff", "--cached", copy.base]);
+  const diff = await inCopy(copy, ["diff", "--cached", "--no-ext-diff", "--no-textconv", copy.base]);
   return { files, diff: diff.slice(0, MAX_DIFF), truncated: diff.length > MAX_DIFF };
 }
 
 async function removeCopy(copy: QuestCopy) {
-  if (fs.existsSync(copy.worktree)) await git(copy.repo, ["worktree", "remove", "--force", copy.worktree]);
+  if (fs.existsSync(copy.worktree)) {
+    // Put the copy's link back as git made it, in case it was rewritten, so git recognizes the copy and removes it.
+    const dir = await copyGitDir(copy);
+    if (dir) {
+      fs.rmSync(path.join(copy.worktree, ".git"), { recursive: true, force: true });
+      fs.writeFileSync(path.join(copy.worktree, ".git"), `gitdir: ${dir}\n`);
+    }
+    await git(copy.repo, ["worktree", "remove", "--force", copy.worktree]);
+  }
   await git(copy.repo, ["worktree", "prune"], { allowFail: true });
 }
 
@@ -100,9 +144,9 @@ export async function acceptCopy(copy: QuestCopy, message: string): Promise<stri
     return null;
   }
   // Use the user's own name for the commit when git knows it.
-  const named = (await git(copy.worktree, ["config", "user.email"], { allowFail: true })).trim();
+  const named = (await inCopy(copy, ["config", "user.email"], { allowFail: true })).trim();
   const identity = named ? [] : ["-c", "user.name=Talqava", "-c", "user.email=talqava@localhost"];
-  await git(copy.worktree, [...identity, "commit", "-q", "-m", message]);
+  await inCopy(copy, [...identity, "commit", "-q", "--no-verify", "-m", message]);
   await removeCopy(copy);
   return copy.branch;
 }

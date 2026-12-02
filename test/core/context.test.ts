@@ -171,3 +171,51 @@ test("a stuck run moves up once to a stronger model instead of stopping, and say
   await (await engine2.startRun(second.id, "find it")).done;
   assert.deepEqual(stops, ["repeat"]);
 });
+
+test("a run too long for the model's memory has its start summarized, once, and the saved chat stays whole", async () => {
+  const conversations = new MemoryConversations();
+  const read = defineTool<{ n: number }>({ name: "read", description: "Reads.", properties: { n: { type: "number" } }, required: ["n"], run: (input) => `page ${input.n} ${big(6_000)}` });
+  const sent: ModelRequest[] = [];
+  let n = 0;
+  let summaries = 0;
+  const model: Model = {
+    ref: "fake/model", label: "fake", kind: "openai", prices: { input: 2, output: 10 },
+    async call(request) {
+      sent.push({ ...request, messages: structuredClone(request.messages) });
+      if (request.system.startsWith("You condense")) {
+        summaries++;
+        assert.match(JSON.stringify(request.messages), /read everything/, "the summarizer sees the request");
+        return { content: [{ type: "text", text: `Read pages 1 to ${summaries * 5}. Nothing found yet.` }] as never, stopReason: "end_turn", usage: { input: 50, output: 20 } };
+      }
+      n++;
+      if (n <= 12) return { content: [{ type: "tool_use", id: `c${n}`, name: "read", input: { n } }] as never, stopReason: "tool_use", usage: { input: 100, output: 10 } };
+      return { content: [{ type: "text", text: "done" }] as never, stopReason: "end_turn", usage: { input: 100, output: 10 } };
+    },
+  };
+  const engine = new Engine({ conversations, resolveRun: (): RunSpec => ({ model, system: "test", tools: [read], hostedTools: [], mcpServers: [], approvalMode: "auto", budget: { steps: 40 }, trimOutputs: false, condense: { atChars: 40_000, keepChars: 15_000 } }) });
+  const { id } = await conversations.create();
+  await (await engine.startRun(id, "read everything")).done;
+  const saved = (await conversations.get(id))!;
+  assert.ok(summaries >= 1, "summarized");
+  assert.ok(summaries <= 3, "not at every step");
+  const steps = sent.filter((r) => !r.system.startsWith("You condense"));
+  const last = steps.at(-1)!.messages;
+  // Sent: the request, then the summary, then the latest steps whole; every result still follows its step.
+  assert.match(JSON.stringify(last[0]), /read everything/);
+  assert.match(JSON.stringify(last[0]), /condensed to fit[\s\S]*Read pages 1 to/);
+  assert.equal(last[1].role, "assistant");
+  assert.ok(JSON.stringify(last).length < 50_000, `sent ${JSON.stringify(last).length}`);
+  assert.ok(JSON.stringify(saved.messages).length > 70_000);
+  // Saved: everything, whole.
+  assert.equal(saved.messages.filter((m) => m.role === "assistant").length, 13);
+  assert.ok(saved.condensed && saved.condensed.upTo > 1);
+
+  // Models that condense on their side, and runs that turn it off, are sent everything.
+  for (const spec of [{ trimsOnServer: true }, { condense: false as const }]) {
+    const m = fakeModel(12, "trimsOnServer" in spec);
+    const engine2 = new Engine({ conversations, resolveRun: (): RunSpec => ({ model: m, system: "test", tools: [read], hostedTools: [], mcpServers: [], approvalMode: "auto", budget: { steps: 40 }, trimOutputs: false, condense: "condense" in spec ? false : { atChars: 40_000 } }) });
+    const c = await conversations.create();
+    await (await engine2.startRun(c.id, "read everything")).done;
+    assert.ok(!m.sent.some((r) => r.system.startsWith("You condense")));
+  }
+});

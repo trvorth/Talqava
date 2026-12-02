@@ -12,6 +12,7 @@
 // forbids it); other settings point it at your own server (see the backend adapter). That each person
 // reaches only their own files is enforced by the service, not by this file. Every request goes through backend.ts; who provides the
 // service is that file's business alone.
+import { checkHold } from "./hold.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -174,6 +175,7 @@ export async function renameAccount(name: unknown, get: Fetch = fetch) {
 
 /** Deletes the account and everything the service keeps for it, at once. DELETE is typed as a check: there is no way back. */
 export async function deleteAccount(confirm: unknown, get: Fetch = fetch) {
+  checkHold();
   const email = getConfig().account?.email;
   if (String(confirm ?? "").trim() !== "DELETE") throw new Error("Type DELETE, in capitals, to delete your account.");
   await ask("Deleted the Talqava account", () => backend.deleteAccount(session(), get));
@@ -251,6 +253,7 @@ export async function fetchBackup(id: unknown, get: Fetch = fetch) {
 }
 
 export async function removeOffsiteBackup(id: unknown, get: Fetch = fetch) {
+  checkHold();
   if (!fileIdOk(id)) throw new Error("That is not one of your off-site backups.");
   await ask("Removed an off-site backup", () => backend.removeBackup(session(), id, get));
   return offsiteBackups(get);

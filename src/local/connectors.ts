@@ -107,13 +107,17 @@ async function open(server: McpServer): Promise<Connection> {
     const description = `${tool.description ?? tool.name} (from the ${server.name} connector)`;
     const name = toolName(server.name, tool.name);
     const readOnly = Boolean(tool.annotations?.readOnlyHint);
+    // A tool that does not say it only reads may delete; the organization's "never delete" rule takes those away (F108).
+    const deletes = !readOnly && tool.annotations?.destructiveHint !== false;
     return {
+      ...(deletes ? { deletes: true } : {}),
       name,
       definition: { name, description, input_schema: schema as never },
       portable: { description, parameters: schema },
       validate: (input) => (input && typeof input === "object" && !Array.isArray(input) ? null : "input is not an object"),
       // A connector can change things elsewhere, so its tools ask first unless it says they only read.
       needsApproval: () => !readOnly,
+      effect: () => (readOnly ? "read" : "change"),
       async run(input, { signal }) {
         const result = await client!.callTool({ name: tool.name, arguments: input as Record<string, unknown> }, undefined, { signal, timeout: 120_000 });
         const text = clip(resultText(result as never));

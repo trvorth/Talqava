@@ -284,7 +284,7 @@ function importFile() {
     const rows = parseCsv(await file.text(), /\.tsv$/i.test(file.name) ? "\t" : "");
     if (rows.length > E.MAX_ROWS) return banner(`That file has ${rows.length.toLocaleString()} rows. A sheet holds up to ${E.MAX_ROWS.toLocaleString()}.`);
     const sh = E.emptySheet(file.name.replace(/\.\w+$/, "").slice(0, 40) || "Sheet 1");
-    rows.forEach((line, r) => line.slice(0, E.MAX_COLS).forEach((v, c) => v !== "" && (sh.cells[E.refName(c, r)] = /^[=+@-]/.test(v) && !/^-?[\d.,]+$/.test(v) ? `'${v}` : v)));
+    rows.forEach((line, r) => line.slice(0, E.MAX_COLS).forEach((v, c) => v !== "" && (sh.cells[E.refName(c, r)] = asText(v))));
     // Headings look like headings and stay in view.
     if (rows.length > 1 && rows[0].every((v) => v && isNaN(Number(v)))) {
       E.setStyle(sh, { c1: 0, r1: 0, c2: Math.min(rows[0].length, E.MAX_COLS) - 1, r2: 0 }, { b: true });

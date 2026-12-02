@@ -1757,6 +1757,7 @@ button.todaytile.on { background: color-mix(in srgb, var(--warn) 12%, var(--pane
 .askcardhead .grow { display: grid; gap: 1px; }
 .askcardhead b { font-size: 15px; }
 .askcardwhat { margin: 0; padding: 2px 16px 6px; overflow-wrap: anywhere; }
+.askcarddetail { white-space: pre-line; }
 .askcard > .note { margin: 0; padding: 0 16px 6px; }
 .askcardmore { padding: 0 16px 8px; }
 .askcardmore summary { cursor: pointer; color: var(--muted); font-size: 13px; }

@@ -3,13 +3,15 @@
 // back up when the app starts again. Quests on code get their own branch.
 import fs from "node:fs";
 import path from "node:path";
-import type { Bot, ContentBlock, Engine, RunEvent, RunStop } from "../core/index.ts";
+import { DEFAULT_CAUTION, outsideContentRead } from "../core/index.ts";
+import type { Bot, ContentBlock, Conversation, Engine, RunEvent, RunStop } from "../core/index.ts";
 import { DATA, WORKSPACE, conversations, getConfig, readJson, writeJson } from "./store.ts";
 import { feedback, runChecks } from "./checks.ts";
 import { budgetBlock, groupBlock, recordSpend } from "./spend.ts";
 import { loadCrew } from "./crew.ts";
 import { groupOf, orgs } from "./orgs.ts";
 import { orgMemory } from "./orgmemory.ts";
+import { LEVELS, inheritRead, policy, readOf } from "./sensitivity.ts";
 import { audit } from "./audit.ts";
 import type { CheckResult } from "./checks.ts";
 import type { QuestCheck, QuestTemplate } from "./templates.ts";
@@ -362,6 +364,18 @@ export const questStore = new QuestStore();
 /** The bot as its file says today (a quest keeps the bot as it was at the start), so a raised budget counts at once. */
 const asItIsNow = (bot: Bot): Bot => loadCrew().bots.find((b) => b.id === bot.id) ?? bot;
 
+/**
+ * Whether a run has read outside content: its label, or a web step or a connected service's reply in its history
+ * (a connected service's tools are named "<service>__<tool>").
+ */
+export function hasReadOutside(c: Conversation | null | undefined): boolean {
+  if (!c) return false;
+  if (c.outside) return true;
+  const services = new Set<string>();
+  for (const m of c.messages) if (m.role === "assistant" && Array.isArray(m.content)) for (const b of m.content as { type: string; name?: string }[]) if (b.type === "tool_use" && b.name?.includes("__")) services.add(b.name);
+  return outsideContentRead(c.messages, [...DEFAULT_CAUTION, ...services]);
+}
+
 export class QuestRunner {
   #engine!: Engine;
   /** Why each running quest will end, learned from its events. */
@@ -394,7 +408,7 @@ export class QuestRunner {
     await this.#engine.startRun(id, message, { keepTitle: true });
   }
 
-  async start({ bot, text, project, title, template, parent, kind, item, direct, model }: { bot: Bot; text: string; project?: string; title?: string; template?: Quest["template"]; parent?: { id: string; by: string }; kind?: "question" | "decision"; item?: string; direct?: boolean; model?: string }): Promise<Quest> {
+  async start({ bot, text, project, title, template, parent, kind, item, direct, model, outside }: { bot: Bot; text: string; project?: string; title?: string; template?: Quest["template"]; parent?: { id: string; by: string }; kind?: "question" | "decision"; item?: string; direct?: boolean; model?: string; outside?: boolean }): Promise<Quest> {
     if (this.running().length >= MAX_RUNNING) throw new Error(`${MAX_RUNNING} tasks are already under way. Wait for one to finish, or stop one.`);
     // A bot that has used its month's budget starts nothing new.
     const blocked = budgetBlock(bot);
@@ -409,6 +423,14 @@ export class QuestRunner {
     const groupBlocked = charge ? groupStop({ charge }) : null;
     if (groupBlocked) throw new Error(groupBlocked);
     const conversation = await conversations.create({ title: (title ?? text).replace(/\s+/g, " ").slice(0, 80), source: "quest" });
+    // The outside-content label travels with the work: a task handed on by a run that read outside content, or
+    // started from outside text, starts labelled, so every change it makes asks first (F34, F35).
+    if (outside || (parent && hasReadOutside(conversations.get(parent.id)))) {
+      conversation.outside = true;
+      await conversations.save(conversation);
+    }
+    // So does what the sender read: the hand-off's words can carry it (F60).
+    if (parent) inheritRead(parent.id, conversation.id);
     const now = new Date().toISOString();
     const quest: Quest = { id: conversation.id, title: conversation.title, bot, status: "running", steps: 0, createdAt: now, updatedAt: now, ...(template ? { template } : {}), ...(kind ? { kind } : {}) };
     quest.root = quest.id;
@@ -595,6 +617,12 @@ export class QuestRunner {
       const how = { done: "finished", stopped: "was stopped", failed: `failed${child.note ? `: ${child.note}` : ""}`, budget: "stopped at its budget" }[child.status as string] ?? child.status;
       return `${REPORT_MARK}${child.bot.name} · ${child.title} · ${child.status === "done" && child.kind === "question" ? "answered" : child.status === "done" && child.kind === "decision" ? "decided" : how}]\n${text || "(It left no report.)"}`;
     });
+    // Reports from runs that read outside content carry its label up to the one that asked (F11).
+    const parentConversation = conversations.get(parentId);
+    if (parentConversation && !parentConversation.outside && children.some((child) => hasReadOutside(conversations.get(child.id)))) {
+      parentConversation.outside = true;
+      await conversations.save(parentConversation);
+    }
     const parentQuest = questStore.get(parentId);
     const next = parentQuest
       ? "Check these reports against what you asked for. Then assign follow-up work if something is missing, or put them together and give your own report."
@@ -657,8 +685,12 @@ export class QuestRunner {
           if (status === "done" && !quest.kind) {
             const said = [...(conversations.get(id)?.messages ?? [])].reverse().find((m) => m.role === "assistant" && Array.isArray(m.content) && m.content.some((b) => b.type === "text" && b.text.trim()));
             const report = said && Array.isArray(said.content) ? said.content.map((b) => (b.type === "text" ? b.text : "")).join(" ").trim() : "";
+            // Memory is kept at one level. A task that read anything above it logs its title only, so its report's
+            // words are not relabelled as memory and handed to models that may not receive them (F116).
+            const memoryAt = LEVELS.indexOf(policy().memory);
+            const above = [...readOf(id)].some((l) => LEVELS.indexOf(l) > memoryAt);
             try {
-              orgMemory.logTask(orgs.active(), quest.bot.id, quest.title, report);
+              orgMemory.logTask(orgs.active(), quest.bot.id, quest.title, above ? "" : report);
             } catch {}
           }
           // A task handed down the chart reports back to whoever assigned it.

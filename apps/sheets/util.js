@@ -169,6 +169,14 @@ function parseCsv(text, given = "") {
   if (cell !== "" || row.length) row.push(cell), rows.push(row);
   return rows;
 }
-const csvCell = (v) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+/** Text that a spreadsheet program would run as a formula: it starts with = + - @, a tab or a CR, and is not a plain number. */
+const looksLikeFormula = (v) => /^[=+\-@\t\r]/.test(v) && !/^-?[\d.,]+$/.test(v);
+/** Text kept as text when it is typed back into a sheet: a ' in front of anything that would read as a formula. */
+const asText = (v) => (looksLikeFormula(v) ? `'${v}` : v);
+/** One CSV field. Text that would run as a formula in Excel or LibreOffice gets a ' in front (OWASP's advice); numbers are left alone. */
+const csvCell = (v, isNumber = false) => {
+  const t = isNumber ? String(v) : asText(String(v));
+  return /[",;\t\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
 /** What a typed or pasted value becomes in the file: text that would read as a formula or a number keeps a ' in front. */
 const rawFrom = (text) => String(text);

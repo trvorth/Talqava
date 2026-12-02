@@ -189,7 +189,7 @@ function toolCard(id, name, input, done) {
   const stateEl = h("span", { class: `state ${done ? "ok" : ""}` }, done ? "done" : "working…");
   const body = h("div", { class: "body" }, h("div", { class: "label" }, "The exact step"), h("pre", {}, typeof input === "string" ? input : JSON.stringify(input, null, 2)));
   const card = h("details", { class: "tool", "data-words": plainStep(name, input) }, h("summary", {}, h("span", { class: "what plain" }, plainStep(name, input)), stateEl), body);
-  ui.cards.set(id, { card, body, stateEl });
+  ui.cards.set(id, { card, body, stateEl, name, input });
   return card;
 }
 
@@ -301,6 +301,16 @@ function fillResult(block) {
   entry.stateEl.className = `state ${failed ? "bad" : "ok"}`;
   const text = resultText(block.content);
   if (text) entry.body.append(h("div", { class: "label" }, "Result"), h("pre", {}, text));
+  // A file the agent changed can be put back as it was before this step.
+  if (!failed && entry.name === "str_replace_based_edit_tool" && entry.input?.command !== "view" && state.view === "chat" && state.convId) {
+    const conv = state.convId;
+    const undo = h("button", { class: "small" }, "Undo this change");
+    undo.onclick = () => attempt(async () => {
+      const r = await api("POST", `conversations/${conv}/undo`, { step: block.tool_use_id });
+      undo.replaceWith(h("div", { class: "note small" }, r.text));
+    }, entry.body);
+    entry.body.append(undo);
+  }
 }
 
 function addAssistant(content) {
@@ -364,7 +374,7 @@ export function stepWords(approval) {
   const name = approval.name;
   const input = approval.input ?? {};
   const cut = (v, n = 160) => ((t) => (t.length > n ? `${t.slice(0, n)}…` : t))(String(v ?? "").replace(/\s+/g, " ").trim());
-  if (name === "bash") return { ask: "Run a command on this computer?", what: cut(input.command) };
+  if (name === "bash") return { ask: "Run a command on this computer?", what: String(input.command ?? "").length > 400 ? `${cut(input.command, 400)} (cut short: read all of it in the details)` : cut(input.command, 400) };
   if (name === "str_replace_based_edit_tool") return { ask: input.command === "view" ? "Read a file?" : "Change a file?", what: cut(input.path) };
   if (name === "http_request") {
     let host = "";
@@ -377,11 +387,14 @@ export function stepWords(approval) {
   if (name === "assign_task") return { ask: "Hand part of the work to someone else?", what: cut(`to ${input.to || "an agent"}: ${input.task || ""}`) };
   // A connected service's step is named "<service>__<what it does>".
   const [service, action] = name.split("__");
-  const said = Object.entries(input)
-    .filter(([, v]) => v !== null && v !== "" && typeof v !== "object")
-    .slice(0, 4)
-    .map(([k, v]) => `${k.replace(/_/g, " ")}: ${cut(v, 70)}`)
-    .join(", ");
+  // Who and where it goes come first and in full, lists included; anything left out is said to be (F99).
+  const RECIPIENT = /^(to|cc|bcc|guests?|attendees?|invitees?|recipients?|emails?|people|members?|users?|channel|chat|url|host|domain|address|send|invite|notify|share_with|with)$/i;
+  const shown = Object.entries(input).filter(([, v]) => v !== null && v !== "" && (typeof v !== "object" || Array.isArray(v)));
+  const ordered = [...shown.filter(([k]) => RECIPIENT.test(k)), ...shown.filter(([k]) => !RECIPIENT.test(k))];
+  const first = ordered.filter(([k], i) => RECIPIENT.test(k) || i < 4);
+  const valueOf = (k, v) => (Array.isArray(v) ? v.map((x) => (typeof x === "object" ? JSON.stringify(x) : String(x))).join(", ") : String(v));
+  const rest = Object.keys(input).length - first.length;
+  const said = [...first.map(([k, v]) => `${k.replace(/_/g, " ")}: ${RECIPIENT.test(k) ? valueOf(k, v) : cut(valueOf(k, v), 70)}`), ...(rest > 0 ? [`and ${rest} more in the details`] : [])].join(", ");
   if (action) return { ask: `${service[0].toUpperCase()}${service.slice(1)}: ${action.replace(/_/g, " ")}?`, what: said };
   return { ask: `Use ${NAMES[name] || name}?`, what: summarize(name, input) ? cut(summarize(name, input)) : said };
 }
@@ -397,7 +410,8 @@ export function approvalAsk(approval, { who, bot = null, decide, always = "", ex
     "section",
     { class: "askcard", ...(id ? { id } : {}), role: "group", "aria-label": `${who} asks: ${words.ask}` },
     h("div", { class: "askcardhead" }, bot ? keycap(bot, 24, "", bot.type) : null, h("div", { class: "grow" }, h("b", {}, words.ask), h("span", { class: "note small" }, `${who} is asking before doing this.`))),
-    words.what ? h("p", { class: "askcardwhat" }, words.what) : null,
+    // What the step would really do, worked out by the tool itself (who an email goes to, what it says).
+    approval.detail ? h("p", { class: "askcardwhat askcarddetail" }, approval.detail) : words.what ? h("p", { class: "askcardwhat" }, words.what) : null,
     approval.reason ? h("p", { class: "note small" }, approval.reason) : null,
     h("details", { class: "askcardmore" }, h("summary", {}, "Show the details"), h("pre", {}, full)),
     h(
@@ -408,7 +422,7 @@ export function approvalAsk(approval, { who, bot = null, decide, always = "", ex
       h("button", { class: "plain", onclick: () => decide("deny") }, "Don't allow"),
       h("button", { class: "primary", onclick: () => decide("allow") }, "Allow"),
     ),
-    always && !approval.reason ? h("button", { class: "plain link small askcardalways", onclick: () => decide("always") }, always) : null,
+    always && !approval.reason && approval.rememberable !== false ? h("button", { class: "plain link small askcardalways", onclick: () => decide("always") }, always) : null,
   );
 }
 

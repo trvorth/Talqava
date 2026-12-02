@@ -10,6 +10,21 @@ import type { Org } from "./orgs.ts";
 import { openOrgDb } from "./library.ts";
 import { audit } from "./audit.ts";
 
+/**
+ * Who the goals and projects entries in the activity log name: the owner, unless a request from a signed-in person
+ * is being carried out (the route sets it around its call), so changes are not all blamed on the owner (F86).
+ */
+export const actingAs = { who: { actor: "owner", actorName: "You" } as { actor: string; actorName: string } };
+export function actingFor<T>(who: { actor: string; actorName: string }, fn: () => T): T {
+  const before = actingAs.who;
+  actingAs.who = who;
+  try {
+    return fn();
+  } finally {
+    actingAs.who = before;
+  }
+}
+
 export type GoalStatus = "active" | "achieved" | "dropped";
 export type ProjectStatus = "planning" | "active" | "paused" | "done";
 export const PROJECT_STATUSES: ProjectStatus[] = ["planning", "active", "paused", "done"];
@@ -183,7 +198,7 @@ export const goals = {
     d.prepare("insert into goals (id, title, grp, target, current, unit, due, status, position, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)").run(
       id, title, group, number(input.target, "target"), number(input.current, "current number"), String(input.unit ?? "").trim().slice(0, 30), date(input.due), Date.now(), now(), now(),
     );
-    audit({ actor: "owner", actorName: "You", kind: "organization", action: `Set the goal “${title}”`, detail: groupNameOf(org, group) ? `For ${groupNameOf(org, group)}` : "For the whole organization" });
+    audit({ ...actingAs.who, kind: "organization", action: `Set the goal “${title}”`, detail: groupNameOf(org, group) ? `For ${groupNameOf(org, group)}` : "For the whole organization" });
     return this.get(org, id);
   },
 
@@ -208,7 +223,7 @@ export const goals = {
     }
     set("updated_at", now());
     const after = this.get(org, g.id);
-    if (patch.current !== undefined || patch.status !== undefined) audit({ actor: "owner", actorName: "You", kind: "organization", action: patch.status !== undefined ? `Marked the goal “${after.title}” ${after.status}` : `Updated the goal “${after.title}”: ${after.current ?? "–"}${after.target != null ? ` of ${after.target}` : ""} ${after.unit}`.trim() });
+    if (patch.current !== undefined || patch.status !== undefined) audit({ ...actingAs.who, kind: "organization", action: patch.status !== undefined ? `Marked the goal “${after.title}” ${after.status}` : `Updated the goal “${after.title}”: ${after.current ?? "–"}${after.target != null ? ` of ${after.target}` : ""} ${after.unit}`.trim() });
     return after;
   },
 
@@ -219,7 +234,7 @@ export const goals = {
     d.prepare("update projects set goal = null where goal = ?").run(g.id);
     d.prepare("update work_items set goal = null where goal = ?").run(g.id);
     d.prepare("delete from goals where id = ?").run(g.id);
-    audit({ actor: "owner", actorName: "You", kind: "organization", action: `Removed the goal “${g.title}”` });
+    audit({ ...actingAs.who, kind: "organization", action: `Removed the goal “${g.title}”` });
     return { removed: g.id };
   },
 
@@ -261,7 +276,7 @@ export const goals = {
     const id = newId();
 const status = input.status === "planning" ? "planning" : "active";
     d.prepare("insert into projects (id, title, description, goal, lead, status, done_when, due, space, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(id, title, String(input.description ?? "").trim().slice(0, 4000), goal, lead, status, String(input.doneWhen ?? "").trim().slice(0, 1000), date(input.due), input.space ?? null, now(), now());
-    if (!input.quiet) audit({ actor: "owner", actorName: "You", kind: "organization", action: `Started the project “${title}”` });
+    if (!input.quiet) audit({ ...actingAs.who, kind: "organization", action: `Started the project “${title}”` });
     return this.project(org, id);
   },
 
@@ -293,7 +308,7 @@ const status = input.status === "planning" ? "planning" : "active";
     const p = this.project(org, id);
     d.prepare("update work_items set project_id = null where project_id = ?").run(p.id);
     d.prepare("delete from projects where id = ?").run(p.id);
-    audit({ actor: "owner", actorName: "You", kind: "organization", action: `Removed the project “${p.title}”` });
+    audit({ ...actingAs.who, kind: "organization", action: `Removed the project “${p.title}”` });
     return { removed: p.id };
   },
 };

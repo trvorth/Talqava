@@ -151,6 +151,8 @@ export const zendesk: ServiceDef = {
     {
       name: "create_ticket",
       kind: "write",
+      // Zendesk emails the first message of a ticket it opens for a customer, so this sends like a reply does (F53).
+      alwaysAsk: true,
       summary: "Open a new ticket",
       description: "Opens a new ticket on behalf of a customer, with a subject and a first message. Give the customer's email address so Zendesk knows who it is for.",
       properties: { subject: { type: "string" }, message: { type: "string", description: "The first message, in plain text." }, customer_email: { type: "string" }, customer_name: { type: "string" }, priority: { type: "string", enum: PRIORITIES } },

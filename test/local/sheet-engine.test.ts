@@ -207,3 +207,22 @@ test("S21: an Excel file keeps formats, the look of cells, widths, merges, freez
   assert.equal(value.shown(0, 1, 3), "€1,500.00");
   assert.equal(value.shown(0, 2, 1), "1 Dec 2026");
 });
+
+test("formulas from an agent or a file can't keep the engine busy or fill its memory", () => {
+  const big = "x".repeat(16000);
+  let text = `!sheet S\nA1\t${big}\nA2\t${"a".repeat(70)}\n`;
+  text += 'B1\t=SUBSTITUTE(A1,"x","yyyyyyyyyyyyyyyy")\nB2\t=A1&A1&A1\nB3\t=COUNTIF(A2,"*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b")\nB4\t=COUNTIF(A2,"a*a")\n';
+  text += 'B5\t=WORKDAY(0,1E17)\nB6\t=NETWORKDAYS(0,1E17)\nB7\t=TEXT(1,"h"&REPT("m:",200))\nB8\t=SEARCH("c*e","abcdeXce",4)\nB9\t=SEARCH("b?d","abcde")\n';
+  text += `C1\t=SUM(${"A1:CZ10000,".repeat(10)}A1)\n`;
+  const v = e.compute(e.parseFile(text));
+  const at = (ref: string) => ((p) => v(0, p!.col, p!.row) as any)(e.parseRef(ref));
+  const started = Date.now();
+  assert.deepEqual([at("B1"), at("B2")].map((x) => x.code), ["#VALUE!", "#VALUE!"]);
+  assert.equal(at("B3"), 0);
+  assert.equal(at("B4"), 1);
+  assert.deepEqual([at("B5"), at("B6"), at("B7")].map((x) => x.code), ["#NUM!", "#NUM!", "#VALUE!"]);
+  assert.equal(at("B8"), 7);
+  assert.equal(at("B9"), 2);
+  assert.equal(at("C1").code, "#NUM!");
+  assert.ok(Date.now() - started < 5000);
+});

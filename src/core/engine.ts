@@ -4,8 +4,9 @@
 import crypto from "node:crypto";
 import { describeAnthropicError, isServiceError } from "./models/anthropic.ts";
 import { costOf } from "./models/pricing.ts";
-import { trimOldResults } from "./context.ts";
+import { CONDENSE_SYSTEM, asRecord, charsOf, cutPoint, trimOldResults, withSummary } from "./context.ts";
 import { clip } from "./tooling.ts";
+import { DEFAULT_CAUTION, checkpoint } from "./checkpoint.ts";
 import { ModelError } from "./models/types.ts";
 import type { ModelReply } from "./models/types.ts";
 import type {
@@ -17,6 +18,7 @@ import type {
   Job,
   LiveState,
   MaybePromise,
+  Message,
   RunEvent,
   RunSpec,
   RunStop,
@@ -27,7 +29,6 @@ type Listener = (event: RunEvent) => void;
 /** Told to an agent near the end of its budget, so it finishes with an answer instead of stopping mid-way. */
 export const WRAP_UP =
   "[This run is close to its budget. Stop looking things up now. Give your answer with what you have: what you found or made, anything you saved and where, and what is left to do, so the owner can say \"continue\" if they want more.]";
-const ordinal = (n: number) => (["first", "second", "third", "fourth", "fifth", "sixth"][n - 1] ?? `${n}th`);
 type ToolCall = { id: string; name: string; input: unknown };
 
 interface Run {
@@ -59,8 +60,11 @@ export function describeError(err: unknown): string {
  * Anthropic's own web steps in the current reply, and calls ahead of this one in it.
  */
 function readOutsideContent(conversation: Conversation, spec: RunSpec, callId: string): boolean {
-  const names = spec.cautionAfter;
-  if (!names?.length) return false;
+  // The label stays once set, even after old messages are shortened or summarized, and arrives with handed-on work.
+  if (conversation.outside) return true;
+  // A run that names no tools still has the usual ones: a missing list never means "nothing is outside" (F2).
+  const names = spec.cautionAfter ?? DEFAULT_CAUTION;
+  if (!names.length) return false;
   const messages = conversation.messages;
   const current = messages.at(-1);
   const earlier = current?.role === "assistant" ? messages.slice(0, -1) : messages;
@@ -190,17 +194,16 @@ export class Engine {
 
   // ---------- approvals ----------
   /** Asks the user (through the page) whether a tool call may run. */
-  #askApproval(conversation: Conversation, run: Run, spec: RunSpec, call: ToolCall): Promise<Decision> {
-    const cautious = readOutsideContent(conversation, spec, call.id);
-    const strict = Boolean(spec.alwaysAsk?.includes("*") || spec.alwaysAsk?.includes(call.name));
-    if (!cautious && !strict && (spec.approvalMode === "auto" || allowedAlways(conversation, call))) return Promise.resolve("allow");
-    if (run.abort.signal.aborted) return Promise.resolve("deny");
+  async #askApproval(conversation: Conversation, run: Run, call: ToolCall, gate: { reason?: string; strict: boolean }, detail: string | null): Promise<Decision> {
+    if (run.abort.signal.aborted) return "deny";
     const info: Approval = {
       id: crypto.randomBytes(8).toString("hex"),
       toolUseId: call.id,
       name: call.name,
       input: call.input,
-      ...(cautious ? { reason: "This run has read outside content (web pages or API replies), so every change asks first." } : strict ? { reason: "Your organization's rules say this always asks a person first." } : {}),
+      ...(gate.reason ? { reason: gate.reason } : {}),
+      ...(detail ? { detail } : {}),
+      ...(gate.strict ? { rememberable: false } : {}),
     };
     return new Promise((resolve) => {
       const finish = (decision: Decision) => {
@@ -229,9 +232,18 @@ export class Engine {
     const problem = tool ? tool.validate(call.input) : `unknown tool ${call.name}`;
     if (!tool || problem) return result(JSON.stringify({ INVALID_JSON: JSON.stringify(call.input), problem }), true);
 
-    if (tool.needsApproval(call.input)) {
-      const decision = await this.#askApproval(conversation, run, spec, call);
-      if (decision === "always" && !allowedAlways(conversation, call)) conversation.allowed.push(allowKey(call));
+    // The one safety checkpoint (checkpoint.ts): the organization's rules, what the call would do, outside content,
+    // the "always ask" rules, then the agent's own approval mode.
+    const gate = checkpoint(spec, tool, call, readOutsideContent(conversation, spec, call.id), allowedAlways(conversation, call));
+    if (gate.go === "never") return result(gate.message, true);
+    if (gate.go === "ask") {
+      let detail: string | null = null;
+      try {
+        detail = (await tool.describe?.(call.input)) ?? null;
+      } catch {}
+      const decision = await this.#askApproval(conversation, run, call, gate, detail);
+      // An answer to a step that must ask each time is never kept as "always".
+      if (decision === "always" && !gate.strict && !allowedAlways(conversation, call)) conversation.allowed.push(allowKey(call));
       if (decision === "deny") {
         return result(
           run.abort.signal.aborted
@@ -245,8 +257,14 @@ export class Engine {
     this.#emit(conversation.id, { type: "tool_start", id: call.id, name: call.name });
     const clean = (output: ToolResult["content"]) => (spec.clean ? spec.clean(output) : output);
     try {
-      return result(clean(capOutput(await tool.run(call.input, { signal: run.abort.signal, conversation }))));
+      const output = result(clean(capOutput(await tool.run(call.input, { signal: run.abort.signal, conversation, step: call.id }))));
+      // A tool that brings outside content in puts the label on the conversation, for good.
+      if ((spec.cautionAfter ?? DEFAULT_CAUTION).includes(call.name)) conversation.outside = true;
+      return output;
     } catch (err) {
+      // A failed call to a service can still carry the service's words (an API's error body), so it labels the run
+      // the same as a successful one (finding F79).
+      if ((spec.cautionAfter ?? DEFAULT_CAUTION).includes(call.name)) conversation.outside = true;
       return result(clean(`Error: ${err instanceof Error ? err.message : String(err)}`), true);
     }
   }
@@ -293,6 +311,18 @@ export class Engine {
     let wrapUpSent = false;
     let model = spec.model;
     let movedUp = false;
+    // Before a stuck run stops, the agent is told once, plainly, and gets one more chance (OpenHands' stuck detector,
+    // MIT, nudges the same way). Each turn's steps are remembered, so going back and forth (A, B, A, B) counts as stuck.
+    let nudged = false;
+    const turns: string[] = [];
+    const nudge = (reason: "repeat" | "failing", results: ToolResult[]): boolean => {
+      if (nudged || run.abort.signal.aborted) return false;
+      nudged = true;
+      const text = reason === "repeat" ? "[You are going round in circles: the same steps again, with the same input. They will not give a different answer. Stop and think about why, then try a clearly different approach, or answer with what you have and say what is blocking you.]" : "[Every step has failed several times in a row. Read the errors above before trying again. Try a clearly different approach, or answer with what you have and say what is blocking you.]";
+      (results as unknown[]).push({ type: "text", text });
+      emit({ type: "notice", text: reason === "repeat" ? "It was repeating itself, so it was told to try another way." : "Its steps kept failing, so it was told to try another way." });
+      return true;
+    };
     // Stuck: once, a stronger model carries on, told plainly what happened; after that, the run stops as usual.
     const moveUp = (reason: RunStop): boolean => {
       if (movedUp || !spec.stronger || run.abort.signal.aborted) return false;
@@ -309,6 +339,45 @@ export class Engine {
       emit({ type: "notice", text: `It was stuck, so ${model.label} took over from ${from}.` });
       emit({ type: "moved_up", from, to: model.label, reason });
       return true;
+    };
+
+    // The conversation as sent, condensed once it grows past the limit: the summary is kept on the conversation, so
+    // it is made again only when the run has grown past the limit once more.
+    const atChars = (spec.condense || {}).atChars ?? 320_000;
+    const keepChars = (spec.condense || {}).keepChars ?? 80_000;
+    const condense = async (): Promise<Message[]> => {
+      const all = conversation.messages;
+      let done = conversation.condensed && conversation.condensed.upTo < all.length ? conversation.condensed : undefined;
+      let view = done ? withSummary(all, done) : all;
+      if (charsOf(view) <= atChars) return view;
+      const cut = cutPoint(all, done?.upTo ?? 0, keepChars);
+      if (cut === null) return view;
+      const record = `${done ? `SUMMARY OF THE WORK BEFORE THIS:\n${done.summary}\n\n` : ""}${asRecord(all.slice(done ? done.upTo : 0, cut))}`;
+      emit({ type: "notice", text: "This run is long, so its earlier steps are being summarized to keep going." });
+      try {
+        const reply = await model.call(
+          { system: CONDENSE_SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: record.slice(-600_000) }] as never }], tools: [], hostedTools: [], mcpServers: [], signal: run.abort.signal },
+          { onText() {}, onThinking() {}, onToolStart() {} },
+        );
+        const cost = reply.usage.cost ?? (prices ? costOf(prices, reply.usage) : undefined);
+        conversation.usage.input += reply.usage.input;
+        conversation.usage.output += reply.usage.output;
+        if (cost !== undefined) {
+          spent += cost;
+          conversation.usage.cost = (conversation.usage.cost ?? 0) + cost;
+        }
+        const summary = (reply.content as { type: string; text?: string }[]).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+        if (!summary) return view;
+        done = { upTo: cut, summary };
+        conversation.condensed = done;
+        await this.#conversations.save(conversation);
+        view = withSummary(all, done);
+      } catch (err) {
+        // Without a summary the run goes on as before; the model service says plainly if it is too long.
+        if (run.abort.signal.aborted) return view;
+        emit({ type: "notice", text: `The earlier steps could not be summarized (${(err as Error).message}), so the run goes on without it.` });
+      }
+      return view;
     };
 
     for (let step = 0; ; step++) {
@@ -341,8 +410,11 @@ export class Engine {
         await this.#conversations.save(conversation);
       }
 
+      // A run too long for the model's memory has its start summarized (Anthropic's models do this on their side).
+      const whole = model.trimsOnServer || spec.condense === false ? conversation.messages : await condense();
+      if (run.abort.signal.aborted) return;
       // Old, large tool outputs go shortened (the saved conversation keeps them whole).
-      const sent = spec.trimOutputs === false || model.trimsOnServer ? { messages: conversation.messages, chars: 0 } : trimOldResults(conversation.messages, spec.trimOutputs === true ? {} : spec.trimOutputs);
+      const sent = spec.trimOutputs === false || model.trimsOnServer ? { messages: whole, chars: 0 } : trimOldResults(whole, spec.trimOutputs === true ? {} : spec.trimOutputs);
       let reply: ModelReply;
       const callStarted = Date.now();
       try {
@@ -388,6 +460,9 @@ export class Engine {
         conversation.usage.cost = (conversation.usage.cost ?? 0) + cost;
       }
       conversation.messages.push({ role: "assistant", content: reply.content });
+      // The AI service's own web steps bring outside content in too.
+      const outsideNames = spec.cautionAfter ?? DEFAULT_CAUTION;
+      if ((reply.content as { type: string; name?: string }[]).some((b) => b.type === "server_tool_use" && outsideNames.includes(b.name ?? ""))) conversation.outside = true;
       await this.#conversations.save(conversation);
       emit({ type: "assistant", content: reply.content, step: { model: reply.answeredBy ?? model.label, ...(reply.answeredBy ? { backup: true } : {}), ms: Date.now() - callStarted, ...(cost !== undefined ? { cost } : {}), input: reply.usage.input + (reply.usage.cacheWrite ?? 0), output: reply.usage.output, ...(reply.usage.cacheRead ? { cacheRead: reply.usage.cacheRead } : {}) } });
 
@@ -424,23 +499,38 @@ export class Engine {
                 content: "This tool call was cut off at the output limit and did not run. Try again with a smaller input, split into steps.",
               }
             : times > repeats
-              ? { type: "tool_result", tool_use_id: call.id, is_error: true, content: `Not run: this exact step was already tried ${repeats} times in this task. The task stopped here so it can be looked at.` }
+              ? { type: "tool_result", tool_use_id: call.id, is_error: true, content: `Not run: this exact step was already tried ${repeats} times in this task, with the same input. Running it again would give the same answer.` }
               : await this.#runTool(conversation, run, spec, call);
         results.push(result);
         emit({ type: "tool_result", result });
       }
+      // Going back and forth between the same two turns of steps is as stuck as repeating one.
+      turns.push(calls.map((c) => `${c.name} ${JSON.stringify(c.input)}`).sort().join("\n"));
+      const [a, b, c, d] = turns.slice(-4);
+      const alternating = turns.length >= 4 && a === c && b === d && a !== b;
       conversation.messages.push({ role: "user", content: results });
       await this.#conversations.save(conversation);
-      if (repeated && moveUp("repeat")) {
+      if ((repeated || alternating) && moveUp("repeat")) {
+        turns.length = 0;
         await this.#conversations.save(conversation);
         continue;
       }
-      if (repeated) {
-        stop("repeat", `Stopped: it tried the same step (${repeated.name}) a ${ordinal(repeats + 1)} time with the same input, so it may be stuck. Say "continue" with a hint to try another way.`);
+      if ((repeated || alternating) && nudge("repeat", results)) {
+        turns.length = 0;
+        await this.#conversations.save(conversation);
+        continue;
+      }
+      if (repeated || alternating) {
+        stop("repeat", repeated ? `Stopped: it tried the same step (${repeated.name}) again with the same input after being told it was repeating itself, so it is stuck. Say "continue" with a hint to try another way.` : `Stopped: it kept going back and forth between the same steps after being told it was repeating itself, so it is stuck. Say "continue" with a hint to try another way.`);
         return;
       }
       failingInARow = results.every((r) => r.is_error) ? failingInARow + 1 : 0;
       if (failingInARow >= failingSteps && moveUp("failing")) {
+        await this.#conversations.save(conversation);
+        continue;
+      }
+      if (failingInARow >= failingSteps && nudge("failing", results)) {
+        failingInARow = failingSteps - 1;
         await this.#conversations.save(conversation);
         continue;
       }

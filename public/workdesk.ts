@@ -463,6 +463,7 @@ function questCard(q) {
     approval
       ? h("div", { class: "now wait" }, `◌ ${q.bot.name} asks: ${stepWords(approval).ask}`)
       : h("div", { class: "now" }, `● ${q.bot.name}, step ${q.steps || 1}${q.budget?.steps ? ` of up to ${q.budget.steps}` : ""}, ${doing}`),
+    approval?.detail ? h("p", { class: "askcardwhat" }, approval.detail) : null,
     approval ? h("pre", {}, approval.name === "bash" ? approval.input.command : JSON.stringify(approval.input, null, 2)) : showOutput ? h("pre", {}, showOutput.trim()) : null,
     approval?.reason || (q.readOutside && q.status === "running")
       ? h("div", { class: "caution" }, `Read outside content, so any change ${q.bot.name} wants to make now needs your approval.`)
@@ -473,7 +474,7 @@ function questCard(q) {
           { class: "row" },
           h("button", { class: "primary", onclick: decide(approval, "allow") }, "Allow"),
           h("button", { onclick: decide(approval, "deny") }, "Don't allow"),
-          approval.reason ? null : h("button", { class: "plain link small", onclick: decide(approval, "always") }, "Always, for this task"),
+          approval.reason || approval.rememberable === false ? null : h("button", { class: "plain link small", onclick: decide(approval, "always") }, "Always, for this task"),
         )
       : null,
     h(

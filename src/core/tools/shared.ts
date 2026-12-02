@@ -4,7 +4,7 @@ import { visibleMemory } from "../memory.ts";
 import { rank } from "../rank.ts";
 import { defineTool } from "../tooling.ts";
 import type { JobBook } from "../schedule.ts";
-import type { ConversationStore, MemoryStore, SkillStore, Tool } from "../types.ts";
+import type { ConversationStore, MemoryStore, SearchScope, SkillStore, Tool } from "../types.ts";
 
 export function memoryTool(memory: MemoryStore): Tool {
   return defineTool<{ action: "add" | "update" | "remove" | "search"; text?: string; id?: string; scope?: "space" | "general"; query?: string }>({
@@ -24,11 +24,17 @@ export function memoryTool(memory: MemoryStore): Tool {
     async run(input, { conversation }) {
       const space = conversation?.space;
       const named = async (id?: string) => (id ? ((await memory.spaceName?.(id)) ?? "this project") : "General");
+      // Only an entry this conversation can see may be changed or removed: a run in one project, or in General, never
+      // rewrites another project's memory (F117).
+      const mine = async (id?: string) => {
+        if (!visibleMemory(await memory.list(), space).some((e) => e.id === id)) throw new Error("There is no memory entry with that id that this conversation can see.");
+      };
       if (input.action === "add") {
         const entry = await memory.add(input.text ?? "", input.scope === "general" ? undefined : space);
         return `Remembered (id ${entry.id}) in ${await named(entry.space)}.`;
       }
       if (input.action === "update") {
+        await mine(input.id);
         const entry = await memory.update(input.id ?? "", { text: input.text ?? "" });
         return `Updated (id ${entry.id}) in ${await named(entry.space)}.`;
       }
@@ -36,13 +42,18 @@ export function memoryTool(memory: MemoryStore): Tool {
         const found = rank(input.query ?? "", visibleMemory(await memory.list(), space), (e) => e.text).slice(0, 12);
         return found.length ? found.map(({ item }) => `- [${item.id}] ${item.text}`).join("\n") : "Nothing saved matches that.";
       }
+      await mine(input.id);
       await memory.remove(input.id ?? "");
       return "Removed.";
     },
   });
 }
 
-export function conversationSearchTool(conversations: ConversationStore): Tool {
+/**
+ * `clearance`, when given, says for the conversation asking which past conversations it may see, and is told which
+ * ones it was shown: a past chat that read a sensitive page is as sensitive as the page (F30).
+ */
+export function conversationSearchTool(conversations: ConversationStore, clearance?: (asking: string) => Pick<SearchScope, "allow" | "handed">): Tool {
   return defineTool<{ query: string }>({
     name: "conversation_search",
     description:
@@ -50,7 +61,7 @@ export function conversationSearchTool(conversations: ConversationStore): Tool {
     properties: { query: { type: "string" } },
     required: ["query"],
     async run(input, { conversation }) {
-      const hits = await conversations.search(input.query, 8, { space: conversation?.space, exclude: conversation?.id });
+      const hits = await conversations.search(input.query, 8, { space: conversation?.space, exclude: conversation?.id, ...(conversation && clearance ? clearance(conversation.id) : {}) });
       return hits.length ? JSON.stringify(hits, null, 2) : "Nothing found. Try other words for the same thing.";
     },
   });
@@ -80,7 +91,11 @@ export function skillTool(skills: SkillStore): Tool {
   });
 }
 
-export function scheduleTool(jobs: JobBook): Tool {
+/**
+ * `as` is the agent the jobs belong to. A job always runs as the agent that made it, never as the assistant or as
+ * another agent, so scheduling can never reach powers the agent does not have (F38).
+ */
+export function scheduleTool(jobs: JobBook, as: { owner: string; org: string | null } | null = null): Tool {
   return defineTool<{ action: "create" | "list" | "delete"; name?: string; prompt?: string; schedule?: string; id?: string }>({
     name: "schedule",
     description:
@@ -97,10 +112,12 @@ export function scheduleTool(jobs: JobBook): Tool {
     needsApproval: (input) => input.action !== "list",
     async run(input) {
       if (input.action === "create") {
-        const job = await jobs.create(input);
+        // Only the fields the tool describes are passed on: an owner written into the input is never trusted.
+        const job = await jobs.create({ name: input.name, prompt: input.prompt, schedule: input.schedule, owner: as?.owner ?? null, org: as?.org ?? null });
         return `Scheduled "${job.name}" (id ${job.id}). Next run: ${new Date(job.nextRunAt!).toString()}.`;
       }
       if (input.action === "delete") {
+        if (as && (await jobs.list()).find((j) => j.id === input.id)?.owner !== as.owner) throw new Error("You may only delete jobs you scheduled yourself.");
         await jobs.remove(input.id ?? "");
         return "Deleted.";
       }

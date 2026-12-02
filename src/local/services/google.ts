@@ -141,6 +141,13 @@ export const gmail: ServiceDef = {
       description: "Sends a draft that write_draft saved. The email goes out from the owner's address and cannot be taken back, so the owner is always asked first.",
       properties: { draft: { type: "string", description: "The draft's number, from write_draft." } },
       required: ["draft"],
+      async preview(c, input) {
+        const d = await gmail_<any>(c, `/drafts/${id(input.draft)}?format=full`);
+        const m = d.message ?? {};
+        const line = (name: string) => oneLine(header(m, name), 600);
+        const text = bodyText(m.payload);
+        return [`To: ${line("To") || "(nobody)"}`, ...(line("Cc") ? [`Cc: ${line("Cc")}`] : []), ...(line("Bcc") ? [`Bcc: ${line("Bcc")}`] : []), `Subject: ${line("Subject") || "(none)"}`, "", text.length > 1500 ? `${text.slice(0, 1500)} …` : text].join("\n");
+      },
       async run(c, input) {
         await gmail_(c, "/drafts/send", "POST", { id: id(input.draft) });
         return `Sent draft ${input.draft}.`;
@@ -167,6 +174,11 @@ const eventBody = (input: Record<string, any>) => ({
   ...(input.guests ? { attendees: addresses(input.guests).map((email) => ({ email })) } : {}),
 });
 const TIME = "A date and time with its offset, like 2026-12-01T09:00:00-06:00.";
+/** An event as the approval card shows it: what, when, and who hears about it. */
+const eventPreview = (input: Record<string, any>, guestsWord: string) => {
+  const guests = (Array.isArray(input.guests) ? input.guests : []).map((g: unknown) => oneLine(g, 200)).filter(Boolean);
+  return [`Event: ${oneLine(input.title, 300) || "(no title)"}`, `When: ${oneLine(input.start, 40)}${input.end ? ` to ${oneLine(input.end, 40)}` : ""}`, ...(input.location ? [`Where: ${oneLine(input.location, 300)}`] : []), guests.length ? `${guestsWord}: ${guests.join(", ")}` : "No guests"].join("\n");
+};
 
 export const googleCalendar: ServiceDef = {
   id: "googlecalendar",
@@ -211,6 +223,9 @@ export const googleCalendar: ServiceDef = {
       description: "Adds an event to the owner's calendar. Guests are added only when given, and are emailed an invitation only when invite_guests is true, so set that only when the owner wants people invited.",
       properties: { title: { type: "string" }, start: { type: "string", description: TIME }, end: { type: "string", description: TIME }, description: { type: "string" }, location: { type: "string" }, guests: { type: "array", items: { type: "string" }, description: "Email addresses." }, invite_guests: { type: "boolean" } },
       required: ["title", "start", "end"],
+      // Inviting guests emails them from the owner's account, so it is a send, not a plain change (F13).
+      sends: (input) => input.invite_guests === true && Boolean(input.guests?.length),
+      preview: async (_c, input) => eventPreview(input, input.invite_guests === true ? "Emails an invitation to" : "Adds without emailing"),
       async run(c, input) {
         const e = await cal<any>(c, `/calendars/primary/events${query({ sendUpdates: input.invite_guests === true ? "all" : "none" })}`, "POST", eventBody(input));
         return `Added: ${eventLine(e)}${input.guests?.length ? (input.invite_guests === true ? " Guests were emailed an invitation." : " Guests were not emailed.") : ""}`;
@@ -223,6 +238,12 @@ export const googleCalendar: ServiceDef = {
       description: "Changes an event: its title, time, place, description or guests. Give only what changes; a new guest list replaces the old one. Guests are emailed about the change only when tell_guests is true.",
       properties: { event: { type: "string", description: "The event's number in brackets, from list_events." }, title: { type: "string" }, start: { type: "string", description: TIME }, end: { type: "string", description: TIME }, description: { type: "string" }, location: { type: "string" }, guests: { type: "array", items: { type: "string" } }, tell_guests: { type: "boolean" } },
       required: ["event"],
+      sends: (input) => input.tell_guests === true,
+      async preview(c, input) {
+        const e = await cal<any>(c, `/calendars/primary/events/${id(input.event)}`);
+        const guests = input.guests ?? (e.attendees ?? []).map((a: any) => a.email);
+        return eventPreview({ title: e.summary, start: e.start?.dateTime ?? e.start?.date, ...input, guests }, input.tell_guests === true ? "Emails the change to" : "Changes without emailing");
+      },
       async run(c, input) {
         const change = eventBody(input);
         if (!Object.keys(change).length) throw new Error("Say what to change.");

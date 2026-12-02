@@ -6,7 +6,7 @@ import { workspace } from "./workspace.ts";
 import { conversations, spaces } from "./store.ts";
 import { orgs } from "./orgs.ts";
 import type { Org } from "./orgs.ts";
-import { goals, goalsDb } from "./goals.ts";
+import { actingAs, goals, goalsDb } from "./goals.ts";
 import type { Project } from "./goals.ts";
 import { work } from "./work.ts";
 import type { WorkItem } from "./work.ts";
@@ -174,7 +174,7 @@ export const projects = {
         if (!hit) continue;
         d.prepare("update work_items set project_id = null where project_id = ?").run(hit.id);
         d.prepare("delete from projects where id = ?").run(hit.id);
-        audit({ actor: "owner", actorName: "You", kind: "organization", action: `Removed the project “${hit.title}”` });
+        audit({ ...actingAs.who, kind: "organization", action: `Removed the project “${hit.title}”` });
       } catch {}
     }
   },

@@ -1,5 +1,6 @@
 // Contacts kept tidy: finding people who are in twice and merging them (R11), and Recently removed (R13), in
 // docs/contacts.md. Kept apart from contacts.ts so neither grows too large.
+import { checkHold } from "./hold.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { Org } from "./orgs.ts";
 import { contacts, changed, db, digits, fold, forgetPerson, hold, OWNER, PEOPLE, record, refresh, remember, same, toCompany, toPerson, type By, type Company, type Person, type Row } from "./contacts.ts";
@@ -126,6 +127,7 @@ export function restore(org: Org, what: "person" | "company", id: string, by: By
 
 /** Removes for good, now, something already in Recently removed. */
 export function forget(org: Org, what: "person" | "company", id: string, by: By = OWNER): void {
+  checkHold();
   const d = db(org.id);
   const table = what === "company" ? "companies" : "people";
   const r = d.prepare(`select name from ${table} where id = ? and removed_at is not null`).get(String(id)) as { name: string } | undefined;

@@ -5,6 +5,7 @@
 // a document is decided by the folder it is in (Everyone, or a department's
 // folder) and can be changed per document. Only the passages that match a
 // search are sent to a model, so a large library costs nothing until used.
+import { checkHold, underHold } from "./hold.ts";
 import { audit } from "./audit.ts";
 import { LEVEL_WORDS, levelOf, mayReceive } from "./sensitivity.ts";
 import { noteItem } from "./sent.ts";
@@ -20,6 +21,7 @@ import { DATA, getConfig } from "./store.ts";
 import { memberOf, orgs } from "./orgs.ts";
 import { drive } from "./drive.ts";
 import type { Org } from "./orgs.ts";
+import { cleanXml, withoutTags, xmlAttr, xmlElements, xmlFirst } from "./xml-scan.ts";
 
 export const EVERYONE = "Everyone";
 const PASSAGE = 900;
@@ -145,8 +147,11 @@ export function unzip(buffer: Buffer): Map<string, () => Buffer> {
     }
   }
   if (end < 0) return files;
-  const count = buffer.readUInt16LE(end + 10);
+  // A real Office file has a few hundred parts. Each part may inflate to 40 MB, and all of them together to 120 MB,
+  // so a small zip of repeated text can't fill the server's memory (security finding F48).
+  const count = Math.min(buffer.readUInt16LE(end + 10), 5_000);
   let at = buffer.readUInt32LE(end + 16);
+  let budget = 120_000_000;
   for (let n = 0; n < count && at + 46 <= buffer.length && buffer.readUInt32LE(at) === 0x02014b50; n++) {
     const method = buffer.readUInt16LE(at + 10);
     const packed = buffer.readUInt32LE(at + 20);
@@ -158,7 +163,10 @@ export function unzip(buffer: Buffer): Map<string, () => Buffer> {
     files.set(name, () => {
       const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
       const data = buffer.subarray(start, start + packed);
-      return method === 0 ? data : zlib.inflateRawSync(data, { maxOutputLength: 40_000_000 });
+      const out = method === 0 ? data : zlib.inflateRawSync(data, { maxOutputLength: Math.min(40_000_000, Math.max(1, budget)) });
+      budget -= out.length;
+      if (budget < 0) throw new Error("That file holds more than Talqava reads from one Office file.");
+      return out;
     });
     at += 46 + nameLength + extra + comment;
   }
@@ -166,32 +174,39 @@ export function unzip(buffer: Buffer): Map<string, () => Buffer> {
 }
 
 const unescapeXml = (text: string) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, "&");
-/** Text with every tag taken out. Repeated until nothing is left to take, so pieces cannot join up into a new tag. */
-export function stripTags(text: string): string {
-  let out = text;
-  for (let before = ""; before !== out; ) {
-    before = out;
-    out = out.replace(/<[^>]*>/g, "");
-  }
-  return out;
-}
-const xmlText = (xml: string, paragraph: RegExp) => unescapeXml(stripTags(xml.replace(paragraph, "\n"))).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+/**
+ * Text with every tag taken out, in one pass (finding F49). Nothing left can join up into a new tag: what is kept
+ * between tags holds no "<", and a "<" with no ">" after it has nothing to close it.
+ */
+export const stripTags = withoutTags;
+const xmlText = (xml: string, paragraph: RegExp) =>
+  unescapeXml(stripTags(xml.replace(paragraph, "\n")))
+    .split("\n")
+    .map((l) => l.replace(/[ \t]+$/, ""))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 
 function officeText(type: string, buffer: Buffer): string {
   const files = unzip(buffer);
-  const read = (name: string) => files.get(name)?.().toString("utf8") ?? "";
+  const read = (name: string) => cleanXml(files.get(name)?.().toString("utf8") ?? "");
   if (type === "docx") return xmlText(read("word/document.xml"), /<\/w:p>|<w:br\/>|<w:tab\/>/g);
   if (type === "pptx") {
     const slides = [...files.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
     return slides.map((n, i) => `Slide ${i + 1}\n${xmlText(read(n), /<\/a:p>/g)}`).join("\n\n");
   }
   // A spreadsheet: the words in its cells (numbers alone say little without them).
-  const shared = [...read("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => unescapeXml(stripTags(m[1])));
+  // Read tag by tag rather than with patterns that backtrack on a crafted file (finding F61).
+  const shared = xmlElements(read("xl/sharedStrings.xml"), ["si"]).map((m) => unescapeXml(stripTags(m.inner)));
   const sheets = [...files.keys()].filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort();
   return sheets
     .map((n, i) => {
-      const rows = [...read(n).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)].slice(0, 4000).map((row) =>
-        [...row[1].matchAll(/<c[^>]*?(?:\st="(\w+)")?[^>]*>(?:<f>[\s\S]*?<\/f>)?<v>([\s\S]*?)<\/v>/g)].map((c) => (c[1] === "s" ? (shared[Number(c[2])] ?? "") : unescapeXml(c[2]))).join("\t"),
+      const rows = xmlElements(read(n), ["row"]).slice(0, 4000).map((row) =>
+        xmlElements(row.inner, ["c"])
+          .map((c) => ({ t: xmlAttr(c.attrs, "t"), v: xmlFirst(c.inner, "v")?.inner }))
+          .filter((c) => c.v !== undefined)
+          .map((c) => (c.t === "s" ? (shared[Number(c.v)] ?? "") : unescapeXml(c.v!)))
+          .join("\t"),
       );
       return `Sheet ${i + 1}\n${rows.join("\n")}`;
     })
@@ -493,6 +508,8 @@ interface Trashed {
   /** The access settings it and anything inside it had, by path relative to it ("" is itself). */
   access: Record<string, string>;
   folderAccess: Record<string, string>;
+  /** The sensitivity level each document had, by the same paths, so putting it back does not lower it (F112). */
+  levels?: Record<string, string>;
 }
 const KEEP_DELETED_DAYS = 30;
 const trashHome = (orgId: string) => path.join(home(orgId), "Deleted");
@@ -593,7 +610,13 @@ export const library = {
       if (out.length >= limit + 3) break;
     }
     // A match on a file's name alone adds nothing when a passage of the same file matched too.
-    return out.filter((h) => h.part > 0 || !out.some((x) => x.document === h.document && x.part > 0)).slice(0, limit);
+    const hits = out.filter((h) => h.part > 0 || !out.some((x) => x.document === h.document && x.part > 0)).slice(0, limit);
+    // A passage handed over is a read like any other: it counts toward what the task may still send out (F18).
+    if (botId !== OWNER) for (const id of new Set(hits.map((h) => h.document))) {
+      const doc = docs.get(id)!;
+      noteItem(doc.name, levelOf(doc.level), memberOf(org, String(botId))?.title ?? String(botId));
+    }
+    return hits;
   },
 
   /** A stretch of a document's text, starting at a part. Refused for a document the agent may not use. */
@@ -722,6 +745,9 @@ export const library = {
     const destFull = fullOf(org, dest);
     if (!fs.existsSync(destFull) || !fs.statSync(destFull).isDirectory()) throw new Error("That folder is not there any more.");
     const copied: string[] = [];
+    // A copy keeps the sensitivity level of what it was copied from (F112).
+    const db = openOrgDb(org.id);
+    const levels: [string, string][] = [];
     let bytes = 0;
     for (const item of items) {
       const from = cleanRel(item.path);
@@ -733,9 +759,12 @@ export const library = {
       if (bytes > 2_000_000_000) throw new Error("That is more than 2 GB to copy at once. Copy it in smaller parts.");
       const target = uniqueTarget(destFull, baseOf(from));
       fs.cpSync(fromFull, target, { recursive: true, errorOnExist: true, force: false });
-      copied.push(path.relative(libraryFolder(org.id), target).split(path.sep).join("/"));
+      const rel = path.relative(libraryFolder(org.id), target).split(path.sep).join("/");
+      for (const r of db.prepare("select path, level from documents where (path = ? or path like ? escape '\\') and level != 'internal'").all(from, likePrefix(from)) as unknown as { path: string; level: string }[]) levels.push([`${rel}${r.path.slice(from.length)}`, r.level]);
+      copied.push(rel);
     }
     await syncLibrary(org);
+    for (const [to, level] of levels) db.prepare("update documents set level = ? where path = ?").run(level, to);
     return { copied };
   },
 
@@ -758,6 +787,7 @@ export const library = {
 
   /** Moves files and folders to Deleted, where they stay for 30 days and can be put back. */
   async remove(org: Org, items: { kind: "file" | "folder"; path: string }[] | number) {
+    checkHold();
     const db = openOrgDb(org.id);
     if (typeof items === "number") {
       const row = db.prepare("select * from documents where id = ?").get(items) as unknown as Row | undefined;
@@ -774,27 +804,32 @@ export const library = {
       const kind = fs.statSync(full).isDirectory() ? "folder" : "file";
       const access: Record<string, string> = {};
       const folderAccess: Record<string, string> = {};
-      const rows = (kind === "file" ? db.prepare("select path, access from documents where path = ?").all(from) : db.prepare("select path, access from documents where path like ? escape '\\'").all(likePrefix(from))) as unknown as { path: string; access: string | null }[];
-      for (const r of rows) if (r.access) access[r.path.slice(from.length + 1)] = r.access;
+      const levels: Record<string, string> = {};
+      const rows = (kind === "file" ? db.prepare("select path, access, level from documents where path = ?").all(from) : db.prepare("select path, access, level from documents where path like ? escape '\\'").all(likePrefix(from))) as unknown as { path: string; access: string | null; level: string }[];
+      for (const r of rows) {
+        if (r.access) access[r.path.slice(from.length + 1)] = r.access;
+        if (r.level && r.level !== "internal") levels[r.path.slice(from.length + 1)] = r.level;
+      }
       for (const r of db.prepare("select path, access from folder_access where path = ? or path like ? escape '\\'").all(from, likePrefix(from)) as unknown as { path: string; access: string }[]) folderAccess[r.path.slice(from.length + 1)] = r.access;
       db.prepare("delete from folder_access where path = ? or path like ? escape '\\'").run(from, likePrefix(from));
       const size = sizeOfTree(full);
       fs.mkdirSync(path.join(trashHome(org.id), id), { recursive: true });
       fs.renameSync(full, path.join(trashHome(org.id), id, baseOf(from)));
-      trash.push({ id, name: baseOf(from), kind, from, at: new Date().toISOString(), size, access, folderAccess });
+      trash.push({ id, name: baseOf(from), kind, from, at: new Date().toISOString(), size, access, folderAccess, levels });
     }
     writeTrash(org.id, trash);
     await syncLibrary(org);
   },
 
   /** What has been deleted, newest first. Anything older than 30 days is removed for good on the way. */
-  deleted(org: Org): Omit<Trashed, "access" | "folderAccess">[] {
+  deleted(org: Org): Omit<Trashed, "access" | "folderAccess" | "levels">[] {
     const cutoff = Date.now() - KEEP_DELETED_DAYS * 24 * 3600 * 1000;
     const all = readTrash(org.id);
-    const keep = all.filter((t) => new Date(t.at).getTime() >= cutoff && fs.existsSync(path.join(trashHome(org.id), t.id)));
+    // Under a legal hold nothing is removed for good, however old.
+    const keep = all.filter((t) => underHold() || (new Date(t.at).getTime() >= cutoff && fs.existsSync(path.join(trashHome(org.id), t.id))));
     for (const t of all) if (!keep.includes(t)) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true }), drive.forget(org.id, t.from);
     if (keep.length !== all.length) writeTrash(org.id, keep);
-    return keep.map(({ access: _a, folderAccess: _f, ...t }) => t).reverse();
+    return keep.map(({ access: _a, folderAccess: _f, levels: _l, ...t }) => t).reverse();
   },
 
   /** Puts a deleted file or folder back where it was, with its settings. */
@@ -812,12 +847,14 @@ export const library = {
     await syncLibrary(org);
     const db = openOrgDb(org.id);
     for (const [inner, access] of Object.entries(item.access)) db.prepare("update documents set access = ? where path = ?").run(access, inner ? `${rel}/${inner}` : rel);
+    for (const [inner, level] of Object.entries(item.levels ?? {})) db.prepare("update documents set level = ? where path = ?").run(levelOf(level), inner ? `${rel}/${inner}` : rel);
     for (const [inner, access] of Object.entries(item.folderAccess)) db.prepare("insert into folder_access (path, access) values (?, ?) on conflict(path) do update set access = excluded.access").run(inner ? `${rel}/${inner}` : rel, access);
     return { path: rel };
   },
 
   /** Removes deleted items for good: one, or all of them. */
   purge(org: Org, id: unknown | "all") {
+    checkHold();
     const trash = readTrash(org.id);
     const gone = id === "all" ? trash : trash.filter((t) => t.id === id);
     for (const t of gone) fs.rmSync(path.join(trashHome(org.id), t.id), { recursive: true, force: true }), drive.forget(org.id, t.from);

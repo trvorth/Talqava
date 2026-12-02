@@ -112,6 +112,8 @@ export const mailchimp: ServiceDef = {
     {
       name: "save_person",
       kind: "write",
+      // Subscribing someone records their consent, and "pending" emails them, so it asks every time, like Klaviyo (F106).
+      alwaysAsk: true,
       summary: "Add someone to an audience, or update them",
       description:
         "Adds a person to an audience, or updates them if they are already there. Only add people who asked to hear from the owner. For someone new, status says how they start: pending sends them Mailchimp's confirmation email first (the safe choice), subscribed adds them at once, unsubscribed records them without sending. Names and tags are optional.",

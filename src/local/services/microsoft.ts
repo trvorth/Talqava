@@ -127,6 +127,12 @@ export const outlook: ServiceDef = {
       description: "Sends a draft that write_draft saved. The email goes out from the owner's address and cannot be taken back, so the owner is always asked first.",
       properties: { draft: { type: "string" } },
       required: ["draft"],
+      async preview(c, input) {
+        const m = await graph<any>(c, `/me/messages/${id(input.draft)}${query({ $select: "subject,toRecipients,ccRecipients,bccRecipients,body" })}`, "GET", undefined, { prefer: 'outlook.body-content-type="text"' });
+        const who = (list: any[] | undefined) => (list ?? []).map((r) => r.emailAddress?.address).filter(Boolean).join(", ");
+        const text = String(m.body?.content ?? "").trim();
+        return [`To: ${who(m.toRecipients) || "(nobody)"}`, ...(who(m.ccRecipients) ? [`Cc: ${who(m.ccRecipients)}`] : []), ...(who(m.bccRecipients) ? [`Bcc: ${who(m.bccRecipients)}`] : []), `Subject: ${oneLine(m.subject, 300) || "(none)"}`, "", text.length > 1500 ? `${text.slice(0, 1500)} …` : text].join("\n");
+      },
       async run(c, input) {
         await graph(c, `/me/messages/${id(input.draft)}/send`, "POST", undefined, { "content-length": "0" });
         return "Sent the draft.";
